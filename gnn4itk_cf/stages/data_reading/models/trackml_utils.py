@@ -17,8 +17,6 @@ import pandas as pd
 import logging
 import pickle
 
-import trackml.dataset
-
 
 #####################################################
 #                   UTILD PANDAS                    #
@@ -230,6 +228,7 @@ def add_region_labels(hits, region_labels: dict):
     """
         
     for region_label, conditions in region_labels.items():
+        print("region_label", region_label, "conditions", conditions)
         condition_mask = np.logical_and.reduce([hits[condition_column].isin(condition) if isinstance(condition, list) else hits[condition_column] == condition for condition_column, condition in conditions.items()])
         hits.loc[condition_mask, "region"] = region_label
 
@@ -312,6 +311,20 @@ class Detector_Rotations(object):
         )
         return r
 
+class Detector_Translations(object):
+    def __init__(self, detector):
+        self.detector = detector
+        self.max_v, self.max_l, self.max_m = determine_array_size(detector)
+
+    def get_translations(self):
+        self.trans = np.zeros((self.max_v, self.max_l, self.max_m, 3))
+        
+        for i, r in self.detector.iterrows():
+            v, l, m = tuple(map(int, (r.volume_id, r.layer_id, r.module_id)))
+            trans = np.array([r.cx.item(), r.cy.item(), r.cz.item()])
+            self.trans[v, l, m] = trans
+        
+        return self.trans
 
 class Detector_Thicknesses(object):
     def __init__(self, detector):
