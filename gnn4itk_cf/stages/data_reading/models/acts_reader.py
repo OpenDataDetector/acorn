@@ -76,14 +76,15 @@ class ActsReader(EventReader):
         particles.to_csv(os.path.join(output_dir, "event{:09}-particles.csv".format(int(event_id))), index=False)
         
     def _process_measurements(self, measurements, truth, simhit_map, cells):
-        # Add geometry information to measurements (needed to access translation & rotation)
-        measurements.merge(self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]], on="geometry_id")
+        # Add decoded geometry information
+        measurements = measurements.merge(self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]], on="geometry_id")
         
         # Add global positions
         measurements = self._measurements_add_global_pos(measurements)
         
         # Add cell information
-        truth = trackml_utils.add_cell_info(truth, cells, self.detector_dims)
+        if self.config["use_cell_information"]:
+            truth = trackml_utils.add_cell_info(truth, cells, self.detector_dims)
         
         # Add hit and particle id
         measurements["hit_id"] = measurements["measurement_id"].map(dict(zip(simhit_map.measurement_id, simhit_map.hit_id)))
@@ -108,12 +109,17 @@ class ActsReader(EventReader):
 
 
     def _process_true_hits(self, truth, cells):
+        # Add decoded geometry information
+        truth = truth.merge(self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]], on="geometry_id")
+        
+        # Drop index axis as this has a different meaning in this context and confuses pandas
+        truth = truth.drop("index", axis=1)
+        
         # Rename to hits scheme
         truth = truth.rename(columns={"tx": "x", "ty": "y", "tz": "z", "tt": "t"})
         
-        # Assign hit id
-        truth["hit_id"] = np.array(truth.index)
-        truth = truth.drop("index", 1)
+        # Assign a hit id
+        truth["hit_id"] = np.arange(len(truth))
         
         return truth
 
