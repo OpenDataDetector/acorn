@@ -228,7 +228,6 @@ def add_region_labels(hits, region_labels: dict):
     """
         
     for region_label, conditions in region_labels.items():
-        print("region_label", region_label, "conditions", conditions)
         condition_mask = np.logical_and.reduce([hits[condition_column].isin(condition) if isinstance(condition, list) else hits[condition_column] == condition for condition_column, condition in conditions.items()])
         hits.loc[condition_mask, "region"] = region_label
 
