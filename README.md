@@ -64,7 +64,7 @@ This example is available in the `examples/Example_3` directory. The example is 
 
 Work in progress!
 
-* License
+## License
 
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
