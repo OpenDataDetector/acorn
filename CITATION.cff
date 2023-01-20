@@ -1,0 +1,18 @@
+# This CITATION.cff file was generated with cffinit.
+# Visit https://bit.ly/cffinit to generate yours today!
+
+cff-version: 1.2.0
+title: SquirrelGDL
+message: Geometric Deep Learning for particle tracking in ATLAS
+type: software
+authors:
+  - given-names: Daniel
+    family-names: Murnane
+    email: dtmurnane@lbl.gov
+    affiliation: LBNL
+  - family-names: Exa.TkrX project
+    email: exatrkx-pis@googlegroups.com
+  - family-names: L2IT ATLAS team
+    email: l2it-gnn-tracking@l2it.in2p3.fr
+    affiliation: IN2P3 CNRS
+license: GPL-3.0
