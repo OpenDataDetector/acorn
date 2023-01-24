@@ -1,6 +1,6 @@
 stage: edge_classifier
 model: InteractionGNN2
-input_dir: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/module_map/ # Should contain the files used in training and inference
+input_dir: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/module_map2/ # Should contain the files used in training and inference
 stage_dir: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/gnn/ # A directory to be created that will store logs, artifacts, and output data
 project: APPROVAL_SUMMER_20022_GNN # Used in logging
 gpus: 1
@@ -28,11 +28,14 @@ weighting:
       nhits: [3, .inf]
       primary: True
       pdgId: [not_in, [11, -11]]
+      R: [0., 260.]
+      redundant_split_edges: False
 
 # Model parameters
 edge_cut: 0.5
 node_features: [r, phi, z]
-edge_features: [dr, dphi, deta]
+node_scales: [1000., 3.141592653589793, 1000.]
+edge_features: [deta, dr, dphi, dz]
 hidden: 128 
 n_graph_iters: 8
 n_node_encoder_layers: 2
