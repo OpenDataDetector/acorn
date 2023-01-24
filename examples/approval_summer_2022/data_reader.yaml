@@ -2,15 +2,16 @@
 stage: data_reading
 model: AthenaReader
 input_dir: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/athena_1000_events
-stage_dir: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/data/
+stage_dir: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/data2/
 module_lookup_path: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/Modules_geo_events.txt
 
 # Feature Configurations
 feature_sets:
-    hit_features: [hit_id, x, y, z, r, phi, eta, region, 
+    hit_features: [hit_id, x, y, z, r, phi, eta, region, R, 
                 cluster_x_1, cluster_y_1, cluster_z_1, cluster_x_2, cluster_y_2, cluster_z_2, 
                 norm_x , norm_y, norm_z_1, eta_angle_1, phi_angle_1, eta_angle_2, phi_angle_2, norm_z_2]
-    track_features: [particle_id, pt, radius, primary, nhits, pdgId, eta]
+    track_features: [particle_id, pt, radius, primary, nhits, pdgId]
+    advanced_track_features: [redundant_split_edges]
 
 region_labels:
     1: {hardware: PIXEL, barrel_endcap: -2}
