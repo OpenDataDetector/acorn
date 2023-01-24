@@ -103,10 +103,11 @@ class EventReader:
 
         particles = pd.read_csv(event["particles"])
         hits = pd.read_csv(event["truth"])
+        if "ID" in hits.columns: # patch to remove
+            hits = hits.rename(columns={"ID": "module_id"}) # patch to remove
         hits, particles = self._merge_particles_to_hits(hits, particles)
         hits = self._add_handengineered_features(hits)
         hits = self._clean_noise_duplicates(hits)
-
         tracks, track_features, hits = self._build_true_tracks(hits)
         hits, particles, tracks = self._custom_processing(hits, particles, tracks)
         graph = self._build_graph(hits, tracks, track_features, event_id)
@@ -139,6 +140,9 @@ class EventReader:
         
         graph.track_edges = torch.from_numpy(tracks)
         for feature in self.config["feature_sets"]["track_features"]:
+            graph[feature] = torch.from_numpy(track_features[feature])
+        
+        for feature in self.config["feature_sets"]["advanced_track_features"]:
             graph[feature] = torch.from_numpy(track_features[feature])
 
         # Add config dictionary to the graph object, so every data has a record of how it was built
@@ -252,7 +256,7 @@ class EventReader:
         track_edges = hits.hit_id.values[track_index_edges]
 
         assert (hits[hits.hit_id.isin(track_edges.flatten())].particle_id == 0).sum() == 0, "There are hits in the track edges that are noise"
-
+        
         track_features = self._get_track_features(hits, track_index_edges, track_edges)
 
         # Remap
@@ -265,8 +269,8 @@ class EventReader:
         for track_feature in self.config["feature_sets"]["track_features"]:
             assert (hits[track_feature].values[track_index_edges][0] == hits[track_feature].values[track_index_edges][1]).all(), "Track features must be the same for each side of edge"
             track_features[track_feature] = hits[track_feature].values[track_index_edges[0]]
-    
-        if "redundant_split_edges" in self.config["feature_sets"]["track_features"]:
+        
+        if "redundant_split_edges" in self.config["feature_sets"]["advanced_track_features"]:
             track_features["redundant_split_edges"] = self._get_redundant_split_edges(track_edges, hits, track_features)
 
         return track_features
