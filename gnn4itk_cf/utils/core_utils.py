@@ -10,7 +10,9 @@ from pytorch_lightning.callbacks import ModelCheckpoint
 
 from gnn4itk_cf import stages
 from gnn4itk_cf.stages import *
-from pytorch_lightning.plugins import DDPPlugin
+#from pytorch_lightning.plugins import DDPPlugin
+from pytorch_lightning.strategies import DDPStrategy
+
 from pytorch_lightning.overrides import LightningDistributedModule
 
 try:
@@ -96,7 +98,7 @@ def get_trainer(config, default_root_dir):
     )
 
 
-class CustomDDPPlugin(DDPPlugin):
+class CustomDDPPlugin(DDPStrategy):
     def configure_ddp(self):
         self.pre_configure_ddp()
         self._model = self._setup_model(LightningDistributedModule(self.model))
