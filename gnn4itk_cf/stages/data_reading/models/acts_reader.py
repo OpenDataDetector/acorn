@@ -16,16 +16,15 @@ class ActsReader(EventReader):
 
         input_dir = self.config["input_dir"]
         self.raw_events = self.get_file_names(input_dir, filename_terms = ["truth", "measurements", "particles", "cells", "measurement-simhit-map"])
+            
+        assert type(self.config["data_split"]) == list 
+        assert len(self.config["data_split"]) == 3
         
-        if "number_events" in self.config:
-            self.raw_events = self.raw_events[:self.config["number_events"]]
+        num_events = sum(self.config["data_split"])
+        assert num_events <= len(self.raw_events)
         
         # Very opinionated: We split the data by 80/10/10: train/val/test
-        self.trainset, self.valset, self.testset = random_split(self.raw_events, 
-                                                                [int(len(self.raw_events)*0.8),
-                                                                 int(len(self.raw_events)*0.1),
-                                                                 int(len(self.raw_events)*0.1)]
-                                                                )
+        self.trainset, self.valset, self.testset = random_split(self.raw_events[:num_events], self.config["data_split"])
         self.get_detector()
         #self.get_module_lookup()
 
@@ -40,18 +39,22 @@ class ActsReader(EventReader):
 
     def _build_single_csv(self, event, output_dir=None):
 
+        # Check if file already exists
+        event_id = event["event_id"]
+        particles_file_exists = os.path.exists(os.path.join(output_dir, "event{:09}-particles.csv".format(int(event_id))))
+        truth_file_exists = os.path.exists(os.path.join(output_dir, "event{:09}-truth.csv".format(int(event_id))))
+        if particles_file_exists and truth_file_exists:
+            logging.info(f"File {event_id} already exists, skipping...")
+            return
+
+        # Load CSV files
         truth = pd.read_csv(event["truth"])
         particles = pd.read_csv(event["particles"])
         cells = pd.read_csv(event["cells"])
         measurements = pd.read_csv(event["measurements"])
         measurement_simhit_map = pd.read_csv(event["measurement-simhit-map"])
-        event_id = event["event_id"]
-
-        # Check if file already exists
-        if os.path.exists(os.path.join(output_dir, "event{:09}-particles.csv".format(int(event_id)))) and os.path.exists(os.path.join(output_dir, "event{:09}-truth.csv".format(int(event_id)))):
-            print(f"File {event_id} already exists, skipping...")
-            return
         
+        # Process
         particles = self._process_particles(particles)
         
         if self.config["use_cell_information"]:
