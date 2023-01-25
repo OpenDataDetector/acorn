@@ -528,7 +528,7 @@ class GraphDataset(Dataset):
             event.num_nodes = event.x.shape[0]
 
         for feature in event.keys:
-            if event.is_node_attr(feature) and not feature.startswith("x_"):
+            if feature != "num_nodes" and event.is_node_attr(feature) and not feature.startswith("x_"):
                 event[f"x_{feature}"] = event[feature]
                 event[feature] = None
 
