@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import os
+import logging
 
 # 3rd party imports
 from ..graph_construction_stage import GraphConstructionStage
@@ -20,8 +21,6 @@ from ..graph_construction_stage import GraphConstructionStage
 from pytorch_lightning import LightningModule
 from torch_geometric.data import DataLoader, Dataset
 import torch
-
-import logging
 
 # Local imports
 from .utils import make_mlp, build_edges, graph_intersection
