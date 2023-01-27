@@ -69,7 +69,7 @@ class AthenaReader(EventReader):
         spacepoints = athena_utils.read_spacepoints(spacepoints_file)
 
         # Read clusters
-        clusters = athena_utils.read_clusters(clusters_file, particles, self.config["column_lookup"])
+        clusters, self.shape_list = athena_utils.read_clusters(clusters_file, particles, self.config["column_lookup"])
 
         # Get detectable particles
         detectable_particles = athena_utils.get_detectable_particles(particles, clusters)
