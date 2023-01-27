@@ -299,9 +299,100 @@ class EdgeClassifierStage(LightningModule):
             else:
                 print(f"Plot {plot_function} not implemented")
 
+    
+    def make_efficiency_figure(self, plot_config, all_x, all_y_truth, bins, x_label):
+        """
+        Make a generic efficiency histogram with error bars
+        """
+        # Build a histogram of true, and a histogram of true-positive
+        true_hist, true_bins = np.histogram(all_x, bins = bins)
+        true_pos_hist, _ = np.histogram(all_x[all_y_truth], bins = bins)
+
+        # Divide the two histograms to get the edgewise efficiency
+        eff, err = get_ratio(true_pos_hist,  true_hist)
+        xvals = (true_bins[1:] + true_bins[:-1]) / 2
+        xerrs = (true_bins[1:] - true_bins[:-1]) / 2
+
+        # Plot the edgewise efficiency
+        fig, ax = plt.subplots(figsize=(8, 6))
+        ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
+        ax.set_xlabel(x_label, ha='right', x=0.95, fontsize=14)
+        ax.set_ylabel(plot_config["title"], ha='right', y=0.95, fontsize=14)
+        
+        return fig, ax
+    
+    
+    def make_pt_efficiency_plot(self, all_y_truth, all_pt, plot_config, config):
+        """
+        Make the efficiency plot over pT
+        """
+        pt_min, pt_max = 1, 50
+        if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
+            pt_min, pt_max = pt_min * 1000, pt_max * 1000
+        pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
+        
+        pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
+        
+        fig, ax = self.make_efficiency_figure(plot_config, all_pt, all_y_truth, pt_bins, f'$p_T [{pt_units}]$')
+        ax.set_xscale('log')
+
+        # Save the plot
+        atlasify("Internal", 
+         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+         r"$p_T > 1$GeV, $|\eta < 4$")
+        fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency_pt.png"))
+        
+        
+    def make_eta_efficiency_plot(self, all_y_truth, all_eta, plot_config, config):
+        # Build a histogram of true pTs, and a histogram of true-positive pTs
+        eta_min, eta_max = -4, 4
+        eta_bins = np.logspace(eta_min, eta_max, 10)
+        
+        fig, ax = self.make_efficiency_figure(plot_config, all_eta, all_y_truth, pt_bins, '$\eta$')
+
+        # Save the plot
+        atlasify("Internal", 
+         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+         r"$p_T > 1$GeV, $|\eta < 4$")
+        fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency_eta.png"))
+        
+
     def graph_scoring_efficiency(self, plot_config, config):
         """
-        Plot the graph construction efficiency vs. pT of the edge.
+        Plot the graph construction efficiency vs. pT/eta of the edge.
+        Efficiency is defined as true_positive / true
+        """
+        all_y_truth, all_pt, all_eta  = [], [], []
+
+        for event in tqdm(self.testset):
+
+            # Need to apply score cut and remap the truth_map 
+            if "score_cut" in config:
+                self.apply_score_cut(event, config["score_cut"])
+            if "target_tracks" in config:
+                self.apply_target_conditions(event, config["target_tracks"])
+            else:
+                event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+            all_y_truth.append(event.truth_map[event.target_mask] >= 0)
+            all_pt.append(event.pt[event.target_mask])
+            
+            if "eta" in event:
+                all_eta.append(event.eta[event.target_mask])
+            
+        all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+        
+        all_pt = torch.cat(all_pt).cpu().numpy()
+        self.make_pt_efficiency_plot(all_y_truth, all_pt, plot_config, config)
+        
+        if len(all_eta) > 0:
+            all_eta = torch.cat(all_eta).cpu().numpy()
+            self.make_eta_efficiency_plot(all_y_truth, all_eta, plot_config, config)
+            
+    
+    def graph_scoring_purity(self, plot_config, config):
+        """
+        Plot the graph construction efficiency vs. pT/eta of the edge.
+        Efficiency is defined as true / (true_positive + false_positive)
         """
         all_y_truth, all_pt  = [], []
 
@@ -317,37 +408,13 @@ class EdgeClassifierStage(LightningModule):
             all_y_truth.append(event.truth_map[event.target_mask] >= 0)
             all_pt.append(event.pt[event.target_mask])
 
-        all_pt = torch.cat(all_pt).cpu().numpy()
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+        all_pt = torch.cat(all_pt).cpu().numpy()
 
-        # Get the edgewise efficiency
-        # Build a histogram of true pTs, and a histogram of true-positive pTs
-        pt_min, pt_max = 1, 50
-        if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
-            pt_min, pt_max = pt_min * 1000, pt_max * 1000
-        pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
+        self.make_pt_efficiency_plot(all_y_truth, all_pt, plot_config, config)
 
-        true_pt_hist, true_bins = np.histogram(all_pt, bins = pt_bins)
-        true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins = pt_bins)
 
-        # Divide the two histograms to get the edgewise efficiency
-        eff, err = get_ratio(true_pos_pt_hist,  true_pt_hist)
-        xvals = (true_bins[1:] + true_bins[:-1]) / 2
-        xerrs = (true_bins[1:] - true_bins[:-1]) / 2
 
-        # Plot the edgewise efficiency
-        pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
-        fig, ax = plt.subplots(figsize=(8, 6))
-        ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
-        ax.set_xlabel(f'$p_T [{pt_units}]$', ha='right', x=0.95, fontsize=14)
-        ax.set_ylabel(plot_config["title"], ha='right', y=0.95, fontsize=14)
-        ax.set_xscale('log')
-
-        # Save the plot
-        atlasify("Internal", 
-         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
-        fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_roc_curve(self, plot_config, config):
         """
@@ -530,4 +597,3 @@ class GraphDataset(Dataset):
                 event[key] = event[key][..., passing_edges_mask]
 
         remap_from_mask(event, passing_edges_mask)
-
