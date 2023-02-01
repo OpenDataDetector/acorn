@@ -137,5 +137,8 @@ class ActsReader(EventReader):
         # Calculate the pT of the particle
         particles["pt"] = np.sqrt(particles["px"]**2 + particles["py"]**2)
 
+        # Calculate the eta of the particle
+        particles["particle_eta"] = np.arctanh(particles["pz"] / np.sqrt(particles["pt"]**2 + particles["pz"]**2))
+
         return particles
 

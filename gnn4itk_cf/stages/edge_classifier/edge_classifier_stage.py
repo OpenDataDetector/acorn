@@ -300,20 +300,20 @@ class EdgeClassifierStage(LightningModule):
                 print(f"Plot {plot_function} not implemented")
 
     
-    def make_efficiency_figure(self, plot_config, all_x, all_y_truth, bins, x_label):
+    def make_ratio_figure(self, plot_config, nom, denom, bins, x_label):
         """
         Make a generic efficiency histogram with error bars
         """
-        # Build a histogram of true, and a histogram of true-positive
-        true_hist, true_bins = np.histogram(all_x, bins = bins)
-        true_pos_hist, _ = np.histogram(all_x[all_y_truth], bins = bins)
+        # Build histograms
+        nom_hist, nom_bins = np.histogram(nom, bins = bins)
+        denom_hist, _ = np.histogram(denom, bins = bins)
 
-        # Divide the two histograms to get the edgewise efficiency
-        eff, err = get_ratio(true_pos_hist,  true_hist)
-        xvals = (true_bins[1:] + true_bins[:-1]) / 2
-        xerrs = (true_bins[1:] - true_bins[:-1]) / 2
+        # Divide the two histograms to get the ratio
+        eff, err = get_ratio(denom_hist,  nom_hist)
+        xvals = (nom_bins[1:] + nom_bins[:-1]) / 2
+        xerrs = (nom_bins[1:] - nom_bins[:-1]) / 2
 
-        # Plot the edgewise efficiency
+        # Plot
         fig, ax = plt.subplots(figsize=(8, 6))
         ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
         ax.set_xlabel(x_label, ha='right', x=0.95, fontsize=14)
@@ -333,7 +333,9 @@ class EdgeClassifierStage(LightningModule):
         
         pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
         
-        fig, ax = self.make_efficiency_figure(plot_config, all_pt, all_y_truth, pt_bins, f'$p_T [{pt_units}]$')
+        true_pt = all_pt
+        true_pos_pt = all_pt[all_y_truth]
+        fig, ax = self.make_ratio_figure(plot_config, true_pt, true_pos_pt, pt_bins, f'$p_T [{pt_units}]$')
         ax.set_xscale('log')
 
         # Save the plot
@@ -346,9 +348,11 @@ class EdgeClassifierStage(LightningModule):
     def make_eta_efficiency_plot(self, all_y_truth, all_eta, plot_config, config):
         # Build a histogram of true pTs, and a histogram of true-positive pTs
         eta_min, eta_max = -4, 4
-        eta_bins = np.logspace(eta_min, eta_max, 10)
+        eta_bins = np.linspace(eta_min, eta_max, 10)
         
-        fig, ax = self.make_efficiency_figure(plot_config, all_eta, all_y_truth, pt_bins, '$\eta$')
+        true_eta = all_eta
+        true_pos_eta = all_eta[all_y_truth]
+        fig, ax = self.make_ratio_figure(plot_config, all_eta, all_eta[all_y_truth], eta_bins, '$\eta$')
 
         # Save the plot
         atlasify("Internal", 
@@ -376,8 +380,7 @@ class EdgeClassifierStage(LightningModule):
             all_y_truth.append(event.truth_map[event.target_mask] >= 0)
             all_pt.append(event.pt[event.target_mask])
             
-            if "eta" in event:
-                all_eta.append(event.eta[event.target_mask])
+            all_eta.append(event.particle_eta[event.target_mask])
             
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
         
@@ -392,7 +395,7 @@ class EdgeClassifierStage(LightningModule):
     def graph_scoring_purity(self, plot_config, config):
         """
         Plot the graph construction efficiency vs. pT/eta of the edge.
-        Efficiency is defined as true / (true_positive + false_positive)
+        Efficiency is defined as true_positive / true
         """
         all_y_truth, all_pt  = [], []
 
