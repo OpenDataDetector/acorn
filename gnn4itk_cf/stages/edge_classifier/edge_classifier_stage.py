@@ -422,6 +422,7 @@ class EdgeClassifierStage(LightningModule):
         ax.plot([0, 1], [0, 1], color='black', linestyle='--', label='Random classifier')
         ax.set_xlabel('False Positive Rate', ha='right', x=0.95, fontsize=14)
         ax.set_ylabel('True Positive Rate', ha='right', y=0.95, fontsize=14)
+        if "log" in plot_config and plot_config["log"] == True:
         ax.set_xscale('log')
         ax.set_yscale('log')
         ax.legend(loc='lower right', fontsize=14)
