@@ -387,8 +387,8 @@ class EdgeClassifierStage(LightningModule):
         all_pt = torch.cat(all_pt).cpu().numpy()
         self.make_pt_efficiency_plot(all_y_truth, all_pt, plot_config, config)
         
-            all_eta = torch.cat(all_eta).cpu().numpy()
-            self.make_eta_efficiency_plot(all_y_truth, all_eta, plot_config, config)
+        # all_eta = torch.cat(all_eta).cpu().numpy()
+        # self.make_eta_efficiency_plot(all_y_truth, all_eta, plot_config, config)
             
     
 
@@ -423,8 +423,8 @@ class EdgeClassifierStage(LightningModule):
         ax.set_xlabel('False Positive Rate', ha='right', x=0.95, fontsize=14)
         ax.set_ylabel('True Positive Rate', ha='right', y=0.95, fontsize=14)
         if "log" in plot_config and plot_config["log"] == True:
-        ax.set_xscale('log')
-        ax.set_yscale('log')
+            ax.set_xscale('log')
+            ax.set_yscale('log')
         ax.legend(loc='lower right', fontsize=14)
         ax.text(0.95, 0.20, f"AUC: {auc_score:.3f}", ha='right', va='bottom', transform=ax.transAxes, fontsize=14)
 

@@ -14,19 +14,28 @@ class ActsReader(EventReader):
         Here we initialize and load any attributes that are needed for the _build_single_csv function.
         """
 
+        if "simhit_output_name" in config:
+            self.simhit_output_name = config["simhit_output_name"]
+        else:
+            self.simhit_output_name = "truth"
+
         input_dir = self.config["input_dir"]
-        self.raw_events = self.get_file_names(input_dir, filename_terms = ["truth", "measurements", "particles", "cells", "measurement-simhit-map"])
-            
+        self.raw_events = self.get_file_names(input_dir, filename_terms = [self.simhit_output_name, "measurements", "particles", "cells", "measurement-simhit-map"])
+
         assert type(self.config["data_split"]) == list 
         assert len(self.config["data_split"]) == 3
         
         num_events = sum(self.config["data_split"])
         assert num_events <= len(self.raw_events)
-        
-        # Very opinionated: We split the data by 80/10/10: train/val/test
+
         self.trainset, self.valset, self.testset = random_split(self.raw_events[:num_events], self.config["data_split"])
+
+        # Determine if we try to add cell information
+        cell_features = ["cell_count", "cell_val", "leta", "lphi", "lx", "ly", "lz", "geta", "gphi"]
+        self.use_cell_information = any([ feat in self.config["feature_sets"]["hit_features"] for feat in cell_features ])
+
+        # Get detector
         self.get_detector()
-        #self.get_module_lookup()
 
     def get_detector(self):
         # Let's get the detector
@@ -48,7 +57,7 @@ class ActsReader(EventReader):
             return
 
         # Load CSV files
-        truth = pd.read_csv(event["truth"])
+        truth = pd.read_csv(event[self.simhit_output_name])
         particles = pd.read_csv(event["particles"])
         cells = pd.read_csv(event["cells"])
         measurements = pd.read_csv(event["measurements"])
@@ -57,8 +66,9 @@ class ActsReader(EventReader):
         # Process
         particles = self._process_particles(particles)
         
-        if self.config["use_cell_information"]:
+        if self.use_cell_information:
             assert len(cells) > 0
+            cells = cells.rename({"channel0" : "ch0", "channel1": "ch1"}, axis=1)
         
         if self.config["use_truth_hits"]:
             truth = self._process_true_hits(truth, cells)
@@ -69,10 +79,6 @@ class ActsReader(EventReader):
         # Add module_id and region_id
         #truth = truth.merge(self.module_lookup, on=self.config["module_columns"], how="left")
         truth = trackml_utils.add_region_labels(truth, self.config["region_labels"])
-        
-        # Add cell information
-        if self.config["use_cell_information"]:
-            truth = trackml_utils.add_cell_info(truth, cells, self.detector_dims)
 
         # Save to CSV
         truth.to_csv(os.path.join(output_dir, "event{:09}-truth.csv".format(int(event_id))), index=False)
@@ -85,14 +91,14 @@ class ActsReader(EventReader):
         # Add global positions
         measurements = self._measurements_add_global_pos(measurements)
         
-        # Add cell information
-        if self.config["use_cell_information"]:
-            truth = trackml_utils.add_cell_info(truth, cells, self.detector_dims)
-        
         # Add hit and particle id
         measurements["hit_id"] = measurements["measurement_id"].map(dict(zip(simhit_map.measurement_id, simhit_map.hit_id)))
         measurements["particle_id"] = measurements["hit_id"].map(dict(zip(truth.index, truth.particle_id)))
-        
+
+        # Add cell information
+        if self.use_cell_information:
+            measurements = trackml_utils.add_cell_info(measurements, cells, self.detector_dims)
+
         return measurements
         
         
@@ -123,6 +129,11 @@ class ActsReader(EventReader):
         
         # Assign a hit id
         truth["hit_id"] = np.arange(len(truth))
+
+        # Add cell information
+        if self.use_cell_information:
+            truth = truth[ truth["hit_id"].isin(np.unique(cells.hit_id)) ]
+            truth = trackml_utils.add_cell_info(truth, cells, self.detector_dims)
         
         return truth
 
