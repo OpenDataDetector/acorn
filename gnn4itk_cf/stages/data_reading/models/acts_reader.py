@@ -151,8 +151,7 @@ class ActsReader(EventReader):
         particles["particle_eta"] = np.arctanh(particles["pz"] / np.sqrt(particles["pt"]**2 + particles["pz"]**2))
 
         # Add nhits information
-        particles["nhits"] = hits.groupby("particle_id")["particle_id"].transform("count")
-
+        particles["nhits"] = particles["particle_id"].map(hits.groupby("particle_id").size()).fillna(0).astype(int)
 
         return particles
 
