@@ -51,7 +51,7 @@ class ActsReader(EventReader):
         # Check if file already exists
         event_id = event["event_id"]
         particles_file_exists = os.path.exists(os.path.join(output_dir, "event{:09}-particles.csv".format(int(event_id))))
-        truth_file_exists = os.path.exists(os.path.join(output_dir, "event{:09}-truth.csv".format(int(event_id))))
+        truth_file_exists = os.path.exists(os.path.join(output_dir, "event{:09}-{}.csv".format(int(event_id), self.simhit_output_name)))
         if particles_file_exists and truth_file_exists:
             logging.info(f"File {event_id} already exists, skipping...")
             return
@@ -62,22 +62,21 @@ class ActsReader(EventReader):
         cells = pd.read_csv(event["cells"])
         measurements = pd.read_csv(event["measurements"])
         measurement_simhit_map = pd.read_csv(event["measurement-simhit-map"])
-        
-        # Process
-        particles = self._process_particles(particles)
-        
+
+        # Adjust column names so we can use trackml utils
         if self.use_cell_information:
             assert len(cells) > 0
             cells = cells.rename({"channel0" : "ch0", "channel1": "ch1"}, axis=1)
         
+        # Process
         if self.config["use_truth_hits"]:
             truth = self._process_true_hits(truth, cells)
         else:
             truth = self._process_measurements(measurements, truth, measurement_simhit_map, cells)
-            
+
+        particles = self._process_particles(particles, truth)
         
         # Add module_id and region_id
-        #truth = truth.merge(self.module_lookup, on=self.config["module_columns"], how="left")
         truth = trackml_utils.add_region_labels(truth, self.config["region_labels"])
 
         # Save to CSV
@@ -137,7 +136,7 @@ class ActsReader(EventReader):
         
         return truth
 
-    def _process_particles(self, particles):
+    def _process_particles(self, particles, hits):
         """
         Calculate the radius and pT of each particle
         """
@@ -150,6 +149,10 @@ class ActsReader(EventReader):
 
         # Calculate the eta of the particle
         particles["particle_eta"] = np.arctanh(particles["pz"] / np.sqrt(particles["pt"]**2 + particles["pz"]**2))
+
+        # Add nhits information
+        particles["nhits"] = hits.groupby("particle_id")["particle_id"].transform("count")
+
 
         return particles
 
