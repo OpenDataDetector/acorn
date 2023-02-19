@@ -83,6 +83,20 @@ def handle_weighting(event, weighting_config):
         weights[get_weight_mask(event, weight_spec["conditions"])] = weight_val
 
     event.weights = weights
+    
+def handle_hgnn_weighting(event, weighting_config):
+
+    # Set the default values, which will be overwritten if specified in the config
+    hit_weights = torch.ones_like(event.hit_id, dtype=torch.float)
+    particle_weights = torch.ones(event.pid.max() + 1, dtype=torch.float)
+
+    for weight_spec in weighting_config:
+        weight_val = weight_spec["weight"]
+        hit_weights[get_hit_weight_mask(event, weight_spec["conditions"])] = weight_val
+        particle_weights[get_particle_weight_mask(event, weight_spec["conditions"])] = weight_val
+
+    event.hit_weights = hit_weights
+    event.particle_weights = particle_weights
 
 def handle_hard_cuts(event, hard_cuts_config):
 
@@ -147,6 +161,30 @@ def get_weight_mask(event, weight_conditions):
 
     return graph_mask
 
+def get_hit_weight_mask(event, weight_conditions):
+
+    hit_mask = torch.ones_like(event.hit_id, dtype = torch.bool)
+
+    for condition_key, condition_val in weight_conditions.items():
+        assert condition_key in event.keys, f"Condition key {condition_key} not found in event keys {event.keys}"
+        condition_lambda = get_condition_lambda(condition_key, condition_val)
+        value_mask = condition_lambda(event)
+        hit_mask = hit_mask * map_value_to_hit(event, value_mask)
+
+    return hit_mask
+
+def get_particle_weight_mask(event, weight_conditions):
+
+    particle_mask = torch.ones(event.pid.max() + 1, dtype = torch.bool)
+
+    for condition_key, condition_val in weight_conditions.items():
+        assert condition_key in event.keys, f"Condition key {condition_key} not found in event keys {event.keys}"
+        condition_lambda = get_condition_lambda(condition_key, condition_val)
+        value_mask = condition_lambda(event)
+        particle_mask = particle_mask * map_value_to_particle(event, value_mask)
+
+    return particle_mask
+
 def map_value_to_graph(event, value_mask):
     """
     Map the value mask to the graph. This is done by testing which dimension the value fits. 
@@ -163,6 +201,67 @@ def map_value_to_graph(event, value_mask):
         return map_nodes_to_graph(event, value_mask)
     else:
         raise ValueError(f"Value mask has shape {value_mask.shape}, which is not compatible with the graph")
+        
+def map_value_to_hit(event, value_mask):
+
+    if value_mask.shape[0] == event.y.shape[0]:
+        return map_graph_to_hit(event, value_mask)
+    elif value_mask.shape[0] == event.track_edges.shape[1]:
+        return map_tracks_to_hit(event, value_mask)
+    elif value_mask.shape[0] == event.x.shape[0]:
+        return value_mask
+    else:
+        raise ValueError(f"Value mask has shape {value_mask.shape}, which is not compatible with the graph")
+
+def map_value_to_particle(event, value_mask):
+
+    if value_mask.shape[0] == event.y.shape[0]:
+        return map_graph_to_particle(event, value_mask)
+    elif value_mask.shape[0] == event.track_edges.shape[1]:
+        return map_tracks_to_particle(event, value_mask)
+    elif value_mask.shape[0] == event.x.shape[0]:
+        return map_hits_to_particle(event, value_mask)
+    else:
+        raise ValueError(f"Value mask has shape {value_mask.shape}, which is not compatible with the graph")
+
+def map_graph_to_hit(event, value_mask):
+
+    node_mask = torch.zeros_like(event.hit_id, dtype = torch.bool)
+    node_mask[event.edge_index[0]] = value_mask
+    node_mask[event.edge_index[1]] = value_mask
+    
+    return node_mask
+
+def map_tracks_to_hit(event, value_mask):
+
+    node_mask = torch.zeros_like(event.hit_id, dtype = torch.bool)
+    node_mask[event.track_edges[0]] = value_mask
+    node_mask[event.track_edges[1]] = value_mask
+    
+    return node_mask
+
+def map_tracks_to_particle(event, value_mask):
+
+    particle_mask = torch.zeros(event.pid.max() + 1, dtype = torch.bool)
+    particle_mask[event.pid[event.track_edges[0]]] = value_mask
+    particle_mask[event.pid[event.track_edges[1]]] = value_mask
+    
+    return particle_mask
+
+def map_graph_to_particle(event, value_mask):
+
+    particle_mask = torch.zeros(event.pid.max() + 1, dtype = torch.bool)
+    particle_mask[event.pid[event.edge_index[0]]] = value_mask
+    particle_mask[event.pid[event.edge_index[1]]] = value_mask
+    
+    return particle_mask
+
+def map_hit_to_particle(event, value_mask):
+
+    particle_mask = torch.zeros(event.pid.max() + 1, dtype = torch.bool)
+    particle_mask[event.pid] = value_mask
+    
+    return particle_mask
 
 def map_tracks_to_graph(event, track_mask):
 

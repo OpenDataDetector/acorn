@@ -23,11 +23,11 @@ from atlasify import atlasify
 import matplotlib.pyplot as plt
 from tqdm import tqdm
 
-from gnn4itk_cf.utils import run_data_tests, get_ratio, load_datafiles_in_dir, handle_hard_cuts, handle_weighting
+from gnn4itk_cf.utils import run_data_tests, get_ratio, load_datafiles_in_dir, handle_hard_cuts, handle_weighting, handle_hgnn_weighting
 from . import utils
 
 class TrackBuildingStage:
-    def __init__(self, hparams):
+    def __init__(self, hparams = None):
         super().__init__()
         """
         Initialise the Lightning Module that can scan over different GNN training regimes
@@ -43,22 +43,23 @@ class TrackBuildingStage:
         2. Run tests to ensure data is of the right format and loaded correctly.
         3. Construct the truth and weighting labels for the model training
         """
-
         if stage in ["fit", "predict"]:
             self.load_data(stage, self.hparams["input_dir"])
+            self.test_data(stage)
+        elif stage == "hgnn":
+            self.load_data(stage, self.hparams["input_dir"], as_node_classifier = True)
             self.test_data(stage)
         elif stage == "test":
             self.load_data(stage, self.hparams["stage_dir"])
     
-    def load_data(self, stage, input_dir):
+    def load_data(self, stage, input_dir, as_node_classifier = False):
         """
         Load in the data for training, validation and testing.
         """
 
-        # if stage == "fit":
         for data_name, data_num in zip(["trainset", "valset", "testset"], self.hparams["data_split"]):
             if data_num > 0:
-                dataset = self.dataset_class(input_dir, data_name, data_num, stage, self.hparams)
+                dataset = self.dataset_class(input_dir, data_name, data_num, stage, self.hparams, as_node_classifier)
                 setattr(self, data_name, dataset)
 
     def test_data(self, stage):
@@ -183,7 +184,7 @@ class GraphDataset(Dataset):
     The custom default GNN dataset to load graphs off the disk
     """
 
-    def __init__(self, input_dir, data_name = None, num_events = None, stage="fit", hparams=None, transform=None, pre_transform=None, pre_filter=None):
+    def __init__(self, input_dir, data_name = None, num_events = None, stage="fit", hparams=None, as_node_classifier = False, transform=None, pre_transform=None, pre_filter=None):
         super().__init__(input_dir, transform, pre_transform, pre_filter)
         
         self.input_dir = input_dir
@@ -191,7 +192,7 @@ class GraphDataset(Dataset):
         self.hparams = hparams
         self.num_events = num_events
         self.stage = stage
-        
+        self.as_node_classifier = as_node_classifier
         self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
         self.input_paths.sort() # We sort here for reproducibility
         
@@ -215,6 +216,55 @@ class GraphDataset(Dataset):
         self.apply_hard_cuts(event)
         self.construct_weighting(event)
         self.handle_edge_list(event)
+        self.scale_features(event)
+        if self.as_node_classifier:
+            self.construct_node_features(event)
+            handle_hgnn_weighting(event, self.hparams["weighting"])
+            self.remove_isolated(event)
+            
+    def construct_node_features(self, event):
+        event.hit_pt = torch.zeros(event.hit_id.shape[0], dtype=torch.float).to(event.hit_id.device)
+        event.hit_pt[event.track_edges[0]] = event.pt.float()
+        event.hit_pt[event.track_edges[1]] = event.pt.float()
+        
+        event.pid = torch.zeros(event.hit_id.shape[0], dtype=torch.int64).to(event.hit_id.device)
+        event.pid[event.track_edges[0]] = event.particle_id
+        event.pid[event.track_edges[1]] = event.particle_id
+        orinigal_pid, event.pid = event.pid.unique(return_inverse = True)
+        event.orinigal_pid = orinigal_pid[event.pid]
+        event.input = torch.stack([event.r, event.phi, event.z], dim = 1).float()
+        
+    def remove_isolated(self, event):
+        
+        # Keep only those nodes with edges attached to it
+        mask = torch.zeros(event.pid.shape).bool()
+        mask[event.edge_index[:, event.scores > 0.05].unique()] = torch.ones(1).bool() 
+        inverse_mask = torch.zeros(len(event.pid)).long()
+
+        inverse_mask[mask] = torch.arange(mask.sum())
+        event.inverse_mask = torch.arange(len(mask))[mask]
+        for name in ["input", "pid", "hit_pt", "orinigal_pid", "hit_weights"]:
+            event[name] = event[name][mask]
+        
+        old_pid, event.pid = event.pid.unique(return_inverse = True)
+        event.original_pid = old_pid[event.pid]
+        event.particle_weights = event.particle_weights[old_pid]
+        
+        event["weights"] = event["weights"][mask[event["edge_index"]].all(0)]
+        event["edge_index"] = event["edge_index"][:, mask[event["edge_index"]].all(0)]
+        event["edge_index"] = inverse_mask[event["edge_index"]]
+        
+    
+    def scale_features(self, event):
+        """
+        Handle feature scaling for the event
+        """
+        
+        if self.hparams is not None and "node_scales" in self.hparams.keys() and "node_features" in self.hparams.keys():
+            assert isinstance(self.hparams["node_scales"], list), "Feature scaling must be a list of ints or floats"
+            for i, feature in enumerate(self.hparams["node_features"]):
+                assert feature in event.keys, f"Feature {feature} not found in event"
+                event[feature] = event[feature] / self.hparams["node_scales"][i]
         
     def apply_hard_cuts(self, event):
         """
