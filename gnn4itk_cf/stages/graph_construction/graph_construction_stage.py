@@ -192,22 +192,22 @@ class GraphConstructionStage:
         edge_truth, edge_regions  = [], []
         node_r, node_z, node_regions = [], [], []
 
-        for event in tqdm(self.testset):           
+        for event in tqdm(self.testset):
             edge_truth.append(event.y)
             edge_regions.append(event.x_region[event.edge_index[0]]) # Assign region depending on first node in edge
-            
+
             node_r.append(event.x_r)
             node_z.append(event.x_z)
             node_regions.append(event.x_region)
-            
+
         edge_truth = torch.cat(edge_truth).cpu().numpy()
         edge_positive = np.ones(len(edge_truth))
         edge_regions = torch.cat(edge_regions).cpu().numpy()
-        
+
         node_r = torch.cat(node_r).cpu().numpy()
         node_z = torch.cat(node_z).cpu().numpy()
         node_regions = torch.cat(node_regions).cpu().numpy()
-    
+
         fig, ax = plot_eff_pur_region(edge_truth, edge_positive, edge_regions, node_r, node_z, node_regions, plot_config)
         fig.savefig(os.path.join(config["stage_dir"], "region_eff_pur.png"))
 
