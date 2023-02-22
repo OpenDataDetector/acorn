@@ -97,8 +97,6 @@ class ActsReader(EventReader):
 
             truth = truth[truth.measurement_id.isin(np.unique(cells.hit_id))]
 
-            print(len(truth), len(np.unique(cells.hit_id)))
-
             assert len(np.unique(cells.hit_id)) == len(truth)
             truth = trackml_utils.add_cell_info(truth, cells, self.detector_dims)
 
@@ -107,6 +105,12 @@ class ActsReader(EventReader):
 
         # Process particles
         particles = self._process_particles(particles, truth)
+
+        # Filter for valid pids: must be in truth AND particles or be 0.
+        # Particle selection algorithms remove particles with leaving the hits untouched
+        valid_pids = np.append(np.intersect1d(particles.particle_id, truth.particle_id), 0)
+        particles = particles[particles.particle_id.isin(valid_pids)]
+        truth = truth[truth.particle_id.isin(valid_pids)]
 
         # Save to CSV
         truth.to_csv(
