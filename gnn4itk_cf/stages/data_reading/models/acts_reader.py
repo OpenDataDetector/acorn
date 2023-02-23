@@ -112,6 +112,10 @@ class ActsReader(EventReader):
         particles = particles[particles.particle_id.isin(valid_pids)]
         truth = truth[truth.particle_id.isin(valid_pids)]
 
+        # Check for NaN
+        assert not pd.isnull(particles).any().any()
+        assert not pd.isnull(truth).any().any()
+
         # Save to CSV
         truth.to_csv(
             os.path.join(output_dir, "event{:09}-truth.csv".format(int(event_id))), index=False
@@ -185,11 +189,12 @@ class ActsReader(EventReader):
         Calculate addtional information per particle
         """
 
-        # Calculate the radius of the particle
-        particles["radius"] = np.sqrt(particles["vx"] ** 2 + particles["vy"] ** 2)
-
         # Calculate the pT of the particle
-        particles["pt"] = np.sqrt(particles["px"] ** 2 + particles["py"] ** 2)
+        particles["pt"] = np.hypot(particles["px"], particles["py"])
+
+        # Remove particles 0 momentum if there are any
+        particles["p"] = np.hypot(particles["pt"], particles["pz"])
+        particles = particles[ particles["p"] > 0.0 ]
 
         # Calculate the eta of the particle
         particles["particle_eta"] = np.arctanh(
@@ -200,5 +205,8 @@ class ActsReader(EventReader):
         particles["nhits"] = (
             particles["particle_id"].map(hits.groupby("particle_id").size()).fillna(0).astype(int)
         )
+
+        # Calculate the radius of the particle
+        particles["radius"] = np.hypot(particles["vx"], particles["vy"])
 
         return particles
