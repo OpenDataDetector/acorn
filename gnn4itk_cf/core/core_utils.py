@@ -5,12 +5,13 @@ from pathlib import Path
 import torch
 import glob
 import yaml
+import pytorch_lightning as pl
 from pytorch_lightning import Trainer
 from pytorch_lightning.callbacks import ModelCheckpoint
 
 from gnn4itk_cf import stages
 from gnn4itk_cf.stages import *
-from pytorch_lightning.plugins import DDPPlugin
+# from pytorch_lightning.plugins import DDPPlugin
 from pytorch_lightning.overrides import LightningDistributedModule
 
 try:
@@ -26,6 +27,8 @@ def str_to_class(stage, model):
     """
     Convert a string to a class in the stages directory
     """
+
+    print(stages, stage, model)
     
     return getattr(getattr(stages, stage), model)
 
@@ -83,6 +86,8 @@ def get_trainer(config, default_root_dir):
 
     accelerator = "gpu" if torch.cuda.is_available() else None
     devices = config["gpus"] if "gpus" in config else 1
+    track_grad_norm = config["track_grad_norm"] if "track_grad_norm" in config else -1
+    gradient_clip = config["gradient_clip"] if "gradient_clip" in config else None
 
     return Trainer(
         accelerator=accelerator,
@@ -91,8 +96,10 @@ def get_trainer(config, default_root_dir):
         max_epochs=config["max_epochs"],
         callbacks=[checkpoint_callback],
         logger=logger,
-        strategy=CustomDDPPlugin(find_unused_parameters=False),
-        default_root_dir=default_root_dir
+        strategy=pl.strategies.DDPStrategy(find_unused_parameters=False),
+        default_root_dir=default_root_dir,
+        track_grad_norm=track_grad_norm,
+        gradient_clip_val=gradient_clip,
     )
 
 def get_stage_module(config, stage_module_class, checkpoint_path=None):
@@ -114,13 +121,3 @@ def load_module(checkpoint_path, stage_module_class):
     config = checkpoint["hyper_parameters"]
     stage_module = stage_module_class.load_from_checkpoint(checkpoint_path=checkpoint_path)
     return stage_module, config
-
-
-
-
-class CustomDDPPlugin(DDPPlugin):
-    def configure_ddp(self):
-        self.pre_configure_ddp()
-        self._model = self._setup_model(LightningDistributedModule(self.model))
-        self._register_ddp_hooks()
-        self._model._set_static_graph()

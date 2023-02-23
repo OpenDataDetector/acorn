@@ -12,8 +12,8 @@ import torch
 
 # Local imports
 from .utils import make_mlp, build_edges, graph_intersection
-from ..utils import handle_weighting, handle_hard_node_cuts, build_signal_edges
-from gnn4itk_cf.utils import load_datafiles_in_dir
+from ..utils import handle_weighting, build_signal_edges
+from gnn4itk_cf.utils import load_datafiles_in_dir, handle_hard_node_cuts
 
 class MetricLearning(GraphConstructionStage, LightningModule):
     def __init__(self, hparams):
@@ -46,7 +46,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
     def train_dataloader(self):
         if self.trainset is not None:
             return DataLoader(
-                self.trainset, batch_size=1, num_workers=0
+                self.trainset, batch_size=1, num_workers=8
             )  
         else:
             return None
@@ -54,7 +54,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
     def val_dataloader(self):
         if self.valset is not None:
             return DataLoader(
-                self.valset, batch_size=1, num_workers=0
+                self.valset, batch_size=1, num_workers=8
             )  
         else:
             return None
@@ -83,7 +83,8 @@ class MetricLearning(GraphConstructionStage, LightningModule):
                 lr=(self.hparams["lr"]),
                 betas=(0.9, 0.999),
                 eps=1e-08,
-                amsgrad=True,
+                amsgrad=False,
+                foreach=True,
             )
         ]
         scheduler = [
@@ -209,7 +210,11 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.loss_function(batch, embedding, weights)
 
-        self.log("train_loss", loss, batch_size=1)
+        # Get gradient L2
+        # grad = torch.autograd.grad(loss, self.parameters(), create_graph=True)
+
+
+        self.log("train_loss", loss, batch_size=1, on_step=False, on_epoch=True)
 
         return loss
 
@@ -366,12 +371,15 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         signal_eff = signal_true_pred_edges.shape[1] / signal_true_edges.shape[1]
         total_pur = true_pred_edges.shape[1] / pred_edges.shape[1]
         signal_pur = signal_true_pred_edges.shape[1] / pred_edges.shape[1]
-        f1 = 2 * (signal_eff * signal_pur) / (signal_eff + signal_pur)
+        f1 = 2 * (signal_eff * total_pur) / (signal_eff + total_pur)
 
         current_lr = self.optimizers().param_groups[0]["lr"]
         self.log_dict(
             {"val_loss": loss, "lr": current_lr, "total_eff": total_eff, "total_pur": total_pur, "signal_eff": signal_eff, "signal_pur": signal_pur, "f1": f1},
-            batch_size=1
+            batch_size=1,
+            sync_dist=True,
+            on_step=False,
+            on_epoch=True,
         )
 
     def validation_step(self, batch, batch_idx):

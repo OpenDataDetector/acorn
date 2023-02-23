@@ -5,7 +5,7 @@ from torch_geometric.nn import knn_graph, radius_graph, aggr
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
-from .utils import make_mlp
+from .utils import make_mlp, build_edges
 from .metric_learning import MetricLearning, GraphDataset
 
 class GravNetMetricLearning(MetricLearning):
@@ -35,9 +35,10 @@ class GravNetMetricLearning(MetricLearning):
 
         # Decode hidden features to output features
         decoder_concat_multiple = hparams["steps"] + 1 if hparams["concat_output"] else 1
+        final_emb_dim = hparams["final_emb_dim"] if "final_emb_dim" in hparams and hparams["final_emb_dim"] is not None else hparams["emb_dim"]
         self.decoder_network = make_mlp(
             hparams["emb_hidden"] * decoder_concat_multiple,
-            [hparams["emb_hidden"]] * hparams["nb_layer"] + [hparams["emb_dim"]],
+            [hparams["emb_hidden"]] * hparams["nb_layer"] + [final_emb_dim],
             hidden_activation=hparams["activation"],
             output_activation=None,
             layer_norm=hparams["layernorm"]
@@ -59,7 +60,7 @@ class GravNetMetricLearning(MetricLearning):
             hidden_features, spatial_edges, _, grav_fact = checkpoint(grav_conv, hidden_features, self.current_epoch)
 
             self.log_dict({f"nbhood_sizes/nb_size_{i}": spatial_edges.shape[1] / hidden_features.shape[0],
-                            f"grav_facts/fact_{i}": grav_fact}, on_step=False, on_epoch=True)
+                            f"grav_facts/fact_{i}": grav_fact}, batch_size=1, on_step=False, on_epoch=True, sync_dist=True)
 
             all_hidden_features.append(hidden_features)
             
@@ -115,7 +116,8 @@ class GravConv(nn.Module):
         edge_index = torch.empty([2, 0], dtype=torch.int64, device=spatial_features.device)
  
         if self.use_radius:
-            radius_edges = radius_graph(spatial_features, r=self.r, max_num_neighbors=self.hparams["max_knn"], loop=self.hparams["self_loop"])
+            # radius_edges = radius_graph(spatial_features, r=self.r, max_num_neighbors=self.hparams["max_knn"], loop=self.hparams["self_loop"])
+            radius_edges = build_edges(query=spatial_features, database=spatial_features, r_max=self.r, k_max=self.hparams["max_knn"])
             edge_index = torch.cat([edge_index, radius_edges], dim=1)
         
         if self.use_knn and self.knn > 0:

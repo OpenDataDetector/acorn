@@ -10,6 +10,7 @@ dependencies = [
     "atlasify",
     "trackml@ https://github.com/LAL/trackml-library/tarball/master#egg=trackml-3",
     "networkx",
+    "seaborn",
 ]
 
 setup(
@@ -18,7 +19,8 @@ setup(
     description="A common framework for GNN4ITK",
     author="GNN4ITK Team",
     install_requires=dependencies,
-    packages=find_packages(include=["gnn4itk_cf", "gnn4itk_cf.*"]),
+    # packages=find_packages(include=["gnn4itk_cf", "gnn4itk_cf.*"]),
+    packages=find_packages(),
     entry_points={
         "console_scripts": [
             "g4i-train = gnn4itk_cf.core.train_stage:main",
