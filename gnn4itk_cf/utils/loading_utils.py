@@ -145,7 +145,7 @@ def handle_hard_node_cuts(event, hard_cuts_config):
 
     event.track_edges = node_lookup[event.track_edges]
 
-    print( (~torch.isin(torch.arange(event.x_x.shape[0]), event.track_edges)).sum())
+    # print( (~torch.isin(torch.arange(event.x_x.shape[0]), event.track_edges)).sum())
 
     event.num_nodes = node_mask.sum()
 

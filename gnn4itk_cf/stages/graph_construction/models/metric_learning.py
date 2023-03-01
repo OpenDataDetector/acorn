@@ -210,10 +210,6 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.loss_function(batch, embedding, weights)
 
-        # Get gradient L2
-        # grad = torch.autograd.grad(loss, self.parameters(), create_graph=True)
-
-
         self.log("train_loss", loss, batch_size=1, on_step=False, on_epoch=True)
 
         return loss
