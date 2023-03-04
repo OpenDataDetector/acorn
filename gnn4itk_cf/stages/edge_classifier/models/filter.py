@@ -100,13 +100,13 @@ class Filter(EdgeClassifierStage):
 
     def get_negatives(self, batch, scores, num_true, ratio):
         """
-        Samples a number of 'hard' and 'easy' negatives, where hard negatives are those with a score above the edge_cut, and easy negatives are those with a score below the edge_cut.
+        Samples a number of 'hard' and 'easy' negatives, where hard negatives are those with a score above the score_cut, and easy negatives are those with a score below the score_cut.
         The number of hard and easy negatives is equal to the number of true signal edges times the ratio.
         """
         negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
         sample_negatives = torch.where( negative_mask )[0]
-        sample_hard_negatives = torch.where(negative_mask)[0][scores[negative_mask] > self.hparams["edge_cut"]]
-        sample_easy_negatives = torch.where(negative_mask)[0][scores[negative_mask] <= self.hparams["edge_cut"]]
+        sample_hard_negatives = torch.where(negative_mask)[0][scores[negative_mask] > self.hparams["score_cut"]]
+        sample_easy_negatives = torch.where(negative_mask)[0][scores[negative_mask] <= self.hparams["score_cut"]]
 
         # Handle where there are no hard negatives
         if sample_hard_negatives.shape[0] == 0:

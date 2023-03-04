@@ -190,7 +190,7 @@ class EdgeClassifierStage(LightningModule):
 
     def log_metrics(self, output, all_truth, target_truth, loss):
 
-        preds = torch.sigmoid(output) > self.hparams["edge_cut"]
+        preds = torch.sigmoid(output) > self.hparams["score_cut"]
 
         # Positives
         edge_positive = preds.sum().float()
