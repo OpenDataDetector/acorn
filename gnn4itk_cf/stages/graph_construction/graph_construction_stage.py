@@ -188,17 +188,61 @@ class GraphConstructionStage:
             r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}")
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
+
+    def graph_dataset_statistics(self, plot_config, config):
+        nodes = [[], [], []]
+        true_edges = [[], [], []]
+        target_edges = [[], [], []]
+        pred_edges = [[], [], []]
+        datasets = [self.trainset, self.valset, self.testset]
+
+        for i in range(3):
+            for event in datasets[i]:
+                if "target_tracks" in config:
+                    self.apply_target_conditions(event, config["target_tracks"])
+                else:
+                    event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+
+                nodes[i].append(float(event.num_nodes))
+                target_edges[i].append(float(sum(event.target_mask)))
+                true_edges[i].append(float(event.track_edges.shape[1]))
+                pred_edges[i].append(float(event.edge_index.shape[1]))
+
+        fig, axes = plt.subplots(2,2,figsize=(8, 6))
+        histopts = dict(label=["train", "val", "test"], stacked=True)
+
+        for ax, data, title in zip(axes.flatten(),
+                                   [nodes, true_edges, target_edges, pred_edges],
+                                   ["# nodes", "# true edges", "# target edges", "# pred edges"]):
+            ax.set_title(title)
+            ax.hist(data, **histopts)
+            ax.legend()
+
+        fig.suptitle(plot_config["title"])
+        fig.tight_layout()
+        fig.savefig(os.path.join(config["stage_dir"], "dataset_statistics.png"))
+
+
     def graph_region_efficiency_purity(self, plot_config, config):
         edge_truth, edge_regions  = [], []
         node_r, node_z, node_regions = [], [], []
-
         for event in tqdm(self.testset):
+            try:
+                # Assign region depending on first node in edge
+                regions = event.x_region[event.edge_index[0]]
+                assert len(regions) == len(event.y)
+            except:
+                print(f"region plot: skip '{event.event_id}' because of error")
+                continue
+
             edge_truth.append(event.y)
-            edge_regions.append(event.x_region[event.edge_index[0]]) # Assign region depending on first node in edge
+            edge_regions.append(regions)
 
             node_r.append(event.x_r)
             node_z.append(event.x_z)
             node_regions.append(event.x_region)
+
+        n_error_events = len(self.testset) - len(edge_truth)
 
         edge_truth = torch.cat(edge_truth).cpu().numpy()
         edge_positive = np.ones(len(edge_truth))
@@ -209,6 +253,9 @@ class GraphConstructionStage:
         node_regions = torch.cat(node_regions).cpu().numpy()
 
         fig, ax = plot_eff_pur_region(edge_truth, edge_positive, edge_regions, node_r, node_z, node_regions, plot_config)
+
+        if n_error_events > 0:
+            fig.suptitle("Error in {:.2%} of the events".format(n_error_events/len(self.testset)))
         fig.savefig(os.path.join(config["stage_dir"], "region_eff_pur.png"))
 
     def apply_target_conditions(self, event, target_tracks):
