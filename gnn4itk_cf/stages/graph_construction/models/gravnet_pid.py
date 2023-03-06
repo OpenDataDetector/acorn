@@ -35,29 +35,29 @@ class GravNetPID(GravNetMetricLearning):
 
     def pid_hinge_loss(self, truth)
 
-    def training_step(self, batch, batch_idx):
+    # def training_step(self, batch, batch_idx):
 
-        """
-        Args:
-            batch (``list``, required): A list of ``torch.tensor`` objects
-            batch (``int``, required): The index of the batch
+    #     """
+    #     Args:
+    #         batch (``list``, required): A list of ``torch.tensor`` objects
+    #         batch (``int``, required): The index of the batch
 
-        Returns:
-            ``torch.tensor`` The loss function as a tensor
-        """
+    #     Returns:
+    #         ``torch.tensor`` The loss function as a tensor
+    #     """
 
-        batch.edge_index, embedding = self.get_training_edges(batch)
-        self.apply_embedding(batch, embedding, batch.edge_index)
+    #     batch.edge_index, embedding = self.get_training_edges(batch)
+    #     self.apply_embedding(batch, embedding, batch.edge_index)
 
-        batch.edge_index, batch.y, truth_map, true_edges = self.get_truth(batch, batch.edge_index)
-        weights = self.get_weights(batch, true_edges, truth_map)
+    #     batch.edge_index, batch.y, truth_map, true_edges = self.get_truth(batch, batch.edge_index)
+    #     weights = self.get_weights(batch, true_edges, truth_map)
 
-        d = self.get_distances(embedding, batch.edge_index)
-        loss = self.pid_hinge_loss(batch.y, d, weights)
+    #     d = self.get_distances(embedding, batch.edge_index)
+    #     loss = self.pid_hinge_loss(batch.y, d, weights)
 
-        self.log("train_loss", loss, batch_size=1, on_step=False, on_epoch=True)
+    #     self.log("train_loss", loss, batch_size=1, on_step=False, on_epoch=True)
 
-        return loss
+    #     return loss
     
     def get_truth(self, batch, pred_edges):
 
@@ -69,7 +69,11 @@ class GravNetPID(GravNetMetricLearning):
         else:
             true_edges = batch.track_edges
 
+        # First calculate the "intersection truth", which is sequential
         pred_edges, truth, truth_map = graph_intersection(pred_edges, true_edges, return_y_pred=True, return_truth_to_pred=True, unique_pred=False)
+
+        # Then calculate the "PID truth", which does not require sequentiality
+        pid_truth = 
 
         return pred_edges, truth, truth_map, true_edges
 
