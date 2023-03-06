@@ -1,5 +1,18 @@
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+#distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import os
-import logging
 
 # 3rd party imports
 from ..graph_construction_stage import GraphConstructionStage
@@ -10,10 +23,12 @@ import torch.nn.functional as F
 from torch_geometric.data import DataLoader, Dataset
 import torch
 
+import logging
+
 # Local imports
 from .utils import make_mlp, build_edges, graph_intersection
-from ..utils import handle_weighting, build_signal_edges
-from gnn4itk_cf.utils import load_datafiles_in_dir, handle_hard_node_cuts
+from ..utils import handle_weighting, handle_hard_node_cuts, build_signal_edges
+from gnn4itk_cf.utils import load_datafiles_in_dir
 
 class MetricLearning(GraphConstructionStage, LightningModule):
     def __init__(self, hparams):
@@ -24,14 +39,13 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         # Construct the MLP architecture
         in_channels = len(hparams["node_features"])
-        layer_norm = hparams["layer_norm"] if "layer_norm" in hparams else True
 
         self.network = make_mlp(
             in_channels,
             [hparams["emb_hidden"]] * hparams["nb_layer"] + [hparams["emb_dim"]],
             hidden_activation=hparams["activation"],
             output_activation=None,
-            layer_norm=layer_norm,
+            layer_norm=True,
         )
 
         self.dataset_class = GraphDataset
@@ -46,7 +60,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
     def train_dataloader(self):
         if self.trainset is not None:
             return DataLoader(
-                self.trainset, batch_size=1, num_workers=8
+                self.trainset, batch_size=1, num_workers=16
             )  
         else:
             return None
@@ -54,7 +68,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
     def val_dataloader(self):
         if self.valset is not None:
             return DataLoader(
-                self.valset, batch_size=1, num_workers=8
+                self.valset, batch_size=1, num_workers=16
             )  
         else:
             return None
@@ -83,8 +97,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
                 lr=(self.hparams["lr"]),
                 betas=(0.9, 0.999),
                 eps=1e-08,
-                amsgrad=False,
-                foreach=True,
+                amsgrad=True,
             )
         ]
         scheduler = [
@@ -210,7 +223,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.loss_function(batch, embedding, weights)
 
-        self.log("train_loss", loss, batch_size=1, on_step=False, on_epoch=True)
+        self.log("train_loss", loss, batch_size=1)
 
         return loss
 
@@ -367,43 +380,24 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         signal_eff = signal_true_pred_edges.shape[1] / signal_true_edges.shape[1]
         total_pur = true_pred_edges.shape[1] / pred_edges.shape[1]
         signal_pur = signal_true_pred_edges.shape[1] / pred_edges.shape[1]
-        f1 = 2 * (signal_eff * total_pur) / (signal_eff + total_pur)
+        f1 = 2 * (signal_eff * signal_pur) / (signal_eff + signal_pur)
 
         current_lr = self.optimizers().param_groups[0]["lr"]
         self.log_dict(
             {"val_loss": loss, "lr": current_lr, "total_eff": total_eff, "total_pur": total_pur, "signal_eff": signal_eff, "signal_pur": signal_pur, "f1": f1},
-            batch_size=1,
-            sync_dist=True,
-            on_step=False,
-            on_epoch=True,
+            batch_size=1
         )
 
     def validation_step(self, batch, batch_idx):
         """
         Step to evaluate the model's performance
         """
-        # check global step
-        if self.trainer.global_step == 0:
-            self.define_figures_of_merit()
-            
         knn_val = 500 if "knn_val" not in self.hparams else self.hparams["knn_val"]
         outputs = self.shared_evaluation(
             batch, self.hparams["r_train"], knn_val
         )
 
         return outputs["loss"]
-
-    def define_figures_of_merit(self):
-
-        # Check if self has logger key
-        try:
-            self.logger.experiment.define_metric("val_loss" , summary="min")
-            if "metric_to_monitor" in self.hparams and "metric_mode" in self.hparams:
-                self.logger.experiment.define_metric(self.hparams["metric_to_monitor"], summary=self.hparams["metric_mode"])
-
-        except Exception as e:
-            raise e
-            warnings.warn("Failed to define figures of merit, due to logger unavailable")
 
     def test_step(self, batch, batch_idx):
         """

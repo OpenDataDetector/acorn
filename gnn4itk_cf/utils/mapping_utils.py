@@ -1,3 +1,17 @@
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+#distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import torch
 from torch_scatter import scatter
 
@@ -72,11 +86,13 @@ node_to_edge /               \ node_to_track
         ("node-like", "track-like"): lambda input_tensor, truth_map, edge_index, track_index, num_nodes, num_edges, num_track_edges, aggr: map_nodes_to_tracks(input_tensor, track_edges, aggr),
         ("track-like", "node-like"): lambda input_tensor, truth_map, edge_index, track_index, num_nodes, num_edges, num_track_edges, aggr: map_tracks_to_nodes(input_tensor, track_edges, aggr, num_nodes),
         ("edge-like", "track-like"): lambda input_tensor, truth_map, edge_index, track_index, num_nodes, num_edges, num_track_edges, aggr: map_edges_to_tracks(input_tensor, truth_map),
-        ("track-like", "edge-like"): lambda input_tensor, truth_map, edge_index, track_index, num_nodes, num_edges, num_track_edges, aggr: map_tracks_to_edges(input_tensor, truth_map),
+        ("track-like", "edge-like"): lambda input_tensor, truth_map, edge_index, track_index, num_nodes, num_edges, num_track_edges, aggr: map_tracks_to_edges(input_tensor, truth_map, num_edges),
     }
 
     if num_track_edges is None and truth_map is not None:
         num_track_edges = truth_map.shape[0]
+    if num_edges is None and edge_index is not None:
+        num_edges = edge_index.shape[1]
     if input_type is None:
         input_type = infer_input_type(input_tensor, num_nodes, num_edges, num_track_edges)
 
@@ -160,15 +176,17 @@ def map_tracks_to_nodes(tracklike_input: torch.Tensor, track_edges: torch.Tensor
     
     return scatter(tracklike_input, track_edges[1], dim=0, dim_size=num_nodes, reduce=aggr)
     
-def map_tracks_to_edges(tracklike_input: torch.Tensor, truth_map: torch.Tensor):
+def map_tracks_to_edges(tracklike_input: torch.Tensor, truth_map: torch.Tensor, num_edges: int = None):
     """
     Map an track-like tensor to a edge-like tensor. This is done by sending the track value through the truth map, where the truth map is >= 0. Note that where truth_map == -1,
     the true edge has not been constructed in the edge_index. In that case, the value is set to NaN.
     """
 
-    edgelike_output = torch.zeros(truth_map.shape[0], dtype=tracklike_input.dtype, device=tracklike_input.device)
+    if num_edges is None:
+        num_edges = int(truth_map.max().item() + 1)
+    edgelike_output = torch.zeros(num_edges, dtype=tracklike_input.dtype, device=tracklike_input.device)
     edgelike_output[truth_map[truth_map >= 0]] = tracklike_input[truth_map >= 0]
-    edgelike_output[truth_map == -1] = float("nan")
+    edgelike_output[truth_map[truth_map == -1]] = float("nan")
     return edgelike_output
 
 def map_edges_to_tracks(edgelike_input: torch.Tensor, truth_map: torch.Tensor):
@@ -182,7 +200,7 @@ def remap_from_mask(event, edge_mask):
     Takes a mask applied to the edge_index tensor, and remaps the truth_map tensor indices to match.
     """
 
-    truth_map_to_edges = torch.ones(event.edge_index.shape[1], dtype=torch.long) * -1
+    truth_map_to_edges = torch.ones(edge_mask.shape[0], dtype=torch.long) * -1
     truth_map_to_edges[event.truth_map[event.truth_map >= 0]] = torch.arange(event.truth_map.shape[0])[event.truth_map >= 0]
     truth_map_to_edges = truth_map_to_edges[edge_mask]
 

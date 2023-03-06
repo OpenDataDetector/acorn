@@ -1,27 +1,25 @@
-from .loading_utils import (load_dataset_from_dir, run_data_tests, convert_to_latest_pyg_format, 
-                            handle_weighting, handle_hard_cuts, handle_hard_node_cuts,
-                            handle_edge_features, get_weight_mask, load_datafiles_in_dir)
-from .ml_utils import make_mlp, get_optimizers
-from .plotting_utils import get_ratio
-from .mapping_utils import get_condition_lambda, map_tensor_handler, remap_from_mask
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
 
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+#distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+from .loading_utils import *
+from .ml_utils import *
+from .plotting_utils import *
+from .mapping_utils import *
 
 __all__ = [
-    "load_datafiles_in_dir",
-    "load_dataset_from_dir",
-    "run_data_tests",
-    "convert_to_latest_pyg_format",
-    "handle_weighting",
-    "handle_hard_cuts",
-    "handle_hard_node_cuts",
-    "handle_edge_features",
-    "get_weight_mask",
-    "make_mlp",
-    "get_optimizers",
-    "get_ratio",
-    "get_condition_lambda",
-    "map_tensor_handler",
-    "remap_from_mask",
+    "loading_utils",
+    "ml_utils",
+    "mapping_utils",
+    "plotting_utils",
     ]
-
-classes = __all__
