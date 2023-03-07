@@ -10,16 +10,18 @@
 #distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
-# limitations under the License.
+# limitations under the License. 
 
 from .models.metric_learning import MetricLearning
 from .models.py_module_map import PyModuleMap
 from .models.transformer_metric import TransformerMetricLearning
 from .models.gravnet import GravNetMetricLearning
+from .models.gravnet_pid import GravNetPID
 
 __all__ = [
     'MetricLearning',
     'PyModuleMap',
     'TransformerMetricLearning',
     'GravNetMetricLearning',
+    'GravNetPID',
     ]

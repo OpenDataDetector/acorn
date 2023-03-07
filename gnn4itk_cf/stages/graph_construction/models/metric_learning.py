@@ -27,8 +27,8 @@ import logging
 
 # Local imports
 from .utils import make_mlp, build_edges, graph_intersection
-from ..utils import handle_weighting, handle_hard_node_cuts, build_signal_edges
-from gnn4itk_cf.utils import load_datafiles_in_dir
+from ..utils import handle_weighting, build_signal_edges
+from gnn4itk_cf.utils import load_datafiles_in_dir, handle_hard_node_cuts
 
 class MetricLearning(GraphConstructionStage, LightningModule):
     def __init__(self, hparams):
@@ -68,7 +68,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
     def val_dataloader(self):
         if self.valset is not None:
             return DataLoader(
-                self.valset, batch_size=1, num_workers=16
+                self.valset, batch_size=1, num_workers=0
             )  
         else:
             return None
@@ -181,13 +181,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             true_edges
         )
 
-        # print("Adding signal edges:", signal_true_edges.shape[1], "from true edges:", true_edges.shape[1])
-
         edges = torch.cat(
             [edges, signal_true_edges], dim=-1,
         )
-
-        # print("weighting:", self.hparams["weighting"])
 
         return edges
 
@@ -246,6 +242,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         # Append true signal edges
         training_edges = self.append_signal_edges(batch, training_edges)
+
+        # Remove duplicate edges
+        training_edges = torch.unique(training_edges, dim=-1)
 
         return training_edges, embedding
 
@@ -311,7 +310,6 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         """
         
         negative_mask = ((truth == 0) & (weights != 0)) | (weights < 0) 
-        # print("Negatives:", negative_mask.shape, (truth==0).sum(), (weights <0).sum(), (weights != 0).sum())
 
         # Handle negative loss, but don't reduce vector
         negative_loss = torch.nn.functional.hinge_embedding_loss(
@@ -325,7 +323,6 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         negative_loss = torch.mean(negative_loss * weights[negative_mask].abs())
 
         positive_mask = (truth == 1) & (weights > 0)
-        # print("Positives:", positive_mask.shape, (truth==1).sum(), (weights > 0).sum())
 
         # Handle positive loss, but don't reduce vector
         positive_loss = torch.nn.functional.hinge_embedding_loss(

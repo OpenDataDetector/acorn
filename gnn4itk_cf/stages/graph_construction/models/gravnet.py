@@ -68,7 +68,10 @@ class GravNetMetricLearning(MetricLearning):
             hidden_features = torch.cat(all_hidden_features, dim=1)
 
         hidden_features = self.decoder_network(hidden_features)
-        return F.normalize(hidden_features)
+        if "norm_output" not in self.hparams or self.hparams["norm_output"]:
+            return F.normalize(hidden_features)
+        else:
+            return hidden_features
 
 class GravConv(nn.Module):
     def __init__(self, hparams, input_size=None, output_size=None):

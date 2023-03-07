@@ -91,6 +91,8 @@ node_to_edge /               \ node_to_track
 
     if num_track_edges is None and truth_map is not None:
         num_track_edges = truth_map.shape[0]
+    if num_track_edges is None and track_edges is not None:
+        num_track_edges = track_edges.shape[1]
     if num_edges is None and edge_index is not None:
         num_edges = edge_index.shape[1]
     if input_type is None:
@@ -170,12 +172,16 @@ def map_tracks_to_nodes(tracklike_input: torch.Tensor, track_edges: torch.Tensor
         num_nodes = int(track_edges.max().item() + 1)
 
     if aggr is None:
-        nodelike_output = torch.zeros(num_nodes, dtype=tracklike_input.dtype, device=tracklike_input.device)
+        # Set nodelike_output to NaN where node is not in a track
+        nodelike_output = torch.zeros(num_nodes, dtype=tracklike_input.dtype, device=tracklike_input.device)   
         nodelike_output[track_edges] = tracklike_input
-        return nodelike_output
-    
-    return scatter(tracklike_input, track_edges[1], dim=0, dim_size=num_nodes, reduce=aggr)
-    
+    else:
+        nodelike_output = scatter(tracklike_input.repeat(2), torch.cat([track_edges[0], track_edges[1]]), dim=0, dim_size=num_nodes, reduce=aggr)
+        # Set the values for the nodes that are not in the track edges to NaN
+        nodelike_output[~torch.isin(torch.arange(num_nodes, device=tracklike_input.device), track_edges)] = float('nan')
+
+    return nodelike_output
+        
 def map_tracks_to_edges(tracklike_input: torch.Tensor, truth_map: torch.Tensor, num_edges: int = None):
     """
     Map an track-like tensor to a edge-like tensor. This is done by sending the track value through the truth map, where the truth map is >= 0. Note that where truth_map == -1,
