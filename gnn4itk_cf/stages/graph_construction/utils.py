@@ -84,8 +84,6 @@ def handle_weighting(event, weighting_config, pred_edges=None, truth=None, true_
 
     return weights
 
-
-
 def handle_hard_cuts(event, hard_cuts_config):
     true_track_mask = torch.ones_like(event.truth_map, dtype=torch.bool)
 
