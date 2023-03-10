@@ -25,7 +25,7 @@ from tqdm import tqdm
 import torchmetrics
 
 from gnn4itk_cf.utils import run_data_tests, get_ratio, load_datafiles_in_dir, handle_hard_node_cuts, get_optimizers
-from .utils import create_regression_targets
+from .utils import create_regression_targets, apply_log_targets
 
 class NodeRegressorStage(LightningModule):
     def __init__(self, hparams):
@@ -90,7 +90,7 @@ class NodeRegressorStage(LightningModule):
     def val_dataloader(self):
         if self.valset is not None:
             return DataLoader(
-                self.valset, batch_size=1, num_workers=8
+                self.valset, batch_size=1, num_workers=1
             )  
         else:
             return None
@@ -118,7 +118,7 @@ class NodeRegressorStage(LightningModule):
 
     def get_input_data(self, batch):
 
-        input_data = torch.stack([batch["x_" + feature] for feature in self.hparams["node_features"]], dim=-1).float()
+        input_data = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
         input_data[input_data != input_data] = 0 # Replace NaNs with 0s
 
         return input_data
@@ -129,7 +129,7 @@ class NodeRegressorStage(LightningModule):
         output = self(input_data)
         loss = self.loss_function(output, batch)     
 
-        self.log("train_loss", loss, on_step=False, on_epoch=True)
+        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
 
         return loss
 
@@ -196,9 +196,16 @@ class NodeRegressorStage(LightningModule):
         log_mae = torchmetrics.functional.regression.mean_absolute_error(torch.log(output), torch.log(all_truth))
         log_mape = torchmetrics.functional.regression.mean_absolute_percentage_error(torch.log(output), torch.log(all_truth))
 
+        # Get high order statistics about distribution of predictions and truth
+        output_mean = torch.mean(output, dim=0)
+        output_std = torch.std(output, dim=0)
+        truth_mean = torch.mean(all_truth, dim=0)
+        truth_std = torch.std(all_truth, dim=0)
+
         # Log metrics
         current_lr = self.optimizers().param_groups[0]["lr"]
-        self.log_dict({"val_loss": loss, "mae": mae, "mape": mape, "log_mae": log_mae, "log_mape": log_mape, "lr": current_lr}, on_step=False, on_epoch=True)
+        self.log_dict({"val_loss": loss, "mae": mae, "mape": mape, "log_mae": log_mae, "log_mape": log_mape, 
+                        "output_mean": output_mean, "output_std": output_std, "truth_mean": truth_mean, "truth_std": truth_std, "lr": current_lr}, on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
         
 
 
@@ -356,10 +363,11 @@ class GraphDataset(Dataset):
         Process event before it is used in training and validation loops
         """
         
-        self.clean_node_features(event)
+        self.cleaning_and_tests(event)
         self.apply_hard_cuts(event)
-        self.create_regression_targets(event)
         # self.remove_split_cluster_truth(event) TODO: Should handle this at some point
+        self.scale_features(event)
+        self.create_regression_targets(event)
         
     def apply_hard_cuts(self, event):
         """
@@ -372,18 +380,14 @@ class GraphDataset(Dataset):
             assert isinstance(self.hparams["hard_cuts"], dict), "Hard cuts must be a dictionary"
             handle_hard_node_cuts(event, self.hparams["hard_cuts"])
             
-    def clean_node_features(self, event):
+    def cleaning_and_tests(self, event):
         """
-        Ensure that node features abide by the correct convention. That is, they begin with "x_".
+        Ensure that data is clean and has the correct shape
         """
 
-        if "x" in event.keys:
+        if not hasattr(event, "num_nodes"):
+            assert "x" in event.keys, "No node features found in event"
             event.num_nodes = event.x.shape[0]
-
-        for feature in event.keys:
-            if event.is_node_attr(feature) and not feature.startswith("x_"):
-                event[f"x_{feature}"] = event[feature]
-                event[feature] = None
 
     def create_regression_targets(self, event):
         """
@@ -393,6 +397,32 @@ class GraphDataset(Dataset):
         
         if self.hparams is not None and "regression_targets" in self.hparams.keys() and self.hparams["regression_targets"]:
             create_regression_targets(event, self.hparams["regression_targets"])
+
+        if self.hparams is not None and "log_target" in self.hparams.keys() and self.hparams["log_target"]:
+            apply_log_targets(event, self.hparams["regression_targets"])
+
+    def scale_features(self, event):
+        """
+        Handle feature scaling for the event
+        """
+        
+        if self.hparams is not None and "node_scales" in self.hparams.keys() and "node_features" in self.hparams.keys():
+            assert isinstance(self.hparams["node_scales"], list), "Feature scaling must be a list of ints or floats"
+            for i, feature in enumerate(self.hparams["node_features"]):
+                assert feature in event.keys, f"Feature {feature} not found in event"
+                event[feature] = event[feature] / self.hparams["node_scales"][i]
+ 
+    def unscale_features(self, event):
+        """
+        Unscale features when doing prediction
+        """
+        
+        if self.hparams is not None and "node_scales" in self.hparams.keys() and "node_features" in self.hparams.keys():
+            assert isinstance(self.hparams["node_scales"], list), "Feature scaling must be a list of ints or floats"
+            for i, feature in enumerate(self.hparams["node_features"]):
+                assert feature in event.keys, f"Feature {feature} not found in event"
+                event[feature] = event[feature] * self.hparams["node_scales"][i]
+
 
     def handle_edge_list(self, event):
         """

@@ -15,6 +15,17 @@ def create_regression_targets(event, regression_targets):
         target_nodewise = map_tensor_handler(event[target], output_type="node-like", input_type="track-like", track_edges=event.track_edges)
         event[f"{target}_nodewise"] = target_nodewise
 
+def apply_log_targets(event, regression_targets):
+    """
+    Applies log to regression targets
+    """
+
+    for target in regression_targets:
+        if target not in event.keys:
+            logging.warning(f"Target {target} not found in event keys {event.keys}")
+            continue
+        event[f"{target}_nodewise"] = torch.log(event[f"{target}_nodewise"] + 1e-6)
+
 def build_signal_edges(event, weighting_config, true_edges):
     signal_mask = torch.zeros_like(true_edges[0], dtype=torch.bool)
     for weight_spec in weighting_config:

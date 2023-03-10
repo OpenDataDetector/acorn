@@ -73,7 +73,7 @@ class GravNetNodeRegressor(NodeRegressorStage):
             hidden_features, spatial_edges, _, grav_fact = checkpoint(grav_conv, hidden_features, self.current_epoch)
 
             self.log_dict({f"nbhood_sizes/nb_size_{i}": spatial_edges.shape[1] / hidden_features.shape[0],
-                            f"grav_facts/fact_{i}": grav_fact}, on_step=False, on_epoch=True, sync_dist=True)
+                            f"grav_facts/fact_{i}": grav_fact}, on_step=False, on_epoch=True, sync_dist=True, batch_size=1)
 
             all_hidden_features.append(hidden_features)
             
