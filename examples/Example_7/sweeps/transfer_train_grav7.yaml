@@ -1,0 +1,83 @@
+activation: SiLU
+aggregation:
+- sum
+- mean
+- max
+- std
+batchnorm: true
+concat_output: true
+data_split:
+- 800
+- 100
+- 10
+emb_dim: 16
+emb_hidden: 256
+emb_knn: null
+factor: 0.8
+gpus: 4
+gradient_clip: null
+grav_weight: 4.0
+hard_cuts:
+  pt:
+  - 1000
+  - .inf
+  x_region:
+  - in
+  - - 1
+    - 3
+    - 5
+input_dir: /pscratch/sd/d/danieltm/GNN4ITk/CommonFrameworkExamples/Example_7_Dev/feature_store
+layernorm: true
+lr: 1.0e-05
+margin: 0.1
+max_epochs: 200
+max_knn: 50
+metric_mode: max
+metric_to_monitor: auc
+model: GravNetNodeClassifier
+nb_layer: 3
+node_features:
+- r
+- phi
+- z
+- region
+- count
+- charge_count
+- loc_eta
+- loc_phi
+- localDir0
+- localDir1
+- localDir2
+- lengthDir0
+- lengthDir1
+- lengthDir2
+- glob_eta
+- glob_phi
+- eta_angle
+- phi_angle
+- norm_x
+- norm_y
+- norm_z
+nodes: 1
+norm_embedding: true
+norm_hidden: true
+patience: 200
+pdgid_classes:
+- 211
+- -211
+- 321
+- -321
+- 2212
+- -2212
+project: CF_Example_7_GravNetPDGID
+r_train: 0.1
+self_loop: false
+stage: node_classifier
+stage_dir: /pscratch/sd/d/danieltm/GNN4ITk/CommonFrameworkExamples/Example_7_PDGID_Dev/metric_learning/
+steps: 5
+track_grad_norm: 2
+transfer_model: /pscratch/sd/d/danieltm/GNN4ITk/CommonFrameworkExamples/Example_7_Dev/metric_learning/artifacts/best-v34.ckpt
+transfer_type: freeze
+undirected: true
+warmup: 3
+weighting: null

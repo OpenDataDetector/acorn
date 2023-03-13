@@ -55,8 +55,13 @@ def get_optimizers(parameters, hparams):
             lr=(hparams["lr"]),
             betas=(0.9, 0.999),
             eps=1e-08,
-            amsgrad=True,
+            amsgrad=False,
         )
+        # torch.optim.SGD(
+        #     parameters,
+        #     lr=(hparams["lr"]),
+        #     momentum=0.9,
+        # )
     ]
 
     if "scheduler" not in hparams or hparams["scheduler"] is None or hparams["scheduler"] == "StepLR":

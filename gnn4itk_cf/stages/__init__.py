@@ -18,6 +18,7 @@ from .edge_classifier import *
 from .track_building import *
 from .node_classifier import *
 from .node_regressor import *
+from .track_regressor import *
 
 __all__ = [
     'data_reading', 
@@ -26,4 +27,5 @@ __all__ = [
     'track_building',
     'node_classifier',
     'node_regressor',
+    'track_regressor',
     ]
