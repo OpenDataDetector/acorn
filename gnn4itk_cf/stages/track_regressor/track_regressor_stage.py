@@ -14,9 +14,10 @@ import torch.nn.functional as F
 from torch_geometric.data import Dataset, DataLoader
 import torch
 import torchmetrics
+import numpy as np
 
 from gnn4itk_cf.utils import run_data_tests, load_datafiles_in_dir, handle_hard_node_cuts, get_optimizers
-from .utils import create_track_features, apply_log_targets
+from .utils import create_track_features, apply_log_targets, conformal_mapping
 
 class TrackRegressorStage(LightningModule):
     def __init__(self, hparams):
@@ -106,7 +107,7 @@ class TrackRegressorStage(LightningModule):
         Applies a nodewise loss function to the output of the model, given the list of regression targets
         """
 
-        truth = batch.y.float()
+        output, truth, _ = self.prune_to_helix(output, batch)
 
         if "loss_function" not in self.hparams or self.hparams["loss_function"] == "mse":
             return F.mse_loss(output.squeeze(), truth.squeeze())
@@ -115,6 +116,27 @@ class TrackRegressorStage(LightningModule):
         elif self.hparams["loss_function"] == "poisson":
             return F.poisson_nll_loss(output, truth, log_input=False)
 
+    def prune_to_helix(self, output, batch):
+
+        good_fit_mask = []
+
+        for track in batch.x:
+            # Reshape [27, 1] to [9, 3]
+            track = track.reshape(9, 3)
+            x, y, z = track[:, 0].cpu().numpy()*1000, track[:, 1].cpu().numpy()*1000, track[:, 2].cpu().numpy()*1000
+            # Find the helix centre
+            e, z0, eta, phi, pT, dev = conformal_mapping(x, y, z)
+            if np.abs(eta) < 3 and np.abs(dev) < 1e-4 and np.abs(e) < 0.2:
+                good_fit_mask.append(True)
+            else:
+                good_fit_mask.append(False)
+
+        good_fit_mask = torch.tensor(good_fit_mask).to(output.device)
+
+        output = output[good_fit_mask].float()
+        truth = batch.y[good_fit_mask].float()
+
+        return output, truth, good_fit_mask
 
     def shared_evaluation(self, batch, batch_idx):
         
@@ -122,10 +144,7 @@ class TrackRegressorStage(LightningModule):
 
         loss = self.loss_function(output, batch)   
 
-        all_truth = batch.y
-        # Remove pt=0 from the truth and output
-        all_truth = all_truth[all_truth != 0]
-        output = output[all_truth != 0]
+        output, all_truth, _ = self.prune_to_helix(output, batch)
 
         return {"loss": loss, "all_truth": all_truth, "output": output}
 
@@ -142,7 +161,7 @@ class TrackRegressorStage(LightningModule):
         if len(outputs) > 0 and  hasattr(self, "trainer") and self.trainer.state.stage in ["train", "validate"]:
             loss = torch.stack([x["loss"] for x in outputs]).mean()
             output = torch.cat([x["output"] for x in outputs]).squeeze()
-            all_truth = torch.cat([x["all_truth"] for x in outputs])
+            all_truth = torch.cat([x["all_truth"] for x in outputs]).squeeze()
 
             self.log_metrics(output, all_truth, loss)
 
@@ -240,7 +259,9 @@ class GraphDataset(Dataset):
 
         if not hasattr(event, "num_nodes"):
             assert "x" in event.keys, "No node features found in event"
-            event.num_nodes = event.x.shape[0]            
+            event.num_nodes = event.x.shape[0]      
+
+        event["x_coord"], event["y_coord"] = event["x"], event["y"]      
 
     def create_track_features(self, event):
         """
@@ -250,8 +271,9 @@ class GraphDataset(Dataset):
 
         # Remove all features except for those in the node_features list and pt and track_edges and particle_id
         for key in event.keys:
-            if key not in self.hparams["node_features"] and key != "pt" and key != "track_edges" and key != "particle_id":
+            if key not in self.hparams["node_features"] and key != "pt" and key != "track_edges" and key != "particle_id" and key != "x" and key != "y":
                 delattr(event, key)
+
                 
         if self.hparams is not None and "num_hits" in self.hparams.keys() and self.hparams["num_hits"]:
             create_track_features(event, self.hparams["num_hits"], self.hparams["node_features"])
