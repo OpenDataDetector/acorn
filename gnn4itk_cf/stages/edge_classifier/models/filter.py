@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import os
+
 import warnings
 import torch
 from torch.utils.checkpoint import checkpoint
@@ -119,6 +121,21 @@ class Filter(EdgeClassifierStage):
             sample_easy_negatives = sample_easy_negatives[torch.randint(sample_easy_negatives.shape[0], (num_true*ratio,))]
 
         return sample_hard_negatives, sample_easy_negatives
+
+    def predict_step(self, batch, batch_idx, dataloader_idx=0):
+        """
+        This function handles the prediction of each graph. It is called in the `infer.py` script.
+        It can be overwritted in your custom stage, but it should implement three simple steps:
+        1. Run an edge-scoring model on the input graph
+        2. Add the scored edges to the graph, as `scores` attribute
+        3. Append the stage config to the `config` attribute of the graph
+        """
+
+        dataset = self.datasets[dataloader_idx]
+        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
+            return
+        output = self.memory_robust_eval(batch)
+        self.save_edge_scores(batch, output, dataset)
 
     def memory_robust_eval(self, batch):
         """
