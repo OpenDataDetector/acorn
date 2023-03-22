@@ -57,7 +57,7 @@ class Filter(EdgeClassifierStage):
         return output.squeeze(-1)
 
     def training_step(self, batch, batch_idx):
-        
+
         if self.hparams["ratio"] not in [0, None]:
             with torch.no_grad():
                 no_grad_output = self.memory_robust_eval(batch)
@@ -67,7 +67,7 @@ class Filter(EdgeClassifierStage):
         output = self.memory_robust_eval(batch)
         loss = self.loss_function(output, batch)     
 
-        self.log("train_loss", loss, on_step=False, on_epoch=True)
+        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
 
         return loss
 
@@ -129,7 +129,7 @@ class Filter(EdgeClassifierStage):
         if hasattr(self, "cached_n"):
             n = self.cached_n
 
-        while n < 128:
+        while n <= 128:
             try:
                 output = self.split_batch(batch, n)
                 self.cached_n = n
