@@ -1,0 +1,57 @@
+# CommonFramework configuration
+stage: track_regressor
+model: HybridGNN
+input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/Example_3_Dev/feature_store/ # Should contain the files used in training and inference
+stage_dir: /pscratch/sd/d/danieltm/GNN4ITk/CommonFrameworkExamples/Example_7_PT_Dev/trackml_regression/ # A directory to be created that will store logs, artifacts, and output data
+project: CF_Example_7_TrackMLHybrid # Used in logging
+gpus: 1
+nodes: 1
+
+# Dataset parameters
+data_split: [[1000, 100, 10]] # Number of [training, validation, testing] examples
+train_batch_size: 1
+val_batch_size: 1
+
+# Truth and weighting parameters. The syntax is as follows:
+weighting: [[{weight: 1.,  conditions: {y: False}}, {weight: 0.,  conditions: {y: True}}, {weight: 0.5,  conditions: {y: True,  pt: [1., 10.]}}]]
+
+hard_cuts:
+  pt: [1., 10.]
+
+# Model parameters
+undirected: True
+node_features: [[x,    y,   z]]
+node_scales:   [[1000, 1000,  1000]]
+hidden: 64
+final_hidden: 64
+emb_dim: 16
+nb_layer: 3
+activation: ReLU
+layernorm: True
+batchnorm: False
+aggregation: [[sum, mean, std]]
+n_graph_iters: 2
+
+cluster_edges: perfect
+message_edges: perfect
+r_train: 0.1
+max_knn: 50
+randomisation: 1
+points_per_batch: 50000
+margin: 0.1
+knn_val: 200
+knn_train: 50
+loss_weighting: 
+  hinge_weight: 0.0
+  regression_weight: 1.0
+
+warmup: 20
+lr: [0.001, 0.0003, 0.0001]
+factor: 0.8
+patience: 30
+max_epochs: 200
+metric_to_monitor: val_loss_total
+metric_mode: min
+track_grad_norm: 2
+gradient_clip: 
+loss_function: smooth

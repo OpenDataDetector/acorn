@@ -261,7 +261,7 @@ class GraphDataset(Dataset):
             assert "x" in event.keys, "No node features found in event"
             event.num_nodes = event.x.shape[0]      
 
-        event["x_coord"], event["y_coord"] = event["x"], event["y"]      
+        event["x_coord"], event["y_coord"] = event["x"], event["y"]
 
     def create_track_features(self, event):
         """
@@ -273,7 +273,6 @@ class GraphDataset(Dataset):
         for key in event.keys:
             if key not in self.hparams["node_features"] and key != "pt" and key != "track_edges" and key != "particle_id" and key != "x" and key != "y":
                 delattr(event, key)
-
                 
         if self.hparams is not None and "num_hits" in self.hparams.keys() and self.hparams["num_hits"]:
             create_track_features(event, self.hparams["num_hits"], self.hparams["node_features"])

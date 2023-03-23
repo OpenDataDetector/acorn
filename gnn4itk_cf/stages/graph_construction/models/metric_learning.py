@@ -280,7 +280,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         embedding_inplace[included_hits] = self(input_data[included_hits])
 
     def loss_function(self, batch, embedding, weights=None, pred_edges=None, truth=None):
-        
+
         if pred_edges is None:
             assert "edge_index" in batch.keys, "Must provide pred_edges if not in batch"
             pred_edges = batch.edge_index

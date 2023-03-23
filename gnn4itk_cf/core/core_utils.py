@@ -77,15 +77,6 @@ def get_trainer(config, default_root_dir):
     metric_to_monitor = config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
     metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
 
-    checkpoint_callback = ModelCheckpoint(
-        dirpath=os.path.join(config["stage_dir"], "artifacts"),
-        filename='best',
-        monitor=metric_to_monitor, 
-        mode=metric_mode, 
-        save_top_k=1, 
-        save_last=True
-    )
-
     job_id = (
         os.environ["SLURM_JOB_ID"]
         if "SLURM_JOB_ID" in os.environ and "SLURM_JOB_QOS" in os.environ and "interactive" not in os.environ["SLURM_JOB_QOS"] and "jupyter" not in os.environ["SLURM_JOB_QOS"]
@@ -96,6 +87,17 @@ def get_trainer(config, default_root_dir):
         if wandb is not None
         else CSVLogger(save_dir=config["stage_dir"])
     )
+
+    filename_suffix = logger.experiment.id if (hasattr(logger, "experiment") and logger.experiment.id is not None) else ""
+    checkpoint_callback = ModelCheckpoint(
+        dirpath=os.path.join(config["stage_dir"], "artifacts"),
+        filename=f"best-{filename_suffix}",
+        monitor=metric_to_monitor, 
+        mode=metric_mode, 
+        save_top_k=1, 
+        save_last=True
+    )
+    checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
 
     accelerator = "gpu" if torch.cuda.is_available() else None
     devices = config["gpus"] if "gpus" in config else 1
@@ -110,7 +112,9 @@ def get_trainer(config, default_root_dir):
         callbacks=[checkpoint_callback],
         logger=logger,
         strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
-        default_root_dir=default_root_dir
+        default_root_dir=default_root_dir,
+        track_grad_norm=track_grad_norm,
+        gradient_clip_val=gradient_clip,
     )
 
 def get_stage_module(config, stage_module_class, checkpoint_path=None):
