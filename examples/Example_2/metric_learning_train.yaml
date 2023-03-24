@@ -55,6 +55,6 @@ margin: 0.1
 lr: 0.01
 factor: 0.7
 patience: 10
-max_epochs: 100
+max_epochs: 1000
 metric_to_monitor: f1
 metric_mode: max
