@@ -72,8 +72,8 @@ def get_detectable_particles(particles, clusters):
     particles = pd.merge(particles, num_clusters, on='particle_id').fillna(method='ffill')
 
     cut1 = particles[particles.charge.abs() > 0]  # Keep charged particles
-    return cut1[cut1.num_clusters > 0]  # Keep particles which are leaved at least one cluster
-
+    cut2 = cut1[cut1.num_clusters > 0]  # Keep particles which are leaved at least one cluster
+    return cut2
 
 def read_spacepoints(filename):
 
@@ -83,13 +83,8 @@ def read_spacepoints(filename):
         names=["hit_id", "x", "y", "z", "cluster_index_1", "cluster_index_2"],
     )
 
-    # Wherever cluster_index_2 is NaN (i.e. for pixel hits), replace with cluster_index_1
-    hits["cluster_index_2"] = hits["cluster_index_2"].fillna(hits["cluster_index_1"]).astype("int64")
-
-    # Check that hit_ids are a sequential list, if they're not, set them as such and return a warning
-    if not hits.hit_id.equals(pd.Series(range(len(hits)))):
-        warnings.warn("Hit IDs are not sequential, fixing")
-        hits["hit_id"] = range(len(hits))
+    pixel_hits = hits[pd.isna(hits["cluster_index_2"])]
+    strip_hits = hits[~pd.isna(hits["cluster_index_2"])]
 
     return hits
 
@@ -183,12 +178,6 @@ def truth_match_clusters(spacepoints, clusters):
     a strip spacepoint belongs to 0, 1, or 2 clusters, and we only accept the case of 2 clusters
     with shared truth particle_id
     """
-    pixel_clusters = pixel_hits.merge(clusters[['cluster_id', 'particle_id']], left_on='cluster_index_1', right_on='cluster_id', how='left').drop("cluster_id", axis=1)
-    pixel_clusters["particle_id_1"] = pixel_clusters["particle_id"]
-    pixel_clusters["particle_id_2"] = -1
-    strip_clusters = strip_hits.merge(clusters[['cluster_id', 'particle_id']], left_on='cluster_index_1', right_on='cluster_id', how='left')
-    strip_clusters = strip_clusters.merge(clusters[['cluster_id', 'particle_id']], left_on='cluster_index_2', right_on='cluster_id', how='left', suffixes=('_1', '_2')).drop(['cluster_id_1', 'cluster_id_2'], axis=1)
-
     spacepoints = spacepoints.merge(clusters, left_on='cluster_index_1', right_on='cluster_id', how='left')
     spacepointlike_fields = ['hardware', 'barrel_endcap', 'layer_disk', 'eta_module', 'phi_module']
     spacepoints = spacepoints.merge(clusters.drop(spacepointlike_fields, axis=1), left_on='cluster_index_2', right_on='cluster_id', how='left', suffixes=("_1", "_2")).drop(['cluster_id_1', 'cluster_id_2'], axis=1)
@@ -207,21 +196,13 @@ def clean_spacepoints(spacepoints):
 
     spacepoints = spacepoints.merge(clusters.drop(["particle_id", "side"], axis=1), left_on='cluster_index_1', right_on='cluster_id', how='left').drop("cluster_id", axis=1)
 
-    unique_cluster_fields = ['cluster_id', 'cluster_x', 'cluster_y', 'cluster_z', 'eta_angle', 'phi_angle', 'norm_z']  # These are fields that is unique to each cluster (therefore they need the _1, _2 suffix)
+    unique_cluster_fields = ['cluster_id', 'cluster_x', 'cluster_y', 'cluster_z', 'eta_angle', 'phi_angle', 'norm_z'] # These are fields that is unique to each cluster (therefore they need the _1, _2 suffix)
     spacepoints = spacepoints.merge(clusters[unique_cluster_fields], left_on='cluster_index_2', right_on='cluster_id', how='left', suffixes=("_1", "_2")).drop("cluster_id", axis=1)
 
     # Ignore duplicate entries (possible if a particle has duplicate hits in the same clusters)
     spacepoints = spacepoints.drop_duplicates(["hit_id", "cluster_index_1", "cluster_index_2", "particle_id"]).fillna(-1)
 
-    # Handle the case where a spacepoint belongs to both a true particle AND noise - we should remove the noise row
-    noise_hits = spacepoints[spacepoints.particle_id == 0].drop_duplicates(subset="hit_id")
-    signal_hits = spacepoints[spacepoints.particle_id != 0]
-    non_duplicate_noise_hits = noise_hits[~noise_hits.hit_id.isin(signal_hits.hit_id)]
-    cleaned_hits = pd.concat([signal_hits, non_duplicate_noise_hits], ignore_index=True)
-
-    # Sort hits by hit_id for ease of processing
-    cleaned_hits = cleaned_hits.sort_values("hit_id").reset_index(drop=True)
-    return cleaned_hits
+    return spacepoints
 
 def get_truth_spacepoints(spacepoints, clusters, spacepoints_datatypes):
 

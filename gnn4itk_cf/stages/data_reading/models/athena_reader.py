@@ -83,5 +83,3 @@ class AthenaReader(EventReader):
         # Save to CSV
         truth.to_csv(os.path.join(output_dir, "event{:09}-truth.csv".format(int(event_id))), index=False)
         detectable_particles.to_csv(os.path.join(output_dir, "event{:09}-particles.csv".format(int(event_id))), index=False)
-
-
