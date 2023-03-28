@@ -27,6 +27,7 @@ from itertools import chain, product, combinations
 from torch_geometric.data import Data
 import torch
 import warnings
+import pdb
 
 class EventReader:
     """ 
@@ -54,7 +55,6 @@ class EventReader:
         1. Convert to CSV - This should be implemented by the user
         2. Convert to PyG
         """
-        
         reader = cls(config)
         reader.convert_to_csv()
         reader._test_csv_conversion()

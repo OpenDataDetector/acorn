@@ -1,9 +1,10 @@
 # CommonFramework configuration
 stage: data_reading
 model: AthenaReader
-input_dir: /pscratch/sd/p/pmtuan/common_tracking_example_data/2022_redumped_sample/txt_files
-stage_dir: /pscratch/sd/p/pmtuan/common_tracking_example_data/2022_redumped_sample/feature_store
+input_dir: /global/cfs/cdirs/m3443/data/ITk-upgrade/ReDumpped2022Data/v1_processed/#SUBDIR
+stage_dir: /pscratch/sd/p/pmtuan/redumped_2022_data_reader/v1_processed/
 module_lookup_path: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/Example_1_Dev/Modules_geo_10events.txt
+max_workers: 1
 
 # Feature Configurations
 feature_sets:
