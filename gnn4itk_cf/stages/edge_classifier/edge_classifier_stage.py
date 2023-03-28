@@ -34,6 +34,7 @@ from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weigh
 
 # TODO: What is this for??
 torch.multiprocessing.set_sharing_strategy('file_system')
+torch.set_float32_matmul_precision("medium")
 
 
 class EdgeClassifierStage(LightningModule):
