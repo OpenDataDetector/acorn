@@ -4,7 +4,6 @@ model: AthenaReader
 input_dir: /global/cfs/cdirs/m3443/data/ITk-upgrade/ForDeBugData/run_2022data
 stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/feature_store
 module_lookup_path: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/Example_1_Dev/Modules_geo_10events.txt
-
 max_workers: 32
 
 # Feature Configurations
