@@ -1,3 +1,17 @@
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+#distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import os
 import warnings
 from pytorch_lightning import LightningModule
@@ -15,12 +29,11 @@ import matplotlib.pyplot as plt
 from sklearn.metrics import roc_curve, auc
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-#device = torch.device("cuda:1")
 
-from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers
+from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers, plot_eff_pur_region, get_condition_lambda
 
+# TODO: What is this for??
 torch.multiprocessing.set_sharing_strategy('file_system')
-
 
 class EdgeClassifierStage(LightningModule):
     def __init__(self, hparams):
@@ -77,37 +90,40 @@ class EdgeClassifierStage(LightningModule):
         run_data_tests([self.trainset, self.valset, self.testset], required_features, optional_features)
 
     def train_dataloader(self):
-        if self.trainset is not None:
-            return DataLoader(
-                self.trainset, batch_size=1, num_workers=0
-            )  
-        else:
+        if self.trainset is None:
             return None
+        num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][0]
+        return DataLoader(
+            self.trainset, batch_size=1, num_workers=num_workers
+        )
 
     def val_dataloader(self):
-        if self.valset is not None:
-            return DataLoader(
-                self.valset, batch_size=1, num_workers=0
-            )  
-        else:
+        if self.valset is None:
             return None
+        num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][1]
+        return DataLoader(
+            self.valset, batch_size=1, num_workers=num_workers
+        )
 
     def test_dataloader(self):
-        if self.testset is not None:
-            return DataLoader(
-                self.testset, batch_size=1, num_workers=0
-            )  
-        else:
+        if self.testset is None:
             return None
+        num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][2]
+        return DataLoader(
+            self.testset, batch_size=1, num_workers=num_workers
+        )
 
     def predict_dataloader(self):
 
-        datasets = []
-        for data_name, data_num in zip(["trainset", "valset", "testset"], self.hparams["data_split"]):
+        self.datasets = []
+        dataloaders = []
+        for i, (data_name, data_num) in enumerate(zip(["trainset", "valset", "testset"], self.hparams["data_split"])):
             if data_num > 0:
                 dataset = self.dataset_class(self.hparams["input_dir"], data_name, data_num, "predict", self.hparams)
-                datasets.append(dataset) 
-        return datasets
+                self.datasets.append(dataset) 
+                num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][i]
+                dataloaders.append(DataLoader(dataset, batch_size=1, num_workers=num_workers))
+        return dataloaders
 
     def configure_optimizers(self):
         optimizer, scheduler = get_optimizers(self.parameters(), self.hparams)
@@ -118,7 +134,7 @@ class EdgeClassifierStage(LightningModule):
         output = self(batch)
         loss = self.loss_function(output, batch)     
 
-        self.log("train_loss", loss, on_step=False, on_epoch=True)
+        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
 
         return loss
 
@@ -205,9 +221,13 @@ class EdgeClassifierStage(LightningModule):
                 "auc": target_auc,
             },  # type: ignore
             sync_dist=True,
+            batch_size=1,
         )
 
         return preds
+
+    def on_train_start(self):
+        self.optimizers().param_groups = self.optimizers()._optimizer.param_groups
 
     def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_idx, optimizer_closure=None, on_tpu=False, using_native_amp=False, using_lbfgs=False):
         """
@@ -231,17 +251,16 @@ class EdgeClassifierStage(LightningModule):
         2. Add the scored edges to the graph, as `scores` attribute
         3. Append the stage config to the `config` attribute of the graph
         """
-            
-        output = self(batch)
-        dataset = self.predict_dataloader()[dataloader_idx]
+
+        dataset = self.datasets[dataloader_idx]
+        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
+            return
+        output = self(batch)        
         self.save_edge_scores(batch, output, dataset)
 
     def save_edge_scores(self, event, output, dataset):
 
         event.scores = torch.sigmoid(output)
-        if "undirected" in self.hparams and self.hparams["undirected"]:
-            self.remove_duplicated_edges(event)
-
         dataset.unscale_features(event)
 
         event.config.append(self.hparams)
@@ -249,22 +268,6 @@ class EdgeClassifierStage(LightningModule):
         datatype = dataset.data_name    
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
         torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id}.pyg"))
-
-    def remove_duplicate_edges(self, event):
-        """
-        Remove duplicate edges, since we only need an undirected graph. Randomly flip the remaining edges to remove
-        any training biases downstream
-        """
-
-        event.edge_index[:, event.edge_index[0] > event.edge_index[1]] = event.edge_index[:, event.edge_index[0] > event.edge_index[1]].flip(0)
-        event.edge_index, edge_inverse = event.edge_index.unique(return_inverse=True, dim=-1)
-        event.y = torch.zeros_like(event.edge_index[0], dtype=event.y.dtype).scatter(0, edge_inverse, event.y)
-        event.scores = torch.zeros_like(event.edge_index[0], dtype=event.scores.dtype).scatter(0, edge_inverse, event.scores)
-        event.truth_map[event.truth_map >= 0] = edge_inverse[event.truth_map[event.truth_map >= 0]]
-        event.truth_map = event.truth_map[:event.track_edges.shape[1]]
-
-        random_flip = torch.randint(2, (event.edge_index.shape[1],), dtype=torch.bool)
-        event.edge_index[:, random_flip] = event.edge_index[:, random_flip].flip(0)
 
     @classmethod
     def evaluate(cls, config):
@@ -305,6 +308,9 @@ class EdgeClassifierStage(LightningModule):
 
         all_pt = torch.cat(all_pt).cpu().numpy()
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+        mean_graph_size = np.mean([(event.scores > config["score_cut"]).sum() for event in self.testset])
+        mean_efficiency = all_y_truth.sum() / len(all_pt)
+        mean_purity = all_y_truth.sum() / mean_graph_size
 
         # Get the edgewise efficiency
         # Build a histogram of true pTs, and a histogram of true-positive pTs
@@ -332,7 +338,12 @@ class EdgeClassifierStage(LightningModule):
         # Save the plot
         atlasify("Internal", 
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
+         r"$p_T > 1$GeV, $|\eta < 4$" + "\n"
+         r"Edge score cut: " + str(config["score_cut"]) + "\n"
+         f"Mean graph size: {mean_graph_size:.0f}" + "\n"
+         f"Signal Efficiency: {mean_efficiency:.3f}" + "\n"
+         f"Total Purity: {mean_purity:.4f}" + "\n"
+        )
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_roc_curve(self, plot_config, config):
@@ -377,12 +388,52 @@ class EdgeClassifierStage(LightningModule):
          r"$p_T > 1$GeV, $|\eta < 4$")
         fig.savefig(os.path.join(config["stage_dir"], "roc_curve.png"))
 
+    def graph_region_efficiency_purity(self, plot_config, config):
+        edge_truth, edge_regions, edge_positive  = [], [], []
+        node_r, node_z, node_regions = [], [], []
+
+        for event in tqdm(self.testset):
+            edge_truth.append(event.y)
+            edge_regions.append(event.x_region[event.edge_index[0]]) # Assign region depending on first node in edge
+            edge_positive.append(event.scores > config["edge_cut"])
+
+            node_r.append(event.x_r)
+            node_z.append(event.x_z)
+            node_regions.append(event.x_region)
+
+        edge_truth = torch.cat(edge_truth).cpu().numpy()
+        edge_regions = torch.cat(edge_regions).cpu().numpy()
+        edge_positive = torch.cat(edge_positive).cpu().numpy()
+
+        node_r = torch.cat(node_r).cpu().numpy()
+        node_z = torch.cat(node_z).cpu().numpy()
+        node_regions = torch.cat(node_regions).cpu().numpy()
+
+        fig, ax = plot_eff_pur_region(edge_truth, edge_positive, edge_regions, node_r, node_z, node_regions, plot_config)
+        fig.savefig(os.path.join(config["stage_dir"], "region_eff_pur.png"))
+
+
     def apply_score_cut(self, event, score_cut):
         """
         Apply a score cut to the event. This is used for the evaluation stage.
         """
         passing_edges_mask = event.scores >= score_cut
         remap_from_mask(event, passing_edges_mask)
+
+    # def apply_target_conditions(self, event, target_tracks):
+    #     """
+    #     Apply the target conditions to the event. This is used for the evaluation stage.
+    #     Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
+    #     """
+    #     passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+
+    #     for key, values in target_tracks.items():
+    #         if isinstance(values, list):
+    #             passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
+    #         else:
+    #             passing_tracks = passing_tracks * (event[key] == values)
+
+    #     event.target_mask = passing_tracks
 
     def apply_target_conditions(self, event, target_tracks):
         """
@@ -391,11 +442,9 @@ class EdgeClassifierStage(LightningModule):
         """
         passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
 
-        for key, values in target_tracks.items():
-            if isinstance(values, list):
-                passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
-            else:
-                passing_tracks = passing_tracks * (event[key] == values)
+        for condition_key, condition_val in target_tracks.items():
+            condition_lambda = get_condition_lambda(condition_key, condition_val)
+            passing_tracks = passing_tracks * condition_lambda(event)
 
         event.target_mask = passing_tracks
 
@@ -459,7 +508,7 @@ class GraphDataset(Dataset):
 
         if self.hparams is not None and "weighting" in self.hparams.keys():
             assert isinstance(self.hparams["weighting"], list) & isinstance(self.hparams["weighting"][0], dict), "Weighting must be a list of dictionaries"
-            handle_weighting(event, self.hparams["weighting"])
+            event.weights = handle_weighting(event, self.hparams["weighting"])
         else:
             event.weights = torch.ones_like(event.y, dtype=torch.float32)
             
@@ -469,19 +518,33 @@ class GraphDataset(Dataset):
             # Apply a score cut to the event
             self.apply_score_cut(event, self.hparams["input_cut"])
 
-        if "undirected" in self.hparams.keys() and self.hparams["undirected"]:
-            # Flip event.edge_index and concat together
-            event.edge_index = torch.cat([event.edge_index, event.edge_index.flip(0)], dim=1)
-            event.y = torch.cat([event.y, event.y], dim=0)
-            event.weights = torch.cat([event.weights, event.weights], dim=0)
+        # if "undirected" in self.hparams.keys() and self.hparams["undirected"]:
+        #     # Flip event.edge_index and concat together
+        #     self.to_undirected(event)
+            
+    
+    def to_undirected(self, event):
+        """
+        Add the reverse of the edge_index to the event. This then requires all edge features to be duplicated.
+        Additionally, the truth map must be duplicated.
+        """
 
-            # Remove duplicate edges
-            event.edge_index, unique_edge_indices = torch.unique(event.edge_index, dim=1, return_inverse=True)
-            event.y = torch.zeros_like(event.edge_index[0], dtype=event.y.dtype).scatter(0, unique_edge_indices, event.y)
-            event.weights = torch.zeros_like(event.edge_index[0], dtype=event.weights.dtype).scatter(0, unique_edge_indices, event.weights)
+        num_edges = event.edge_index.shape[1]
+        # Flip event.edge_index and concat together
+        event.edge_index = torch.cat([event.edge_index, event.edge_index.flip(0)], dim=1)
+        # event.edge_index, unique_edge_indices = torch.unique(event.edge_index, dim=1, return_inverse=True)
+
+        # Concat all edge-like features together
+        for key in event.keys:
+            if isinstance(event[key], torch.Tensor) and ((event[key].shape[0] == num_edges)):
+                event[key] = torch.cat([event[key], event[key]], dim=0)
+                # event[key] = torch.zeros_like(event.edge_index[0], dtype=event[key].dtype).scatter(0, unique_edge_indices, event[key])
+
 
     def add_edge_features(self, event):
-        handle_edge_features(event, self.hparams["edge_features"])
+        if "edge_features" in self.hparams.keys():
+            assert isinstance(self.hparams["edge_features"], list), "Edge features must be a list of strings"
+            handle_edge_features(event, self.hparams["edge_features"])
 
     def scale_features(self, event):
         """
@@ -493,7 +556,7 @@ class GraphDataset(Dataset):
             for i, feature in enumerate(self.hparams["node_features"]):
                 assert feature in event.keys, f"Feature {feature} not found in event"
                 event[feature] = event[feature] / self.hparams["node_scales"][i]
-
+ 
     def unscale_features(self, event):
         """
         Unscale features when doing prediction
@@ -512,8 +575,7 @@ class GraphDataset(Dataset):
         passing_edges_mask = event.scores >= score_cut
         num_edges = event.edge_index.shape[1]
         for key in event.keys:
-            if (event[key].shape[0] == num_edges) or (event["key"].shape[1] == num_edges):
+            if isinstance(event[key], torch.Tensor) and event[key].shape and (event[key].shape[0] == num_edges or event[key].shape[-1] == num_edges):
                 event[key] = event[key][..., passing_edges_mask]
 
         remap_from_mask(event, passing_edges_mask)
-

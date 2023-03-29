@@ -1,3 +1,17 @@
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+#distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import os
 
 import numpy as np
@@ -95,8 +109,9 @@ class EventReader:
             self._build_all_pyg(dataset_name)
 
     def _build_single_pyg_event(self, event, output_dir=None):
-
+        
         event_id = event["event_id"]
+        
         if os.path.exists(os.path.join(output_dir, f"event{event_id}-graph.pyg")):
             print(f"Graph {event_id} already exists, skipping...")
             return
@@ -169,10 +184,13 @@ class EventReader:
             particles = particles.assign(primary=(particles.barcode < 200000).astype(int))
 
         if "nhits" not in particles.columns:
-            particles["nhits"] = hits.groupby("particle_id")["particle_id"].transform("count")
+            hits["nhits"] = hits.groupby("particle_id")["particle_id"].transform("count")
             
         assert all(vertex in particles.columns for vertex in ["vx", "vy", "vz"]), "Particles must have vertex information!"
         particle_features = self.config["feature_sets"]["track_features"] + ["vx", "vy", "vz"]
+
+        # Get intersection of particle features and the columns in particles
+        particle_features = [feature for feature in particle_features if feature in particles.columns]
 
         assert "particle_id" in hits.columns and "particle_id" in particles.columns, "Hits and particles must have a particle_id column!"
         hits = hits.merge(
@@ -262,8 +280,9 @@ class EventReader:
 
     def _get_track_features(self, hits, track_index_edges, track_edges):
         track_features = {}
-        for track_feature in self.config["feature_sets"]["track_features"]:
-            assert (hits[track_feature].values[track_index_edges][0] == hits[track_feature].values[track_index_edges][1]).all(), "Track features must be the same for each side of edge"
+        # There may be track_features in the config that are not in the hits dataframe, so loop over the intersection of the two
+        for track_feature in set(self.config["feature_sets"]["track_features"]).intersection(set(hits.columns)):
+            assert (hits[track_feature].values[track_index_edges][0] == hits[track_feature].values[track_index_edges][1]).all(), f"Track features must be the same for each side of edge: {track_feature}"
             track_features[track_feature] = hits[track_feature].values[track_index_edges[0]]
     
         if "redundant_split_edges" in self.config["feature_sets"]["track_features"]:

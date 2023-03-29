@@ -1,4 +1,19 @@
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+#distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import warnings
+import os
 import torch
 from torch.utils.checkpoint import checkpoint
 from torch_scatter import scatter_add, scatter_mean, scatter_max
@@ -43,16 +58,15 @@ class Filter(EdgeClassifierStage):
         return output.squeeze(-1)
 
     def training_step(self, batch, batch_idx):
-        
         if self.hparams["ratio"] not in [0, None]:
             with torch.no_grad():
                 no_grad_output = self.memory_robust_eval(batch)
                 batch = self.subsample(batch, torch.sigmoid(no_grad_output), self.hparams["ratio"])
 
-        output = self(batch)
+        output = self.memory_robust_eval(batch)
         loss = self.loss_function(output, batch)     
 
-        self.log("train_loss", loss, on_step=False, on_epoch=True)
+        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
 
         return loss
 
@@ -90,8 +104,8 @@ class Filter(EdgeClassifierStage):
         """
         negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
         sample_negatives = torch.where( negative_mask )[0]
-        sample_hard_negatives = torch.where(negative_mask)[0][scores[negative_mask] > self.hparams["edge_cut"]]
-        sample_easy_negatives = torch.where(negative_mask)[0][scores[negative_mask] <= self.hparams["edge_cut"]]
+        sample_hard_negatives = sample_negatives[scores[negative_mask] > self.hparams["edge_cut"]]
+        sample_easy_negatives = sample_negatives[scores[negative_mask] <= self.hparams["edge_cut"]]
 
         # Handle where there are no hard negatives
         if sample_hard_negatives.shape[0] == 0:
@@ -110,22 +124,48 @@ class Filter(EdgeClassifierStage):
         """
         A recursive function that splits the batch into smaller batches and evaluates them one by one. If there is a memory error, it splits the batch in half and tries again.
         """
-        try:
-            return self(batch)
-        except RuntimeError as e:
-            if "out of memory" in str(e):
-                return self.split_batch(batch)
-            else:
-                raise e
+        n = 1
+        if hasattr(self, "cached_n"):
+            n = self.cached_n
 
-    def split_batch(self, batch):
-        warnings.warn("Splitting batch due to memory error")
+        while n <= 128:
+            try:
+                output = self.split_batch(batch, n)
+                self.cached_n = n
+                return output
+            except RuntimeError as e:
+                if "out of memory" in str(e):
+                    n *= 2
+                else:
+                    raise e
+
+        raise RuntimeError("Splitting into 128 parts was not enough")
+
+    def split_batch(self, batch, n):
+        warnings.warn(f"Splitting batch due to memory error in {n} parts")
         if hasattr(torch.cuda, "empty_cache"):
             torch.cuda.empty_cache()
-        # Deep copy the batch into two smaller batches
-        batch_split_a = batch.clone()
-        batch_split_b = batch.clone()
-        batch_split_a.edge_index = batch.edge_index[:, :batch.edge_index.shape[1]//2]
-        batch_split_b.edge_index = batch.edge_index[:, batch.edge_index.shape[1]//2:]
-        # Evaluate and combine the two smaller batches
-        return torch.cat([self.memory_robust_eval(batch_split_a), self.memory_robust_eval(batch_split_b)])
+
+        outputs = []
+        for edge_index in torch.tensor_split(batch.edge_index, n, dim=1):
+            subbatch = batch.clone()
+            subbatch.edge_index = edge_index.clone()
+            outputs.append(self(subbatch))
+            del subbatch
+
+        return torch.cat(outputs)
+    
+    def predict_step(self, batch, batch_idx, dataloader_idx=0):
+        """
+        This function handles the prediction of each graph. It is called in the `infer.py` script.
+        It can be overwritted in your custom stage, but it should implement three simple steps:
+        1. Run an edge-scoring model on the input graph
+        2. Add the scored edges to the graph, as `scores` attribute
+        3. Append the stage config to the `config` attribute of the graph
+        """
+
+        dataset = self.datasets[dataloader_idx]
+        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
+            return
+        output = self.memory_robust_eval(batch)
+        self.save_edge_scores(batch, output, dataset)
