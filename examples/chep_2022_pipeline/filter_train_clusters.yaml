@@ -24,7 +24,7 @@ weighting:
   - weight: 4.
     conditions:
       y: True
-      pt: [1000, .inf]
+      pt: [1000., .inf]
       nhits: [3, .inf]
       primary: True
       pdgId: [not_in, [11, -11]]

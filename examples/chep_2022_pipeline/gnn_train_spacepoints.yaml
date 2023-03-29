@@ -3,11 +3,12 @@ model: InteractionGNN
 input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/filter # Should contain the files used in training and inference
 stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/gnn # A directory to be created that will store logs, artifacts, and output data
 project: CF_CHEP2022_GNN # Used in logging
-gpus: 1
+gpus: 4
 nodes: 1
 
 # Dataset parameters
-data_split: [10, 10, 10] # Number of [training, validation, testing] examples
+data_split: [400, 50, 50] # Number of [training, validation, testing] examples
+input_cut: 0.1
 
 # Truth and weighting parameters. Syntax is...
 # Single value: track[key] == value
@@ -21,10 +22,10 @@ weighting:
   - weight: 0.
     conditions:
       y: True
-  - weight: 4.
+  - weight: 3.
     conditions:
       y: True
-      pt: [1000, .inf]
+      pt: [1000., .inf]
       nhits: [3, .inf]
       primary: True
       pdgId: [not_in, [11, -11]]
@@ -36,22 +37,21 @@ hard_cuts:
 # Model parameters
 edge_cut: 0.5
 undirected: True
-node_features: [r, phi, z]
-node_scales:   [1000, 3.14, 1000]
-hidden: 32
+node_features: [r, phi, z, count_1, charge_count_1, count_2, charge_count_2]
+node_scales:   [1000, 3.14, 1000, 1, 1, 1, 1]
+hidden: 64
 n_graph_iters: 8
 nb_node_layer: 2
 nb_edge_layer: 2
-emb_channels: 0
 layernorm: True
 batchnorm: False
-aggregation: sum
+aggregation: [sum, mean, max, std]
 hidden_activation: SiLU
 output_activation: SiLU
 
 # Training parameters
-warmup: 2
+warmup: 5
 lr: 0.001
-factor: 0.9
-patience: 2
-max_epochs: 10
+factor: 0.8
+patience: 10
+max_epochs: 100

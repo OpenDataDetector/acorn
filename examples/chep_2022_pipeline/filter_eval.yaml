@@ -9,7 +9,7 @@ nodes: 1
 data_split: [400, 50, 10] # Number of [training, validation, testing] examples
 
 # Evaluation parameters
-score_cut: 0.1
+score_cut: 0.5
 target_tracks: 
   pt: [1000., .inf]
   nhits: [3., .inf]
