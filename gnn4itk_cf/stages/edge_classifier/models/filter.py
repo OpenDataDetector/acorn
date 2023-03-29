@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import warnings
+import os
 import torch
 from torch.utils.checkpoint import checkpoint
 from torch_scatter import scatter_add, scatter_mean, scatter_max
@@ -57,7 +58,6 @@ class Filter(EdgeClassifierStage):
         return output.squeeze(-1)
 
     def training_step(self, batch, batch_idx):
-
         if self.hparams["ratio"] not in [0, None]:
             with torch.no_grad():
                 no_grad_output = self.memory_robust_eval(batch)
@@ -104,8 +104,8 @@ class Filter(EdgeClassifierStage):
         """
         negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
         sample_negatives = torch.where( negative_mask )[0]
-        sample_hard_negatives = torch.where(negative_mask)[0][scores[negative_mask] > self.hparams["edge_cut"]]
-        sample_easy_negatives = torch.where(negative_mask)[0][scores[negative_mask] <= self.hparams["edge_cut"]]
+        sample_hard_negatives = sample_negatives[scores[negative_mask] > self.hparams["edge_cut"]]
+        sample_easy_negatives = sample_negatives[scores[negative_mask] <= self.hparams["edge_cut"]]
 
         # Handle where there are no hard negatives
         if sample_hard_negatives.shape[0] == 0:
@@ -154,3 +154,18 @@ class Filter(EdgeClassifierStage):
             del subbatch
 
         return torch.cat(outputs)
+    
+    def predict_step(self, batch, batch_idx, dataloader_idx=0):
+        """
+        This function handles the prediction of each graph. It is called in the `infer.py` script.
+        It can be overwritted in your custom stage, but it should implement three simple steps:
+        1. Run an edge-scoring model on the input graph
+        2. Add the scored edges to the graph, as `scores` attribute
+        3. Append the stage config to the `config` attribute of the graph
+        """
+
+        dataset = self.datasets[dataloader_idx]
+        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
+            return
+        output = self.memory_robust_eval(batch)
+        self.save_edge_scores(batch, output, dataset)

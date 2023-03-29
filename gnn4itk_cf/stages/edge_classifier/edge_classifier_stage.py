@@ -30,11 +30,10 @@ from sklearn.metrics import roc_curve, auc
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers, plot_eff_pur_region
+from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers, plot_eff_pur_region, get_condition_lambda
 
 # TODO: What is this for??
 torch.multiprocessing.set_sharing_strategy('file_system')
-
 
 class EdgeClassifierStage(LightningModule):
     def __init__(self, hparams):
@@ -227,6 +226,9 @@ class EdgeClassifierStage(LightningModule):
 
         return preds
 
+    def on_train_start(self):
+        self.optimizers().param_groups = self.optimizers()._optimizer.param_groups
+
     def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_idx, optimizer_closure=None, on_tpu=False, using_native_amp=False, using_lbfgs=False):
         """
         Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
@@ -306,6 +308,9 @@ class EdgeClassifierStage(LightningModule):
 
         all_pt = torch.cat(all_pt).cpu().numpy()
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+        mean_graph_size = np.mean([(event.scores > config["score_cut"]).sum() for event in self.testset])
+        mean_efficiency = all_y_truth.sum() / len(all_pt)
+        mean_purity = all_y_truth.sum() / mean_graph_size
 
         # Get the edgewise efficiency
         # Build a histogram of true pTs, and a histogram of true-positive pTs
@@ -333,7 +338,12 @@ class EdgeClassifierStage(LightningModule):
         # Save the plot
         atlasify("Internal", 
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
+         r"$p_T > 1$GeV, $|\eta < 4$" + "\n"
+         r"Edge score cut: " + str(config["score_cut"]) + "\n"
+         f"Mean graph size: {mean_graph_size:.0f}" + "\n"
+         f"Signal Efficiency: {mean_efficiency:.3f}" + "\n"
+         f"Total Purity: {mean_purity:.4f}" + "\n"
+        )
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_roc_curve(self, plot_config, config):
@@ -410,6 +420,21 @@ class EdgeClassifierStage(LightningModule):
         passing_edges_mask = event.scores >= score_cut
         remap_from_mask(event, passing_edges_mask)
 
+    # def apply_target_conditions(self, event, target_tracks):
+    #     """
+    #     Apply the target conditions to the event. This is used for the evaluation stage.
+    #     Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
+    #     """
+    #     passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+
+    #     for key, values in target_tracks.items():
+    #         if isinstance(values, list):
+    #             passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
+    #         else:
+    #             passing_tracks = passing_tracks * (event[key] == values)
+
+    #     event.target_mask = passing_tracks
+
     def apply_target_conditions(self, event, target_tracks):
         """
         Apply the target conditions to the event. This is used for the evaluation stage.
@@ -417,11 +442,9 @@ class EdgeClassifierStage(LightningModule):
         """
         passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
 
-        for key, values in target_tracks.items():
-            if isinstance(values, list):
-                passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
-            else:
-                passing_tracks = passing_tracks * (event[key] == values)
+        for condition_key, condition_val in target_tracks.items():
+            condition_lambda = get_condition_lambda(condition_key, condition_val)
+            passing_tracks = passing_tracks * condition_lambda(event)
 
         event.target_mask = passing_tracks
 

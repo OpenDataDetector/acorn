@@ -444,13 +444,16 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         3. Run the truth calculation and save as batch.y and batch.truth_map
         """
 
+        dataset = self.datasets[dataloader_idx]
+        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
+            return
+        
         knn_infer = 500 if "knn_infer" not in self.hparams else self.hparams["knn_infer"]
         self.shared_evaluation(batch, self.hparams["r_infer"], knn_infer)
 
         if self.hparams["undirected"]:
             self.remove_duplicate_edges(batch)
 
-        dataset = self.datasets[dataloader_idx]
         dataset.unscale_features(batch)
         datatype = dataset.data_name
 
@@ -460,7 +463,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         event.config.append(self.hparams)
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
-        torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id}.pyg"))
+        torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id[0]}.pyg"))
 
     def remove_duplicate_edges(self, event):
         """
