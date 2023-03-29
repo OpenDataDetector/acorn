@@ -142,7 +142,7 @@ class Filter(EdgeClassifierStage):
         raise RuntimeError("Splitting into 128 parts was not enough")
 
     def split_batch(self, batch, n):
-        warnings.warn(f"Splitting batch due to memory error in {n} parts")
+        # warnings.warn(f"Splitting batch due to memory error in {n} parts")
         if hasattr(torch.cuda, "empty_cache"):
             torch.cuda.empty_cache()
 
