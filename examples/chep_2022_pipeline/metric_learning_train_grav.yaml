@@ -4,11 +4,11 @@ model: GravNetMetricLearning
 input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/feature_store # Should contain the files used in training and inference
 stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/metric_learning_grav # A directory to be created that will store logs, artifacts, and output data
 project: CF_CHEP2022_GravNetMetricLearning # Used in logging
-gpus: 1
+gpus: 4
 nodes: 1
 
 # Dataset parameters
-data_split: [10, 10, 10] # Number of [training, validation, testing] examples
+data_split: [400, 50, 50] # Number of [training, validation, testing] examples
 
 # Truth and weighting parameters. The syntax is as follows:
   # Single value: track[key] == value
@@ -36,7 +36,8 @@ hard_cuts:
 
 # Model parameters
 undirected: True
-node_features: [r, phi, z]
+node_features: [r, phi, z, count_1, charge_count_1, count_2, charge_count_2]
+node_scales:   [1000, 3.14, 1000, 1, 1, 1, 1]
 emb_hidden: 128
 nb_layer: 3
 emb_dim: 12
@@ -46,8 +47,8 @@ aggregation: [sum, mean, max, std]
 layernorm: True
 batchnorm: True 
 concat_output: True
-max_knn: 10
-grav_weight: 2.0
+max_knn: 50
+grav_weight: 3.0
 norm_hidden: True 
 norm_embedding: True 
 self_loop: False
@@ -64,7 +65,7 @@ warmup: 5
 margin: 0.1
 lr: 0.01
 factor: 0.7
-patience: 20
+patience: 10
 max_epochs: 200
 metric_to_monitor: f1
 metric_mode: max
