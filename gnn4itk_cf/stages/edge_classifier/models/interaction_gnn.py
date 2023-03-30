@@ -21,6 +21,10 @@ from torch_geometric.nn import aggr
 
 from gnn4itk_cf.utils import make_mlp
 from ..edge_classifier_stage import EdgeClassifierStage
+from .gnn_submodule.encoder import HeteroEdgeEncoder, HeteroNodeEncoder
+from .gnn_submodule.updater import HeteroNodeConv, HeteroEdgeConv, NodeUpdater, EdgeUpdater
+from .gnn_submodule.decoder import HeteroEdgeDecoder
+from itertools import product, combinations_with_replacement
 
 
 class InteractionGNN(EdgeClassifierStage):
@@ -370,3 +374,69 @@ class InteractionGNN2(EdgeClassifierStage):
 
     def concat(self, x, y):
         return torch.cat([x, y], dim=-1) 
+
+
+class HeteroInteractionGNN(InteractionGNN):
+    def __init__(self, hparams):
+        super().__init__(hparams)
+
+        self.setup_aggregation()
+
+        self.node_encoder = self.make_coding_module(HeteroNodeEncoder)
+        self.edge_encoder = self.make_coding_module(HeteroEdgeEncoder)
+        self.node_updater = self.make_updater(NodeUpdater, HeteroNodeConv)
+        self.edge_updater = self.make_updater(EdgeUpdater, HeteroEdgeConv)
+        self.output_edge_classifier = self.make_coding_module(HeteroEdgeDecoder)
+
+    def make_coding_module(self, module, params={}):
+        hparams = self.hparams.copy()
+        for key, val in params.items(): hparams[key] = val
+        return module(hparams)
+
+    def make_single_conv(self, msg_passing_class, conv_class, hparams):
+        convs = {}
+        for region0, region1 in combinations_with_replacement(hparams['model_ids'], r=2):
+            conv = msg_passing_class(hparams=hparams)
+            convs[region0['name'], 'to', region1['name']] = convs[(region1['name'], 'to', region0['name'])] = conv
+        return conv_class(convs, aggr=hparams.get('modulewise_aggregation', 'sum'))
+
+    def make_updater(self, msg_passing_class, conv_class, params={}):
+        hparams = self.hparams.copy()
+        for key, val in params.items(): hparams[key] = val
+        
+        module_convs = torch.nn.ModuleList([])
+        if hparams.get('recurrent'):
+            conv = self.make_single_conv(msg_passing_class, conv_class, hparams)
+            for _ in range(hparams['n_graph_iters']): 
+                module_convs.append( conv ) 
+        else:
+            for _ in range(hparams['n_graph_iters']):
+                conv = self.make_single_conv(msg_passing_class, conv_class, hparams)
+                module_convs.append(conv)
+        
+        return module_convs
+
+
+    def forward(self, batch, **kwargs):
+        x_dict = batch.input_node_features_dict
+        edge_index_dict= batch.edge_index_dict
+        
+        x_dict = self.node_encoder(x_dict)
+        x_input_dict = x_dict.copy()
+        edge_dict = self.edge_encoder(x_dict, edge_index_dict)
+        edge_input_dict = edge_dict.copy()
+
+        for node_updater, edge_updater in zip(self.node_updater, self.edge_updater):
+            if self.hparams.get('concat_node'):
+                x_dict = {name: torch.cat([x_dict[name], x_input], dim=-1) for name, x_input in x_input_dict.items()}
+            x_dict = node_updater(x_dict, edge_index_dict, edge_dict)
+            if self.hparams.get('concat_edge'):
+                edge_dict = {name: torch.cat([edge_dict[name], e], dim=-1) for name, e in edge_input_dict.items()}
+            edge_dict = edge_updater(x_dict, edge_index_dict, edge_dict)
+        
+        return self.output_edge_classifier(x_dict, edge_index_dict, edge_dict)
+
+
+
+
+

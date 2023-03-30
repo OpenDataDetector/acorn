@@ -14,9 +14,10 @@
 
 import os
 import warnings
+from itertools import product
 from pytorch_lightning import LightningModule
 import torch.nn.functional as F
-from torch_geometric.data import Dataset
+from torch_geometric.data import Dataset, Data
 from torch_geometric.loader import DataLoader
 
 # import roc auc
@@ -449,7 +450,7 @@ class GraphDataset(Dataset):
 
         event_path = self.input_paths[idx]
         event = torch.load(event_path, map_location=torch.device("cpu"))
-        self.preprocess_event(event)
+        event = self.preprocess_event(event)
 
         # return (event, event_path) if self.stage == "predict" else event
         return event
@@ -459,11 +460,12 @@ class GraphDataset(Dataset):
         Process event before it is used in training and validation loops
         """
         
-        self.apply_hard_cuts(event)
-        self.construct_weighting(event)
-        self.handle_edge_list(event)
-        self.add_edge_features(event)
-        self.scale_features(event)
+        event = self.apply_hard_cuts(event)
+        event = self.construct_weighting(event)
+        event = self.handle_edge_list(event)
+        event = self.add_edge_features(event)
+        event = self.scale_features(event)
+        return event
         
     def apply_hard_cuts(self, event):
         """
@@ -475,6 +477,8 @@ class GraphDataset(Dataset):
         if self.hparams is not None and "hard_cuts" in self.hparams.keys() and self.hparams["hard_cuts"]:
             assert isinstance(self.hparams["hard_cuts"], dict), "Hard cuts must be a dictionary"
             handle_hard_cuts(event, self.hparams["hard_cuts"])
+        
+        return event
 
     def construct_weighting(self, event):
         """
@@ -488,6 +492,8 @@ class GraphDataset(Dataset):
             event.weights = handle_weighting(event, self.hparams["weighting"])
         else:
             event.weights = torch.ones_like(event.y, dtype=torch.float32)
+        
+        return event
             
     def handle_edge_list(self, event):
 
@@ -498,6 +504,7 @@ class GraphDataset(Dataset):
         # if "undirected" in self.hparams.keys() and self.hparams["undirected"]:
         #     # Flip event.edge_index and concat together
         #     self.to_undirected(event)
+        return event
             
     
     def to_undirected(self, event):
@@ -516,12 +523,14 @@ class GraphDataset(Dataset):
             if isinstance(event[key], torch.Tensor) and ((event[key].shape[0] == num_edges)):
                 event[key] = torch.cat([event[key], event[key]], dim=0)
                 # event[key] = torch.zeros_like(event.edge_index[0], dtype=event[key].dtype).scatter(0, unique_edge_indices, event[key])
-
+            
+        return event
 
     def add_edge_features(self, event):
         if "edge_features" in self.hparams.keys():
             assert isinstance(self.hparams["edge_features"], list), "Edge features must be a list of strings"
             handle_edge_features(event, self.hparams["edge_features"])
+        return event
 
     def scale_features(self, event):
         """
@@ -533,6 +542,8 @@ class GraphDataset(Dataset):
             for i, feature in enumerate(self.hparams["node_features"]):
                 assert feature in event.keys, f"Feature {feature} not found in event"
                 event[feature] = event[feature] / self.hparams["node_scales"][i]
+        
+        return event
  
     def unscale_features(self, event):
         """
@@ -544,6 +555,7 @@ class GraphDataset(Dataset):
             for i, feature in enumerate(self.hparams["node_features"]):
                 assert feature in event.keys, f"Feature {feature} not found in event"
                 event[feature] = event[feature] * self.hparams["node_scales"][i]
+        return event
 
     def apply_score_cut(self, event, score_cut):
         """
@@ -556,3 +568,60 @@ class GraphDataset(Dataset):
                 event[key] = event[key][..., passing_edges_mask]
 
         remap_from_mask(event, passing_edges_mask)
+        return event
+    
+class HeteroGraphDataset(GraphDataset):
+
+    def get_node_type(self, event):
+        assert 'region_ids' in self.hparams.keys() and isinstance(self.hparams['region_ids'], list ), "To create a heterogeneous graph, must define region id"
+        region = event.region
+        node_type = torch.zeros_like(region, dtype=torch.int64)
+        node_type_name = []
+
+        for idx, region_id in enumerate(self.hparams['region_ids']):
+            mask = torch.isin(region, torch.tensor(region_id['id']))
+            node_type[mask] = idx
+            node_type_name.append(region_id['name'])
+        
+        event.node_type = node_type
+        event.node_type_name = node_type_name
+        return event
+    
+    def get_edge_type(self, event):
+        assert 'node_type' in event, "event must have node_type. Run it through self.get_node_type"
+        assert 'region_ids' in self.hparams.keys() and isinstance(self.hparams['region_ids'], list ), "To create a heterogeneous graph, must define region id"
+        edge_index = event.edge_index
+        node_type = event.node_type
+        edge_type = torch.zeros_like(edge_index[0], dtype=torch.int64)
+        edge_type_name = []
+
+        for id, link in enumerate(product(node_type.unique(), node_type.unique())):
+            src, dst = link
+            mask = ((node_type[edge_index[0]] == src) & (node_type[edge_index[1]] == dst))
+            edge_type[mask] = id
+            edge_type_name.append(
+                (self.hparams['region_ids'][src]['name'], 'to', self.hparams['region_ids'][dst]['name'])
+            )
+
+        event.edge_type = edge_type
+        event.edge_type_name = edge_type_name
+        return event
+    
+    def convert_heterogeneous(self, event):
+        assert 'node_type' in event and 'edge_type' in event and 'node_type_name' in event and 'edge_type_name' in event, "Must run through both self.get_node_type and self.get_edge_type"
+        return event.to_heterogeneous(node_type=event.node_type, edge_type=event.edge_type, node_type_names=event.node_type_name, edge_type_names=event.edge_type_name)
+    
+    def get_input_data(self, event):
+        event.input_node_features = torch.stack([event[feature] for feature in self.hparams["node_features"]], dim=-1).float()
+        return event
+    
+    def preprocess_event(self, event):
+        event = super().preprocess_event(event)
+        event = Data(**event.to_dict())
+        event = self.to_undirected(event)
+        event = self.get_input_data(event)
+        event = self.get_node_type(event)
+        event = self.get_edge_type(event)
+        event = self.convert_heterogeneous(event)
+        return event
+         

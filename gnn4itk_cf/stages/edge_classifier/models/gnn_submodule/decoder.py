@@ -1,0 +1,54 @@
+import warnings
+import torch
+import torch.nn as nn
+from torch.utils.checkpoint import checkpoint
+from torch_scatter import scatter_add, scatter_mean, scatter_max
+from torch_geometric.nn import aggr, to_hetero
+
+from gnn4itk_cf.utils import make_mlp
+from ...edge_classifier_stage import EdgeClassifierStage
+
+from functools import partial
+from itertools import product, combinations_with_replacement
+
+class HeteroEdgeDecoder(torch.nn.Module):
+    def __init__(self, hparams) -> None:
+        super().__init__()
+        self.hparams = hparams
+        region_ids = self.hparams['region_ids']
+        decoders = {}
+        if self.hparams['hetero_level'] < 4:
+            decoder = make_mlp(
+                3 * hparams["hidden"],
+                [hparams["hidden"]] * hparams["nb_edge_layer"] + [1],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_activation=None,
+                hidden_activation=hparams["hidden_activation"],
+            )
+            for region0, region1 in combinations_with_replacement(region_ids, r=2):
+                decoders[(region0['name'], 'to', region1['name']) ] = decoders[(region1['name'], 'to', region0['name'])] = decoder
+        else:
+            for region0, region1 in combinations_with_replacement(self.hparams['region_ids'], r=2):
+                decoder = make_mlp(
+                    3 * hparams["hidden"],
+                    [hparams["hidden"]] * hparams["nb_edge_layer"] + [1],
+                    layer_norm=hparams["layernorm"],
+                    batch_norm=hparams["batchnorm"],
+                    output_activation=None,
+                    hidden_activation=hparams["hidden_activation"],
+                )
+                decoders[ (region0['name'], 'to', region1['name']) ] = decoders[ (region1['name'], 'to', region0['name']) ] = decoder
+        self.decoders=torch.nn.ModuleDict(decoders)
+
+    def forward(self, x_dict, edge_index_dict, *args, **kwargs):
+        edge_dict = {}
+        for edge_type, edge_index in edge_index_dict.items():
+            src, _, dst = edge_type
+            x_in = torch.cat([
+                x_dict[src][edge_index[0]],
+                x_dict[dst][edge_index[1]]
+            ], dim=-1)
+            network = partial(checkpoint, self.decoders[ edge_type ],  use_reentrant=False) if self.hparams.get('checkpoint') else self.decoders[edge_type]
+            edge_dict[edge_type] = network(x_in).squeeze(-1)
+        return edge_dict
