@@ -14,6 +14,7 @@
 
 import torch.nn as nn
 import torch
+import deepspeed
 
 def make_mlp(
     input_size,
@@ -49,8 +50,13 @@ def make_mlp(
     return nn.Sequential(*layers)
 
 def get_optimizers(parameters, hparams):
+
+    optimizer_fn = deepspeed.ops.adam.DeepSpeedCPUAdam \
+        if "offload" in hparams.get("strategy", "") \
+        else torch.optim.AdamW
+
     optimizer = [
-        torch.optim.AdamW(
+        optimizer_fn(
             parameters,
             lr=(hparams["lr"]),
             betas=(0.9, 0.999),
