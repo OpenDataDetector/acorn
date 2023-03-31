@@ -23,7 +23,7 @@ from pytorch_lightning.callbacks import ModelCheckpoint
 
 from gnn4itk_cf import stages
 from gnn4itk_cf.stages import *
-from pytorch_lightning.strategies import DDPStrategy
+from pytorch_lightning.strategies import DDPStrategy, DeepSpeedStrategy
 
 try:
     import wandb
@@ -38,7 +38,7 @@ def str_to_class(stage, model):
     """
     Convert a string to a class in the stages directory
     """
-    
+
     return getattr(getattr(stages, stage), model)
 
 def get_default_root_dir():
@@ -88,25 +88,31 @@ def get_trainer(config, default_root_dir):
     checkpoint_callback = ModelCheckpoint(
         dirpath=os.path.join(config["stage_dir"], "artifacts"),
         filename=f"best-{filename_suffix}",
-        monitor=metric_to_monitor, 
-        mode=metric_mode, 
-        save_top_k=1, 
+        monitor=metric_to_monitor,
+        mode=metric_mode,
+        save_top_k=1,
         save_last=True
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
 
-    accelerator = "gpu" if torch.cuda.is_available() else None
+    accelerator = "gpu" if torch.cuda.is_available() else "cpu"
     devices = config["gpus"] if "gpus" in config else 1
+    device_type = config.get("device_type", accelerator)
     precision = config['precision'] if "precision" in config else 32
+    strategy = DDPStrategy(find_unused_parameters=False, static_graph=True)
+    if "strategy" in config and "deepspeed" in config['strategy']:
+        # strategy = DeepSpeedStrategy(offload_optimizer=True, offload_parameters=True)
+        print("Using DeepSpeed")
+        strategy = config['strategy']
 
     return Trainer(
-        accelerator=accelerator,
+        accelerator=device_type,
         devices=devices,
         num_nodes=config["nodes"],
         max_epochs=config["max_epochs"],
         callbacks=[checkpoint_callback],
         logger=logger,
-        strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
+        strategy=strategy,
         default_root_dir=default_root_dir,
         precision=precision
     )
