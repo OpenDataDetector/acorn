@@ -11,6 +11,9 @@ from ...edge_classifier_stage import EdgeClassifierStage
 from functools import partial
 from itertools import product, combinations_with_replacement
 
+def get_string_edge_type(*edge_type):
+    return '__'.join(edge_type)
+
 class HeteroNodeEncoder(torch.nn.Module):
     def __init__(self, hparams) -> None:
         super().__init__()
@@ -76,8 +79,8 @@ class HeteroEdgeEncoder(torch.nn.Module):
                     output_activation=hparams["output_activation"],
                     hidden_activation=hparams["hidden_activation"],
                 )
-                encoders[ (region0['name'], 'to', region1['name']) ] = encoders[ (region1['name'], 'to', region0['name']) ] = encoder
-        self.encoders=torch.nn.ModuleDict(encoders)
+                encoders[ get_string_edge_type(region0['name'], 'to', region1['name']) ] = encoders[ get_string_edge_type(region1['name'], 'to', region0['name']) ] = encoder
+        self.encoders=nn.ModuleDict(encoders)
 
     def forward(self, x_dict, edge_index_dict, *args, **kwargs):
         edge_dict = {}
@@ -87,6 +90,6 @@ class HeteroEdgeEncoder(torch.nn.Module):
                 x_dict[src][edge_index[0]],
                 x_dict[dst][edge_index[1]]
             ], dim=-1)
-            network = partial(checkpoint, self.encoders[ edge_type ],  use_reentrant=False) if self.hparams.get('checkpoint') else self.encoders[edge_type]
+            network = partial(checkpoint, self.encoders[ get_string_edge_type(*edge_type) ],  use_reentrant=False) if self.hparams.get('checkpoint') else self.encoders[get_string_edge_type(*edge_type)]
             edge_dict[edge_type] = network(x_in)
         return edge_dict

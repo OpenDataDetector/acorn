@@ -71,11 +71,11 @@ class EdgeUpdater(torch.nn.Module):
             x_input = torch.cat([x1[src], x2[dst], edge], dim=-1)
         else:
             x_input = torch.cat([x[src], x[dst], edge], dim=-1)
-        network = partial(checkpoint, self.network) if self.hparams.get('checkpoint') else self.network
+        edge_out = checkpoint(self.network, x_input, use_reentrant=False) if self.hparams['checkpoint'] else self.network(x_input)
         if self.hparams.get('concat_edge'):
-            return self.network(x_input)
+            return edge_out
         else: 
-            return edge + network(x_input)
+            return edge + edge_out
 
 class HeteroEdgeConv(HeteroConv):
 
@@ -136,7 +136,7 @@ class HeteroEdgeConv(HeteroConv):
 
 class NodeUpdater(MessagePassing):
     def __init__(self, hparams, aggr: str = "add", flow: str = "source_to_target", node_dim: int = -2, decomposed_layers: int = 1):
-        super().__init__(hparams, aggr, flow=flow, node_dim=node_dim, decomposed_layers=decomposed_layers)
+        super().__init__(aggr, flow=flow, node_dim=node_dim, decomposed_layers=decomposed_layers)
 
         self.hparams=hparams
 
@@ -167,18 +167,18 @@ class NodeUpdater(MessagePassing):
             src, _ = src_edge_index
         src_edge, dst_edge = out
         
-        src_message = self.aggregation(src_edge, src, x)
-        dst_message = self.aggregation(dst_edge, dst, x)
+        src_message = self.aggregation(src_edge, src, dim_size=x.shape[0])
+        dst_message = self.aggregation(dst_edge, dst, dim_size=x.shape[0])
 
         return torch.cat([src_message, dst_message], dim=-1)
     
     def update(self, agg_message, x):
         x_in = torch.cat([x, agg_message], dim=-1).float()
-        network = partial(checkpoint, self.node_network, use_reentrant=False) if self.hparams.get("checkpoint") else self.node_network
+        x_out = checkpoint(self.node_network, x_in, use_reentrant=False) if self.hparams.get("checkpoint") else self.node_network(x_in) 
         if self.hparams.get('concat_node'):
-            return network(x_in)
+            return x_out
         else:
-            return x + network(x_in)
+            return x + x_out
 
     def forward(self, x, edge_index, edge, *args, **kwargs):
         src_edge, src_edge_index = kwargs.get('src_edge'), kwargs.get('src_edge_index')

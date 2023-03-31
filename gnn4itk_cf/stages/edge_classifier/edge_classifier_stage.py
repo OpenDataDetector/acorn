@@ -17,7 +17,7 @@ import warnings
 from itertools import product
 from pytorch_lightning import LightningModule
 import torch.nn.functional as F
-from torch_geometric.data import Dataset, Data
+from torch_geometric.data import Dataset, Data, HeteroData
 from torch_geometric.loader import DataLoader
 
 # import roc auc
@@ -47,7 +47,7 @@ class EdgeClassifierStage(LightningModule):
 
         # Assign hyperparameters
         self.trainset, self.valset, self.testset = None, None, None
-        self.dataset_class = GraphDataset
+        self.dataset_class = eval(self.hparams['dataset_class'])
         
     def setup(self, stage="fit"):
         """
@@ -171,7 +171,7 @@ class EdgeClassifierStage(LightningModule):
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
         
-        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output}
+        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output, 'batch': batch}
 
     def validation_step(self, batch, batch_idx):
 
@@ -230,7 +230,7 @@ class EdgeClassifierStage(LightningModule):
     def on_train_start(self):
         self.optimizers().param_groups = self.optimizers()._optimizer.param_groups
 
-    def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_idx, optimizer_closure=None, on_tpu=False, using_native_amp=False, using_lbfgs=False):
+    def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_idx, optimizer_closure=None, on_tpu=False, using_lbfgs=False):
         """
         Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
         """
@@ -242,6 +242,30 @@ class EdgeClassifierStage(LightningModule):
 
         # update params
         optimizer.step(closure=optimizer_closure)
+        if batch_idx==1 and self.hparams.get('debug'):
+            print('='*20 + 'node encoder param grads')
+            for param in self.node_encoder.parameters():
+                if not param.get_device() == 0: continue
+                print(param.grad.sum() if param.grad is not None else param.grad)
+            
+            print('='*20 +'edge encoder param grads')
+            for param in self.edge_encoder.parameters():
+                if not param.get_device() == 0: continue
+                print(param.grad.sum() if param.grad is not None else param.grad)
+
+            print('='*20 +"node network params grads")
+            for param in self.node_networks.parameters():
+                if not param.get_device() == 0: continue
+                print(param.grad.sum() if param.grad is not None else param.grad)
+            print('='*20 +"edge network params grads")
+            for param in self.edge_networks.parameters():
+                if not param.get_device() == 0: continue
+                print(param.grad.sum() if param.grad is not None else param.grad)
+            print('='*20 +'edge classifiers param grads')
+            for param in self.output_edge_classifier.parameters():
+                if not param.get_device() == 0: continue
+                print(param.grad.sum() if param.grad is not None else param.grad)
+
         optimizer.zero_grad()
 
     def predict_step(self, batch, batch_idx, dataloader_idx=0):
@@ -256,13 +280,15 @@ class EdgeClassifierStage(LightningModule):
         dataset = self.datasets[dataloader_idx]
         if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
             return
-        output = self(batch)        
+        eval_dict = self.shared_evaluation(batch, batch_idx)
+        output = eval_dict['loss']    
+        batch = eval_dict['batch']
         self.save_edge_scores(batch, output, dataset)
 
     def save_edge_scores(self, event, output, dataset):
 
         event.scores = torch.sigmoid(output)
-        dataset.unscale_features(event)
+        event = dataset.unscale_features(event)
 
         event.config.append(self.hparams)
 
@@ -296,6 +322,7 @@ class EdgeClassifierStage(LightningModule):
         all_y_truth, all_pt  = [], []
 
         for event in tqdm(self.testset):
+            if isinstance(event, HeteroData): event = event.to_homogeneous()
 
             # Need to apply score cut and remap the truth_map 
             if "score_cut" in config:
@@ -354,6 +381,7 @@ class EdgeClassifierStage(LightningModule):
         all_y_truth, all_scores  = [], []
 
         for event in tqdm(self.testset):
+            if isinstance(event, HeteroData): event = event.to_homogeneous()
                 
             # Need to apply score cut and remap the truth_map 
             if "weights" in event.keys:
@@ -394,6 +422,7 @@ class EdgeClassifierStage(LightningModule):
         node_r, node_z, node_regions = [], [], []
 
         for event in tqdm(self.testset):
+            if isinstance(event, HeteroData): event = event.to_homogeneous()
             edge_truth.append(event.y)
             edge_regions.append(event.x_region[event.edge_index[0]]) # Assign region depending on first node in edge
             edge_positive.append(event.scores > config["edge_cut"])
@@ -641,7 +670,7 @@ class HeteroGraphDataset(GraphDataset):
     def preprocess_event(self, event):
         event = super().preprocess_event(event)
         event = Data(**event.to_dict())
-        event = self.to_undirected(event)
+        # event = self.to_undirected(event)
         event = self.get_input_data(event)
         event = self.get_node_type(event)
         event = self.get_edge_type(event)

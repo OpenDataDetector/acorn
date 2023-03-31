@@ -25,6 +25,8 @@ import yaml
 import click
 
 from pytorch_lightning import LightningModule
+import torch 
+torch.set_float32_matmul_precision('medium')
 
 from .core_utils import str_to_class, get_trainer, get_stage_module
 

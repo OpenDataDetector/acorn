@@ -107,6 +107,7 @@ def get_trainer(config, default_root_dir):
         logger=logger,
         strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
         default_root_dir=default_root_dir,
+        precision=16
     )
 
 def get_stage_module(config, stage_module_class, checkpoint_path=None):

@@ -6,10 +6,10 @@ from torch_scatter import scatter_add, scatter_mean, scatter_max
 from torch_geometric.nn import aggr, to_hetero
 
 from gnn4itk_cf.utils import make_mlp
-from ...edge_classifier_stage import EdgeClassifierStage
 
 from functools import partial
 from itertools import product, combinations_with_replacement
+from .encoder import get_string_edge_type
 
 class HeteroEdgeDecoder(torch.nn.Module):
     def __init__(self, hparams) -> None:
@@ -38,17 +38,18 @@ class HeteroEdgeDecoder(torch.nn.Module):
                     output_activation=None,
                     hidden_activation=hparams["hidden_activation"],
                 )
-                decoders[ (region0['name'], 'to', region1['name']) ] = decoders[ (region1['name'], 'to', region0['name']) ] = decoder
-        self.decoders=torch.nn.ModuleDict(decoders)
+                decoders[ get_string_edge_type(region0['name'], 'to', region1['name']) ] = decoders[ get_string_edge_type(region1['name'], 'to', region0['name']) ] = decoder
+        self.decoders=nn.ModuleDict(decoders)
 
-    def forward(self, x_dict, edge_index_dict, *args, **kwargs):
-        edge_dict = {}
+    def forward(self, x_dict, edge_index_dict, edge_dict, *args, **kwargs):
+        output_dict = {}
         for edge_type, edge_index in edge_index_dict.items():
             src, _, dst = edge_type
             x_in = torch.cat([
                 x_dict[src][edge_index[0]],
-                x_dict[dst][edge_index[1]]
+                x_dict[dst][edge_index[1]],
+                edge_dict[edge_type]
             ], dim=-1)
-            network = partial(checkpoint, self.decoders[ edge_type ],  use_reentrant=False) if self.hparams.get('checkpoint') else self.decoders[edge_type]
-            edge_dict[edge_type] = network(x_in).squeeze(-1)
-        return edge_dict
+            network = partial(checkpoint, self.decoders[ get_string_edge_type(*edge_type) ],  use_reentrant=False) if self.hparams.get('checkpoint') else self.decoders[get_string_edge_type(*edge_type)]
+            output_dict[edge_type] = network(x_in).squeeze(-1)
+        return output_dict

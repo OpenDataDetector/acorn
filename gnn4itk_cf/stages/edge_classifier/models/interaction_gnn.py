@@ -177,13 +177,13 @@ class InteractionGNN(EdgeClassifierStage):
             start, end = torch.cat([start, end]), torch.cat([end, start])
 
         # Encode the graph features into the hidden space
-        x.requires_grad = True
-        x = checkpoint(self.node_encoder, x)
-        e = checkpoint(self.edge_encoder, torch.cat([x[start], x[end]], dim=1))
+        # x.requires_grad = True
+        x = checkpoint(self.node_encoder, x, use_reentrant=False)
+        e = checkpoint(self.edge_encoder, torch.cat([x[start], x[end]], dim=1), use_reentrant=False)
 
         # Loop over iterations of edge and node networks
         for i in range(self.hparams["n_graph_iters"]):
-            x, e = checkpoint(self.message_step, x, start, end, e, i)
+            x, e = checkpoint(self.message_step, x, start, end, e, i, use_reentrant=False)
 
         return self.output_step(x, start, end, e)
 
@@ -424,8 +424,8 @@ class HeteroInteractionGNN(InteractionGNN):
 
         self.node_encoder = self.make_coding_module(HeteroNodeEncoder)
         self.edge_encoder = self.make_coding_module(HeteroEdgeEncoder)
-        self.node_updater = self.make_updater(NodeUpdater, HeteroNodeConv)
-        self.edge_updater = self.make_updater(EdgeUpdater, HeteroEdgeConv)
+        self.node_networks = self.make_updater(NodeUpdater, HeteroNodeConv)
+        self.edge_networks = self.make_updater(EdgeUpdater, HeteroEdgeConv)
         self.output_edge_classifier = self.make_coding_module(HeteroEdgeDecoder)
 
     def make_coding_module(self, module, params={}):
@@ -435,7 +435,7 @@ class HeteroInteractionGNN(InteractionGNN):
 
     def make_single_conv(self, msg_passing_class, conv_class, hparams):
         convs = {}
-        for region0, region1 in combinations_with_replacement(hparams['model_ids'], r=2):
+        for region0, region1 in combinations_with_replacement(hparams['region_ids'], r=2):
             conv = msg_passing_class(hparams=hparams)
             convs[region0['name'], 'to', region1['name']] = convs[(region1['name'], 'to', region0['name'])] = conv
         return conv_class(convs, aggr=hparams.get('modulewise_aggregation', 'sum'))
@@ -461,20 +461,52 @@ class HeteroInteractionGNN(InteractionGNN):
         x_dict = batch.input_node_features_dict
         edge_index_dict= batch.edge_index_dict
         
-        x_dict = self.node_encoder(x_dict)
-        x_input_dict = x_dict.copy()
-        edge_dict = self.edge_encoder(x_dict, edge_index_dict)
-        edge_input_dict = edge_dict.copy()
+        x_input_dict = self.node_encoder(x_dict)
+        # x_input_dict = x_dict.copy()
+        edge_input_dict = self.edge_encoder(x_dict, edge_index_dict)
+        # edge_input_dict = edge_dict.copy()
+        xs = [x_input_dict]
+        edges = [edge_input_dict]
 
-        for node_updater, edge_updater in zip(self.node_updater, self.edge_updater):
+        for node_updater, edge_updater in zip(self.node_networks, self.edge_networks):
             if self.hparams.get('concat_node'):
-                x_dict = {name: torch.cat([x_dict[name], x_input], dim=-1) for name, x_input in x_input_dict.items()}
-            x_dict = node_updater(x_dict, edge_index_dict, edge_dict)
+                x_dict = {name: torch.cat([xs[-1][name], x_input], dim=-1) for name, x_input in x_input_dict.items()}
+            else: 
+                x_dict = xs[-1]
+            xs.append(node_updater(x_dict, edge_index_dict, edges[-1]))
             if self.hparams.get('concat_edge'):
-                edge_dict = {name: torch.cat([edge_dict[name], e], dim=-1) for name, e in edge_input_dict.items()}
-            edge_dict = edge_updater(x_dict, edge_index_dict, edge_dict)
+                edge_dict = {name: torch.cat([edges[-1][name], e], dim=-1) for name, e in edge_input_dict.items()}
+            else:
+                edge_dict = edges[-1]
+            edges.append(edge_updater(xs[-1], edge_index_dict, edge_dict))
         
-        return self.output_edge_classifier(x_dict, edge_index_dict, edge_dict)
+        return self.output_edge_classifier(xs[-1], edge_index_dict, edges[-1])
+
+    def training_step(self, batch, batch_idx):
+        
+        loss = self.shared_evaluation(batch, batch_idx)['loss']
+
+        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+
+        return loss
+
+    def shared_evaluation(self, batch, batch_idx):
+
+        output_dict = self(batch)
+        for k, v in output_dict.items():
+            batch[k]['output'] = v
+        batch = batch.to_homogeneous()
+
+        output = batch.output
+        loss = self.loss_function(output, batch) 
+
+        all_truth = batch.y.bool()
+        target_truth = (batch.weights > 0) & all_truth
+        
+        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output, 'batch': batch}
+    
+    def test_data(self, stage):
+        pass
 
 
 
