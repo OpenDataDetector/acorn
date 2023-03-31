@@ -38,16 +38,16 @@ if not torch.cuda.is_available():
 
 def build_edges(
     query: torch.Tensor,
-    database: torch.Tensor, 
-    indices: Optional[torch.Tensor] = None, 
-    r_max: float = 1.0, 
-    k_max: int = 10, 
-    return_indices: bool = False, 
+    database: torch.Tensor,
+    indices: Optional[torch.Tensor] = None,
+    r_max: float = 1.0,
+    k_max: int = 10,
+    return_indices: bool = False,
     backend: str = "FRNN"
 ) -> Union[torch.Tensor, Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]]:
 
     # Type hint
-    if backend == "FRNN" and FRNN_AVAILABLE:    
+    if backend == "FRNN" and FRNN_AVAILABLE:
         # Compute edges
         dists, idxs, _, _ = frnn.frnn_grid_points(
             points1=query.unsqueeze(0),
@@ -59,7 +59,7 @@ def build_edges(
             grid=None,
             return_nn=False,
             return_sorted=True,
-        )      
+        )
 
         idxs: torch.Tensor = idxs.squeeze().int()
         ind = torch.arange(idxs.shape[0], device=query.device).repeat(idxs.shape[1], 1).T.int()
@@ -84,7 +84,7 @@ def graph_intersection(input_pred_graph, input_truth_graph, return_y_pred=True, 
     Scipy implementation (on GPU). Takes a prediction graph and a truth graph, assumed to have unique entries.
     If unique_pred or unique_truth is False, the function will first find the unique entries in the input graphs, and return the updated edge lists.
     """
-    
+
     if not unique_pred:
         input_pred_graph = torch.unique(input_pred_graph, dim=1)
     if not unique_truth:
@@ -94,7 +94,7 @@ def graph_intersection(input_pred_graph, input_truth_graph, return_y_pred=True, 
 
     inverse_pred_map = torch.ones_like(unique_edges[1]) * -1
     inverse_pred_map[inverse[:input_pred_graph.shape[1]]] = torch.arange(input_pred_graph.shape[1], device=input_pred_graph.device)
-    
+
     inverse_truth_map = torch.ones_like(unique_edges[1]) * -1
     inverse_truth_map[inverse[input_pred_graph.shape[1]:]] = torch.arange(input_truth_graph.shape[1], device=input_truth_graph.device)
 
@@ -113,7 +113,7 @@ def graph_intersection(input_pred_graph, input_truth_graph, return_y_pred=True, 
     if return_y_truth:
         y_truth = truth_to_pred >= 0
         return_tensors.append(y_truth)
-    if return_pred_to_truth:        
+    if return_pred_to_truth:
         return_tensors.append(pred_to_truth)
     if return_truth_to_pred:
         return_tensors.append(truth_to_pred)
