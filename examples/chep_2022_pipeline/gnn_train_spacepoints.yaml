@@ -4,10 +4,10 @@ input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_202
 stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/gnn # A directory to be created that will store logs, artifacts, and output data
 project: CF_CHEP2022_GNN # Used in logging
 gpus: 4
-nodes: 2
+nodes: 1
 
 # Dataset parameters
-data_split: [40, 50, 50] # Number of [training, validation, testing] examples
+data_split: [400, 50, 50] # Number of [training, validation, testing] examples
 input_cut: 0.1
 
 # Truth and weighting parameters. Syntax is...
@@ -45,9 +45,11 @@ nb_node_layer: 2
 nb_edge_layer: 2
 layernorm: True
 batchnorm: False
-aggregation: [sum, mean, max, std]
+aggregation: [sum, mean]
 hidden_activation: SiLU
 output_activation: SiLU
+node_net_recurrent: False
+edge_net_recurrent: False
 
 # Training parameters
 warmup: 5

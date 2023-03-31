@@ -2,7 +2,7 @@
 
 #SBATCH -A m3443 -q regular
 #SBATCH -C gpu&hbm80g
-#SBATCH -t 4:00:00
+#SBATCH -t 2:00:00
 #SBATCH -n 16
 #SBATCH --ntasks-per-node=4
 #SBATCH --gpus-per-task=1

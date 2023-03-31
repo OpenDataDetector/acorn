@@ -40,10 +40,10 @@ class InteractionGNN(EdgeClassifierStage):
         self.setup_aggregation()  
 
         hparams["node_net_recurrent"] = (
-            False if "node_net_recurrent" not in hparams else hparams["node_net_recurrent"]
+            True if "node_net_recurrent" not in hparams else hparams["node_net_recurrent"]
         )
         hparams["edge_net_recurrent"] = (
-            False if "edge_net_recurrent" not in hparams else hparams["edge_net_recurrent"]
+            True if "edge_net_recurrent" not in hparams else hparams["edge_net_recurrent"]
         )
         hparams["batchnorm"] = (
             False if "batchnorm" not in hparams else hparams["batchnorm"]
@@ -73,7 +73,7 @@ class InteractionGNN(EdgeClassifierStage):
         )
 
         # The edge network computes new edge features from connected nodes
-        if hparams["edge_net_recurrent"]:
+        if not hparams["edge_net_recurrent"]:
             self.edge_networks = nn.ModuleList(
             [make_mlp(
                 3 * hparams["hidden"],
@@ -97,7 +97,7 @@ class InteractionGNN(EdgeClassifierStage):
 
 
         # The node network computes new node features
-        if hparams["node_net_recurrent"]:
+        if not hparams["node_net_recurrent"]:
             self.node_networks = nn.ModuleList(
             [make_mlp(
                 self.network_input_size,
@@ -141,14 +141,14 @@ class InteractionGNN(EdgeClassifierStage):
 
         node_inputs = torch.cat([x, edge_messages], dim=-1)
 
-        if self.hparams["node_net_recurrent"]:
+        if not self.hparams["node_net_recurrent"]:
             x_out = self.node_networks[i](node_inputs)
         else:
             x_out = self.node_network(node_inputs)
 
         # Compute new edge features
         edge_inputs = torch.cat([x_out[start], x_out[end], e], dim=-1)
-        if self.hparams["edge_net_recurrent"]:
+        if not self.hparams["edge_net_recurrent"]:
             e_out = self.edge_networks[i](edge_inputs)
         else:
             e_out = self.edge_network(edge_inputs)
