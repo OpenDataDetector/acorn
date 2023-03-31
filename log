@@ -1,1 +1,11 @@
-export PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
+export PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256
+export PATH=/usr/local/cuda/bin:$PATH
+export LD_LIBRARY_PATH="/usr/local/cuda/lib64:$LD_LIBRARY_PATH"
+export MASTER_PORT=6006
+
+
+Tried to allocate 5.70 GiB (GPU 0; 79.20 GiB total capacity; 75.19 GiB already allocated; 2.31 GiB free; 75.45 GiB reserved in total by
+PyTorch) If reserved memory is >> allocated memory try setting max_split_size_mb to avoid fragmentation.
+
+
+ python count_node_edges.py --action GNN --datatype train --score-cut 0.1 /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering3_1/trainset input_graph_size_s0p1
