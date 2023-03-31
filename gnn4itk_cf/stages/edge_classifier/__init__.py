@@ -14,9 +14,11 @@
 
 from .models.interaction_gnn import InteractionGNN, InteractionGNN2
 from .models.filter import Filter
+from .models.filter2 import Filter2
 
 __all__ = [
     'InteractionGNN',
     'InteractionGNN2',
-    'Filter'
+    'Filter',
+    'Filter2',
     ]
