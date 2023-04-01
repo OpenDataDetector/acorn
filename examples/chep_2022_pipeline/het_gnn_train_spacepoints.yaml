@@ -63,7 +63,7 @@ warmup: 5
 lr: 0.001
 factor: 0.8
 patience: 10
-max_epochs: 100
+max_epochs: 1000
 checkpoint: true
 debug: false
 
