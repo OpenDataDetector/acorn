@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import contextlib
 import os
 
 # 3rd party imports
@@ -69,7 +70,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             return None
         num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][1]
         return DataLoader(
-            self.valset, batch_size=1, num_workers=num_workers
+            self.valset, batch_size=1, num_workers=num_workers, pin_memory=False
         )
 
     def test_dataloader(self):
@@ -221,7 +222,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.loss_function(batch, embedding, weights)
 
-        self.log("train_loss", loss, batch_size=1)
+        self.log("train_loss", loss, batch_size=1, sync_dist=True)
 
         return loss
 
@@ -359,9 +360,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.weighted_hinge_loss(batch.y, d, weights)
 
-        if hasattr(self, "trainer") and self.trainer.state.stage in ["train", "validate"]:
+        with contextlib.suppress(Exception): # This won't work if model doesn't have a trainer - TODO: Handle more gracefully
             self.log_metrics(batch, loss, batch.edge_index, true_edges, batch.y, weights)
-
+            
         return {
             "loss": loss,
             "distances": d,
@@ -377,14 +378,17 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         total_eff = true_pred_edges.shape[1] / true_edges.shape[1]
         signal_eff = signal_true_pred_edges.shape[1] / signal_true_edges.shape[1]
-        total_pur = true_pred_edges.shape[1] / pred_edges.shape[1]
-        signal_pur = signal_true_pred_edges.shape[1] / pred_edges.shape[1]
-        f1 = 2 * (signal_eff * signal_pur) / (signal_eff + signal_pur)
+        total_pur = true_pred_edges.shape[1] / max(pred_edges.shape[1], 1)
+        signal_pur = signal_true_pred_edges.shape[1] / max(pred_edges.shape[1], 1)
+        try:
+            f1 = 2 * (signal_eff * signal_pur) / (signal_eff + signal_pur)
+        except Exception:
+            f1 = 0
 
         current_lr = self.optimizers().param_groups[0]["lr"]
         self.log_dict(
             {"val_loss": loss, "lr": current_lr, "total_eff": total_eff, "total_pur": total_pur, "signal_eff": signal_eff, "signal_pur": signal_pur, "f1": f1},
-            batch_size=1
+            batch_size=1, sync_dist=True
         )
 
     def validation_step(self, batch, batch_idx):
@@ -403,6 +407,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         Step to evaluate the model's performance
         """
         return self.shared_evaluation(batch, self.hparams["r_train"], 1000)
+    
+    def on_train_start(self):
+        self.optimizers().param_groups = self.optimizers()._optimizer.param_groups
 
     def optimizer_step(
         self,

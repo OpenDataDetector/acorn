@@ -97,6 +97,8 @@ def get_trainer(config, default_root_dir):
 
     accelerator = "gpu" if torch.cuda.is_available() else None
     devices = config["gpus"] if "gpus" in config else 1
+    precision = int(config["precision"]) if "precision" in config else 32
+    # logging_frequency = 1
 
     return Trainer(
         accelerator=accelerator,
@@ -107,6 +109,8 @@ def get_trainer(config, default_root_dir):
         logger=logger,
         strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
         default_root_dir=default_root_dir,
+        precision=precision,
+        # log_every_n_steps=logging_frequency,
     )
 
 def get_stage_module(config, stage_module_class, checkpoint_path=None):

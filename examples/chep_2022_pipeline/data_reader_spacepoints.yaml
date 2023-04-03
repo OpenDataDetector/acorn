@@ -1,9 +1,8 @@
 # CommonFramework configuration
 stage: data_reading
 model: AthenaReader
-# input_dir: /global/cfs/cdirs/m3443/data/ITk-upgrade/ForDeBugData/run_2022data
-input_dir: /global/cfs/cdirs/m3443/data/ITk-upgrade/ReDumpped2022Data/v1_processed/J001
-stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/feature_store2
+input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/raw_inputs
+stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/feature_store_large
 module_lookup_path: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/Example_1_Dev/Modules_geo_10events.txt
 max_workers: 32
 

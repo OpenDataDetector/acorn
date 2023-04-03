@@ -8,7 +8,7 @@ nodes: 4
 
 # Dataset parameters
 data_split: [400, 50, 50] # Number of [training, validation, testing] examples
-input_cut: 0.1
+input_cut: 0.5
 
 # Truth and weighting parameters. Syntax is...
 # Single value: track[key] == value
@@ -37,19 +37,19 @@ hard_cuts:
 # Model parameters
 edge_cut: 0.5
 undirected: True
-node_features: [r, phi, z, count_1, charge_count_1, count_2, charge_count_2]
-node_scales:   [1000, 3.14, 1000, 1, 1, 1, 1]
+node_features: [r, phi, z, cluster_x_1, cluster_y_1, cluster_z_1, cluster_x_2, cluster_y_2, cluster_z_2, count_1, charge_count_1, count_2, charge_count_2]
+node_scales:   [1000, 3.14, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1, 1, 1, 1]
 hidden: 128
 n_graph_iters: 8
 nb_node_layer: 2
 nb_edge_layer: 2
 layernorm: True
 batchnorm: False
-aggregation: [sum, mean]
+aggregation: [sum, mean, max, std]
 hidden_activation: SiLU
 output_activation: SiLU
-node_net_recurrent: True
-edge_net_recurrent: True
+node_net_recurrent: False
+edge_net_recurrent: False
 
 # Training parameters
 warmup: 5

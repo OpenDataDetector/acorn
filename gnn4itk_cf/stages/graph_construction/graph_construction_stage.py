@@ -39,7 +39,7 @@ from atlasify import atlasify
 import matplotlib.pyplot as plt
 from tqdm import tqdm
 
-from gnn4itk_cf.utils import run_data_tests, get_ratio, plot_eff_pur_region
+from gnn4itk_cf.utils import run_data_tests, get_ratio, plot_eff_pur_region, get_condition_lambda
 
 class GraphConstructionStage:
     def __init__(self):
@@ -157,6 +157,9 @@ class GraphConstructionStage:
         #  TODO: Handle different pT units!
         all_pt = torch.cat(all_pt).cpu().numpy()
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+        mean_graph_size = np.mean([event.edge_index.shape[1] for event in tqdm(self.testset)])
+        mean_efficiency = all_y_truth.sum() / len(all_pt)
+        mean_purity = all_y_truth.sum() / mean_graph_size
 
         # Get the edgewise efficiency
         # Build a histogram of true pTs, and a histogram of true-positive pTs
@@ -185,7 +188,10 @@ class GraphConstructionStage:
         atlasify(atlas="Internal", 
             subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
             r"$p_T > 1$GeV, $|\eta < 4$" + "\n"
-            r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}")
+            f"Mean graph size: {mean_graph_size:.0f}" + "\n"
+            f"Signal Efficiency: {mean_efficiency:.3f}" + "\n"
+            f"Target Purity: {mean_purity:.4f}" + "\n"
+            )
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_region_efficiency_purity(self, plot_config, config):
@@ -211,6 +217,21 @@ class GraphConstructionStage:
         fig, ax = plot_eff_pur_region(edge_truth, edge_positive, edge_regions, node_r, node_z, node_regions, plot_config)
         fig.savefig(os.path.join(config["stage_dir"], "region_eff_pur.png"))
 
+#     def apply_target_conditions(self, event, target_tracks):
+#         """
+#         Apply the target conditions to the event. This is used for the evaluation stage.
+#         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
+#         """
+#         passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+
+#         for key, values in target_tracks.items():
+#             if isinstance(values, list):
+#                 passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
+#             else:
+#                 passing_tracks = passing_tracks * (event[key] == values)
+
+#         event.target_mask = passing_tracks
+
     def apply_target_conditions(self, event, target_tracks):
         """
         Apply the target conditions to the event. This is used for the evaluation stage.
@@ -218,11 +239,9 @@ class GraphConstructionStage:
         """
         passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
 
-        for key, values in target_tracks.items():
-            if isinstance(values, list):
-                passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
-            else:
-                passing_tracks = passing_tracks * (event[key] == values)
+        for condition_key, condition_val in target_tracks.items():
+            condition_lambda = get_condition_lambda(condition_key, condition_val)
+            passing_tracks = passing_tracks * condition_lambda(event)
 
         event.target_mask = passing_tracks
 
