@@ -9,9 +9,7 @@
 #SBATCH -c 32
 #SBATCH -o logs/%x-%j.out
 #SBATCH -J GNN-train
-#SBATCH --requeue
 #SBATCH --gpu-bind=none
-#SBATCH --signal=SIGUSR1@90
 
 # This is a generic script for submitting training jobs to Cori-GPU.
 # You need to supply the config file with this script.
