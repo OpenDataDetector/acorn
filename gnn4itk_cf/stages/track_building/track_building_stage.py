@@ -1,3 +1,17 @@
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+#distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """
 This class represents the entire logic of the graph construction stage. In particular, it
 1. Loads events from the Athena-dumped csv files
@@ -159,7 +173,8 @@ class TrackBuildingStage:
         particles = particles.drop_duplicates(subset=['particle_id'])
 
         # Plot the results across pT and eta
-        utils.plot_pt_eff(particles, save_path= os.path.join(self.hparams["stage_dir"], "track_reconstruction_eff_vs_pt.png"))
+        pt_units = plot_config["pt_units"] if "pt_units" in plot_config else "GeV"
+        utils.plot_pt_eff(particles, pt_units, save_path= os.path.join(self.hparams["stage_dir"], "track_reconstruction_eff_vs_pt.png"))
 
     def apply_target_conditions(self, event, target_tracks):
         """
@@ -236,7 +251,7 @@ class GraphDataset(Dataset):
 
         if self.hparams is not None and "weighting" in self.hparams.keys():
             assert isinstance(self.hparams["weighting"], list) & isinstance(self.hparams["weighting"][0], dict), "Weighting must be a list of dictionaries"
-            handle_weighting(event, self.hparams["weighting"])
+            event.weights = handle_weighting(event, self.hparams["weighting"])
         else:
             event.weights = torch.ones_like(event.y, dtype=torch.float32)
             
