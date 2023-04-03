@@ -38,10 +38,15 @@ class InteractionGNN(EdgeClassifierStage):
         """
 
         # Define the dataset to be used, if not using the default
-        self.save_hyperparameters(hparams)
 
         self.setup_aggregation()
 
+        hparams["node_net_recurrent"] = (
+            False if "node_net_recurrent" not in hparams else hparams["node_net_recurrent"]
+        )
+        hparams["edge_net_recurrent"] = (
+            False if "edge_net_recurrent" not in hparams else hparams["edge_net_recurrent"]
+        )
         hparams["batchnorm"] = (
             False if "batchnorm" not in hparams else hparams["batchnorm"]
         )
@@ -70,24 +75,51 @@ class InteractionGNN(EdgeClassifierStage):
         )
 
         # The edge network computes new edge features from connected nodes
-        self.edge_network = make_mlp(
-            3 * hparams["hidden"],
-            [hparams["hidden"]] * hparams["nb_edge_layer"],
-            layer_norm=hparams["layernorm"],
-            batch_norm=hparams["batchnorm"],
-            output_activation=hparams["output_activation"],
-            hidden_activation=hparams["hidden_activation"],
-        )
+        if hparams["edge_net_recurrent"]:
+            self.edge_networks = nn.ModuleList(
+            [make_mlp(
+                3 * hparams["hidden"],
+                [hparams["hidden"]] * hparams["nb_edge_layer"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+            )
+            for _ in range(hparams["n_graph_iters"])]
+            )
+        else:
+            self.edge_network = make_mlp(
+                3 * hparams["hidden"],
+                [hparams["hidden"]] * hparams["nb_edge_layer"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+            )
+
 
         # The node network computes new node features
-        self.node_network = make_mlp(
-            self.network_input_size,
-            [hparams["hidden"]] * hparams["nb_node_layer"],
-            layer_norm=hparams["layernorm"],
-            batch_norm=hparams["batchnorm"],
-            output_activation=hparams["output_activation"],
-            hidden_activation=hparams["hidden_activation"],
-        )
+        if hparams["node_net_recurrent"]:
+            self.node_networks = nn.ModuleList(
+            [make_mlp(
+                self.network_input_size,
+                [hparams["hidden"]] * hparams["nb_node_layer"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+            )
+            for _ in range(hparams["n_graph_iters"])]
+            )
+        else:
+            self.node_network = make_mlp(
+                self.network_input_size,
+                [hparams["hidden"]] * hparams["nb_node_layer"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+            )
 
         # Final edge output classification network
         self.output_edge_classifier = make_mlp(
@@ -99,7 +131,9 @@ class InteractionGNN(EdgeClassifierStage):
             hidden_activation=hparams["hidden_activation"],
         )
 
-    def message_step(self, x, start, end, e):
+        self.save_hyperparameters(hparams)
+
+    def message_step(self, x, start, end, e, i):
 
         # Compute new node features
         edge_messages = torch.cat([
@@ -109,11 +143,17 @@ class InteractionGNN(EdgeClassifierStage):
 
         node_inputs = torch.cat([x, edge_messages], dim=-1)
 
-        x_out = self.node_network(node_inputs)
+        if self.hparams["node_net_recurrent"]:
+            x_out = self.node_networks[i](node_inputs)
+        else:
+            x_out = self.node_network(node_inputs)
 
         # Compute new edge features
         edge_inputs = torch.cat([x_out[start], x_out[end], e], dim=-1)
-        e_out = self.edge_network(edge_inputs)
+        if self.hparams["edge_net_recurrent"]:
+            e_out = self.edge_networks[i](edge_inputs)
+        else:
+            e_out = self.edge_network(edge_inputs)
 
         return x_out, e_out
 
@@ -137,15 +177,15 @@ class InteractionGNN(EdgeClassifierStage):
         # Encode the graph features into the hidden space
         x.requires_grad = True
 
-        x = self.node_encoder(x)
-        e = self.edge_encoder(torch.cat([x[start], x[end]], dim=1))
-        # x = checkpoint(self.node_encoder, x)
-        # e = checkpoint(self.edge_encoder, torch.cat([x[start], x[end]], dim=1))
+        # x = self.node_encoder(x)
+        # e = self.edge_encoder(torch.cat([x[start], x[end]], dim=1))
+        x = checkpoint(self.node_encoder, x)
+        e = checkpoint(self.edge_encoder, torch.cat([x[start], x[end]], dim=1))
 
         # Loop over iterations of edge and node networks
-        for _ in range(self.hparams["n_graph_iters"]):
-            # x, e = checkpoint(self.message_step, x, start, end, e)
-            x, e = self.message_step(x, start, end, e)
+        for i in range(self.hparams["n_graph_iters"]):
+            x, e = checkpoint(self.message_step, x, start, end, e, i)
+            # x, e = self.message_step(x, start, end, e)
 
         return self.output_step(x, start, end, e)
 
@@ -158,7 +198,7 @@ class InteractionGNN(EdgeClassifierStage):
             self.hparams["aggregation"] = [self.hparams["aggregation"]]
             self.network_input_size = 3 * (self.hparams["hidden"])
         elif isinstance(self.hparams["aggregation"], list):
-            self.network_input_size = (1 + 2 * len(self.hparams["aggregation"]))*(self.hparams["hidden"])
+            self.network_input_size = (1 + 2 * len(self.hparams["aggregation"])) * (self.hparams["hidden"])
         else:
             raise ValueError("Unknown aggregation type")
 

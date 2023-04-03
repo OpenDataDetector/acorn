@@ -1,0 +1,55 @@
+stage: edge_classifier
+model: Filter
+input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/metric_learning3/
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering3_1/
+project: FullFeatures_Data_Filter # Used in logging
+gpus: [1]
+nodes: 1
+
+# Dataset parameters
+data_split: [160, 20, 20]
+
+# Truth and weighting parameters. Syntax is...
+# Single value: track[key] == value
+# List of 2 floats: value1 <= track[key] <= value2
+# List with a string as the first value: First value defines the boolean test, the second value is a list or value. Boolean tests are: (in, not_in, is, is_not, within, not_within)
+# All other tracks follow the default: If a true edge, weight=0. If a fake edge, weight=1.
+weighting:
+  - weight: 1.
+    conditions:
+      y: False
+  - weight: 0.
+    conditions:
+      y: True
+  - weight: 4.
+    conditions:
+      y: True
+      pt: [900., .inf]
+      nhits: [3., .inf]
+
+# A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
+# By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
+hard_cuts:
+
+
+# Model parameters
+undirected: True
+edge_cut: 0.5
+node_features: [r,    phi,  z, count_1, charge_count_1, loc_eta_1, loc_phi_1, localDir0_1, localDir1_1, localDir2_1, glob_eta_1, glob_phi_1, eta_angle_1, phi_angle_1]
+node_scales:   [1000, 3.14, 3000, 2, 12, 1, 3.14, 1, 1, 1, 1, 3.14, 3, 1]
+hidden: 1024
+nb_layer: 4
+layernorm: True
+batchnorm: False
+hidden_activation: ReLU
+
+# Training parameters
+warmup: 10
+ratio: 5
+scheduler: StepLR
+lr: 0.001
+factor: 0.8
+patience: 10
+max_epochs: 50
+metric_to_monitor: auc
+metric_mode: max

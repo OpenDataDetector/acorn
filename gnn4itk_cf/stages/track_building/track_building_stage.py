@@ -46,7 +46,7 @@ class TrackBuildingStage:
         """
         Initialise the Lightning Module that can scan over different GNN training regimes
         """
-        
+
         self.trainset, self.valset, self.testset = None, None, None
         self.dataset_class = GraphDataset
 
@@ -63,7 +63,7 @@ class TrackBuildingStage:
             self.test_data(stage)
         elif stage == "test":
             self.load_data(stage, self.hparams["stage_dir"])
-    
+
     def load_data(self, stage, input_dir):
         """
         Load in the data for training, validation and testing.
@@ -86,7 +86,7 @@ class TrackBuildingStage:
 
     @classmethod
     def infer(cls, config):
-        """ 
+        """
         The gateway for the inference stage. This class method is called from the infer_stage.py script.
         """
         graph_constructor = cls(config)
@@ -102,19 +102,19 @@ class TrackBuildingStage:
         Build the track candidates using the track building algorithm. This is the only function that needs to be overwritten by the child class.
         """
         pass
-    
+
     @classmethod
     def evaluate(cls, config):
-        """ 
+        """
         The gateway for the evaluation stage. This class method is called from the eval_stage.py script.
         """
-        
+
         # Load data from testset directory
         graph_constructor = cls(config)
         graph_constructor.setup(stage="test")
 
         all_plots = config["plots"]
-        
+
         # TODO: Handle the list of plots properly
         for plot_function, plot_config in all_plots.items():
             if hasattr(graph_constructor, plot_function):
@@ -131,7 +131,7 @@ class TrackBuildingStage:
         evaluated_events = []
         for event in tqdm(self.testset):
             evaluated_events.append(utils.evaluate_labelled_graph(event,
-                                    matching_fraction=config["matching_fraction"], 
+                                    matching_fraction=config["matching_fraction"],
                                     matching_style=config["matching_style"],
                                     min_track_length=config["min_track_length"],
                                     min_particle_length=config["min_particle_length"]))
@@ -139,13 +139,13 @@ class TrackBuildingStage:
         evaluated_events = pd.concat(evaluated_events)
 
         particles = evaluated_events[evaluated_events["is_reconstructable"]]
-        reconstructed_particles = particles[particles["is_reconstructed"] & particles["is_matchable"]]    
+        reconstructed_particles = particles[particles["is_reconstructed"] & particles["is_matchable"]]
         tracks = evaluated_events[evaluated_events["is_matchable"]]
         matched_tracks = tracks[tracks["is_matched"]]
 
         n_particles = len(particles.drop_duplicates(subset=['event_id', 'particle_id']))
         n_reconstructed_particles = len(reconstructed_particles.drop_duplicates(subset=['event_id', 'particle_id']))
-        
+
         n_tracks = len(tracks.drop_duplicates(subset=['event_id', 'track_id']))
         n_matched_tracks = len(matched_tracks.drop_duplicates(subset=['event_id', 'track_id']))
 
@@ -155,13 +155,13 @@ class TrackBuildingStage:
         logging.info(f"Number of particles: {n_particles}")
         logging.info(f"Number of matched tracks: {n_matched_tracks}")
         logging.info(f"Number of tracks: {n_tracks}")
-        logging.info(f"Number of duplicate reconstructed particles: {n_dup_reconstructed_particles}")   
+        logging.info(f"Number of duplicate reconstructed particles: {n_dup_reconstructed_particles}")
 
         # Plot the results across pT and eta
         eff = n_reconstructed_particles / n_particles
         fake_rate = 1 - (n_matched_tracks / n_tracks)
         dup_rate = n_dup_reconstructed_particles / n_reconstructed_particles
-        
+
         logging.info(f"Efficiency: {eff:.3f}")
         logging.info(f"Fake rate: {fake_rate:.3f}")
         logging.info(f"Duplication rate: {dup_rate:.3f}")
@@ -200,16 +200,16 @@ class GraphDataset(Dataset):
 
     def __init__(self, input_dir, data_name = None, num_events = None, stage="fit", hparams=None, transform=None, pre_transform=None, pre_filter=None):
         super().__init__(input_dir, transform, pre_transform, pre_filter)
-        
+
         self.input_dir = input_dir
         self.data_name = data_name
         self.hparams = hparams
         self.num_events = num_events
         self.stage = stage
-        
+
         self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
         self.input_paths.sort() # We sort here for reproducibility
-        
+
     def len(self):
         return len(self.input_paths)
 
@@ -226,18 +226,18 @@ class GraphDataset(Dataset):
         """
         Process event before it is used in training and validation loops
         """
-        
+
         self.apply_hard_cuts(event)
         self.construct_weighting(event)
         self.handle_edge_list(event)
-        
+
     def apply_hard_cuts(self, event):
         """
-        Apply hard cuts to the event. This is implemented by 
+        Apply hard cuts to the event. This is implemented by
         1. Finding which true edges are from tracks that pass the hard cut.
         2. Pruning the input graph to only include nodes that are connected to these edges.
         """
-        
+
         if self.hparams is not None and "hard_cuts" in self.hparams.keys() and self.hparams["hard_cuts"]:
             assert isinstance(self.hparams["hard_cuts"], dict), "Hard cuts must be a dictionary"
             handle_hard_cuts(event, self.hparams["hard_cuts"])
@@ -246,7 +246,7 @@ class GraphDataset(Dataset):
         """
         Construct the weighting for the event
         """
-        
+
         assert event.y.shape[0] == event.edge_index.shape[1], f"Input graph has {event.edge_index.shape[1]} edges, but {event.y.shape[0]} truth labels"
 
         if self.hparams is not None and "weighting" in self.hparams.keys():
@@ -254,9 +254,9 @@ class GraphDataset(Dataset):
             event.weights = handle_weighting(event, self.hparams["weighting"])
         else:
             event.weights = torch.ones_like(event.y, dtype=torch.float32)
-            
+
     def handle_edge_list(self, event):
         """
-        TODO 
-        """ 
+        TODO
+        """
         pass

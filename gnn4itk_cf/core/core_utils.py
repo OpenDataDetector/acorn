@@ -63,6 +63,8 @@ def find_latest_checkpoint(checkpoint_base, templates=None):
         templates = ["*.ckpt"]
     elif isinstance(templates, str):
         templates = [templates]
+    else:
+        pass
     checkpoint_paths = []
     for template in templates:
         checkpoint_paths = checkpoint_paths or [str(path) for path in Path(checkpoint_base).rglob(template)]

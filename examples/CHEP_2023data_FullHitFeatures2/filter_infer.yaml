@@ -1,0 +1,14 @@
+stage: edge_classifier
+model: Filter
+# input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/metric_learning3/
+# # stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering3_1/
+# stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering3_2/
+
+input_dir: /global/home/users/xju/projects/ITk/BugFixed2023DataFullEvents/metric_learning3/
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023DataFullEvents/filtering3_1/
+
+project: FullFeatures_Data_Filter
+gpus: [0]
+nodes: 1
+
+data_split: [6400, 800, 800]

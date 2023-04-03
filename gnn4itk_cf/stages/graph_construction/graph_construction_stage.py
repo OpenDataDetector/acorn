@@ -47,7 +47,7 @@ class GraphConstructionStage:
         """
         Initialise the Lightning Module that can scan over different GNN training regimes
         """
-        
+
         self.trainset, self.valset, self.testset = None, None, None
         self.use_pyg = False # You can set this to True if you want to use the PyG LightningModule
         self.use_csv = False # You can set this to True if you want to use CSV Reading
@@ -63,14 +63,14 @@ class GraphConstructionStage:
 
         if stage in ["fit", "predict"]:
             self.load_data(self.hparams["input_dir"])
-            
+
             if self.use_pyg and not self.use_csv:
                 self.test_data()
-        
+
         elif stage == "test":
             self.load_data(self.hparams["stage_dir"])
 
-        
+
     def load_data(self, input_dir):
         """
         Load in the data for training, validation and testing.
@@ -79,7 +79,7 @@ class GraphConstructionStage:
         for data_name, data_num in zip(["trainset", "valset", "testset"], self.hparams["data_split"]):
             dataset = self.dataset_class(input_dir, data_name, data_num, use_pyg = self.use_pyg, use_csv = self.use_csv, hparams = self.hparams)
             setattr(self, data_name, dataset)
-        
+
         print(f"Loaded {len(self.trainset)} training events, {len(self.valset)} validation events and {len(self.testset)} testing events")
 
     def test_data(self):
@@ -98,7 +98,7 @@ class GraphConstructionStage:
 
     @classmethod
     def infer(cls, config):
-        """ 
+        """
         The gateway for the inference stage. This class method is called from the infer_stage.py script.
         """
         if isinstance(cls, LightningModule):
@@ -106,7 +106,7 @@ class GraphConstructionStage:
             graph_constructor.hparams.update(config) # Update the configs used in training with those to be used in inference
         else:
             graph_constructor = cls(config)
-    
+
         graph_constructor.setup(stage="predict")
 
         for data_name in ["trainset", "valset", "testset"]:
@@ -118,13 +118,13 @@ class GraphConstructionStage:
         Build the graphs using the trained model. This is the only function that needs to be overwritten by the child class.
         """
         pass
-    
+
     @classmethod
     def evaluate(cls, config):
-        """ 
+        """
         The gateway for the evaluation stage. This class method is called from the eval_stage.py script.
         """
-        
+
         # Load data from testset directory
         graph_constructor = cls(config)
         graph_constructor.use_csv = False
@@ -182,7 +182,7 @@ class GraphConstructionStage:
         ax.set_xscale('log')
 
         # Save the plot
-        atlasify(atlas="Internal", 
+        atlasify(atlas="Internal",
             subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
             r"$p_T > 1$GeV, $|\eta < 4$" + "\n"
             r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}")
@@ -233,7 +233,7 @@ class EventDataset(Dataset):
 
     def __init__(self, input_dir, data_name, num_events, use_pyg=False, use_csv=False, preload=False, hparams=None, transform=None, pre_transform=None, pre_filter=None, **kwargs):
         super().__init__(input_dir, transform, pre_transform, pre_filter)
-        
+
         self.input_dir = input_dir
         self.data_name = data_name
         self.hparams = hparams
@@ -241,9 +241,9 @@ class EventDataset(Dataset):
         self.loaded = False
         self.use_pyg = use_pyg
         self.use_csv = use_csv
-        
+
         self.evt_ids = self.find_evt_ids()
-        
+
     def len(self):
         return len(self.evt_ids)
 
@@ -252,7 +252,7 @@ class EventDataset(Dataset):
         Handles the iteration through the dataset. Depending on how dataset is configured for PyG and CSV file loading,
         will return either PyG events (automatically batched by PyG), CSV files (not batched/concatenated), or both (not batched/concatenated).
         Assumes files are saved correctly from EventReader as: event000...-truth.csv, -particles.csv and -graph.pyg
-        """        
+        """
 
         graph = None
         particles = None

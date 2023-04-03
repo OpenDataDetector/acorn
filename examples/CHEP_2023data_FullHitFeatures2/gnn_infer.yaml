@@ -1,0 +1,7 @@
+stage: edge_classifier
+model: InteractionGNN
+input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering3_2/
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/gnn2_1/
+project: FullFeatures_Data_GNN
+gpus: [0]
+nodes: 1

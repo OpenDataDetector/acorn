@@ -33,13 +33,13 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers, plot_eff_pur_region, get_condition_lambda
 
 # TODO: What is this for??
-# Otherwise, seeing
+# Following is to prevent the error when running in CPUs.
 # RuntimeError: Too many open files.
 # Communication with the workers is no longer possible.
 # Please increase the limit using `ulimit -n` in the shell
 # or change the sharing strategy by calling `torch.multiprocessing.set_sharing_strategy('file_system')` at the beginning of your code
 torch.multiprocessing.set_sharing_strategy('file_system')
-# torch.set_float32_matmul_precision("medium")
+torch.set_float32_matmul_precision("medium")
 
 class EdgeClassifierStage(LightningModule):
     def __init__(self, hparams):
@@ -480,9 +480,9 @@ class GraphDataset(Dataset):
         self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
         self.input_paths.sort()  # We sort here for reproducibility
 
-        # some other parameters
+        # data processing
         self.max_num_edges = hparams.get("max_num_edges", 8_000_000) if hparams else 8_000_000
-        self.remove_large_graphs_for_training = hparams.get("remove_large_graphs_for_training", True) if hparams else True
+        self.remove_large_graphs_for_training = hparams.get("remove_large_graphs_for_training", False) if hparams else False
         self.valid_evt_idx = self._find_first_acceptable_graph()
         if self.remove_large_graphs_for_training and self.valid_evt_idx < 0:
             raise RuntimeError(f"All graphs are with edges > {self.max_num_edges}. Set a larger threshold!")
@@ -505,7 +505,6 @@ class GraphDataset(Dataset):
         event = torch.load(event_path, map_location=torch.device("cpu"))
         self.preprocess_event(event)
         if self.remove_large_graphs_for_training \
-           and self.data_name == "trainset" \
            and event.edge_index.shape[1] > self.max_num_edges:
             return self.get(self.valid_evt_idx)
 

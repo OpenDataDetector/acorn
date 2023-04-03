@@ -1,0 +1,18 @@
+# CommonFramework configuration
+stage: graph_construction
+model: MetricLearning
+# input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/feature_store_fullfeatures/ # Should contain the files used in training and inference
+# stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/metric_learning3/ # A directory to be created that will store logs, artifacts, and output data
+
+input_dir: /global/home/users/xju/projects/ITk/BugFixed2023DataFullEvents/feature_store_fullfeatures/
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023DataFullEvents/metric_learning3/
+project: CF_Data_MetricLearning # Used in logging
+gpus: [1]
+nodes: 1
+
+# Dataset parameters
+data_split: [6400, 800, 800]
+
+# Model inference parameters
+r_infer: 0.1
+knn_infer: 1000

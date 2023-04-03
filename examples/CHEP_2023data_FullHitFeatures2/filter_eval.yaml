@@ -1,0 +1,26 @@
+stage: edge_classifier
+model: Filter
+input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/metric_learning3/
+# stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering3_1/
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering3_2/
+project: FullFeatures_Data_Filter # Used in logging
+gpus: [1]
+nodes: 1
+
+# Dataset parameters
+data_split: [160, 20, 20]
+
+# Evaluation parameters
+score_cut: 0.5
+target_tracks:
+  pt: [1000., .inf]
+  nhits: [3., .inf]
+  primary: True
+
+# Plotting parameters
+plots:
+  graph_scoring_efficiency:
+    title: Filter Edge-wise Efficiency
+    pt_units: MeV
+  graph_roc_curve:
+    title: Filter ROC curve

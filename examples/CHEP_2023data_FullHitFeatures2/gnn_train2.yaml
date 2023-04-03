@@ -1,0 +1,65 @@
+stage: edge_classifier
+model: InteractionGNN2
+input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering3_1/
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/gnn1_2/
+project: FullFeatures_Data_GNN
+gpus: [1]
+nodes: 1
+# strategy: "deepspeed_stage_3_offload"
+precision: 32
+
+# Dataset parameters
+data_split: [160, 20, 20]
+
+# Truth and weighting parameters. Syntax is...
+# Single value: track[key] == value
+# List of 2 floats: value1 <= track[key] <= value2
+# List with a string as the first value: First value defines the boolean test, the second value is a list or value. Boolean tests are: (in, not_in, is, is_not, within, not_within)
+# All other tracks follow the default: If a true edge, weight=0. If a fake edge, weight=1.
+weighting:
+  - weight: 3.
+    conditions:
+      y: True
+      pt: [900, .inf]
+      nhits: [3, .inf]
+      primary: True
+      pdgId: [not_in, [11, -11]]
+
+# A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
+# By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
+hard_cuts:
+
+# Model parameters
+input_cut: 0.1
+edge_cut: 0.5
+undirected: False
+checkpointing: True
+concat: True
+node_features: [r, phi, z]
+node_scales:   [1000, 3.14, 3000]
+hidden: 64
+n_graph_iters: 4
+nb_node_layer: 2
+nb_edge_layer: 2
+layernorm: True
+batchnorm: False
+# aggregation: [sum, mean, max, std]
+aggregation: [sum]
+hidden_activation: SiLU
+output_activation: Tanh
+edge_output_transform_final_activation: Sigmoid
+
+edge_net_recurrent: False
+node_net_recurrent: False
+in_out_diff_agg: False
+
+
+
+# Training parameters
+warmup: 10
+lr: 0.0005
+factor: 0.8
+patience: 10
+max_epochs: 50
+metric_to_monitor: auc
+metric_mode: max

@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import os
+from typing import List
 from torch.utils.data import random_split
 import torch
 import pandas as pd
@@ -29,10 +30,10 @@ class AthenaReader(EventReader):
         """
 
         input_dir = self.config["input_dir"]
-        self.raw_events = self.get_file_names(input_dir, filename_terms = ["clusters", "particles", "spacepoints"])
-        
+        self.raw_events = self.get_file_names(input_dir, filename_terms=["clusters", "particles", "spacepoints"])
+
         # Very opinionated: We split the data by 80/10/10: train/val/test
-        torch.manual_seed(42) # We want the same split every time for convenience
+        torch.manual_seed(42)  # We want the same split every time for convenience
         self.trainset, self.valset, self.testset = random_split(self.raw_events, [int(len(self.raw_events)*0.8), int(len(self.raw_events)*0.1), int(len(self.raw_events)*0.1)])
         self.module_lookup = self.get_module_lookup()
 
@@ -41,7 +42,7 @@ class AthenaReader(EventReader):
         names = ['hardware','barrel_endcap','layer_disk','eta_module','phi_module',"centerMod_z","centerMod_x","centerMod_y","ID","side"]
         module_lookup = pd.read_csv(self.config["module_lookup_path"],sep = " ",names=names, header=None)
         module_lookup = module_lookup.drop_duplicates()
-        return module_lookup[module_lookup.side == 0] #.copy() ??
+        return module_lookup[module_lookup.side == 0]  #.copy() ??
 
     def _build_single_csv(self, event, output_dir=None):
 
@@ -79,4 +80,3 @@ class AthenaReader(EventReader):
         truth.to_csv(os.path.join(output_dir, "event{:09}-truth.csv".format(int(event_id))), index=False)
         detectable_particles.to_csv(os.path.join(output_dir, "event{:09}-particles.csv".format(int(event_id))), index=False)
 
-    

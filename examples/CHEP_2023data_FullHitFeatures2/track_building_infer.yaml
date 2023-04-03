@@ -1,0 +1,9 @@
+# CommonFramework configuration
+stage: track_building
+model: ConnectedComponents
+input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/gnn2_1/
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/CC_run1/
+
+# Dataset parameters
+data_split: [157, 20, 20]
+score_cut: 0.8

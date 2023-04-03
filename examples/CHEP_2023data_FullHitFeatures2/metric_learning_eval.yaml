@@ -1,0 +1,20 @@
+# CommonFramework configuration
+stage: graph_construction
+model: MetricLearning
+input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/feature_store_fullfeatures/ 
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/metric_learning3/
+
+# Dataset parameters
+data_split: [160, 20, 20]
+
+# Evaluation parameters
+target_tracks: 
+  pt: [1000., .inf]
+  nhits: [3., .inf]
+  primary: True
+
+# Plotting parameters
+plots:
+  graph_construction_efficiency: 
+    title: Metric Learning Edge-wise Efficiency
+    pt_units: MeV
