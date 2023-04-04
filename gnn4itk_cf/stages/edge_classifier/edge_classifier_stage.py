@@ -95,7 +95,7 @@ class EdgeClassifierStage(LightningModule):
             return None
         num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][0]
         return DataLoader(
-            self.trainset, batch_size=1, num_workers=num_workers
+            self.trainset, batch_size=1, num_workers=num_workers, shuffle=True
         )
 
     def val_dataloader(self):
@@ -239,6 +239,9 @@ class EdgeClassifierStage(LightningModule):
             lr_scale = min(1.0, float(self.trainer.current_epoch + 1) / self.hparams["warmup"])
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_scale * self.hparams["lr"]
+            
+        for pg in optimizer.param_groups:
+            pg['lr'] = max(pg['lr'], self.hparams.get('min_lr', 0.00005))
 
         # update params
         optimizer.step(closure=optimizer_closure)
@@ -483,7 +486,7 @@ class GraphDataset(Dataset):
     The custom default GNN dataset to load graphs off the disk
     """
 
-    def __init__(self, input_dir, data_name = None, num_events = None, stage="fit", hparams=None, transform=None, pre_transform=None, pre_filter=None):
+    def __init__(self, input_dir, data_name = None, num_events = None, stage="fit", hparams={}, transform=None, pre_transform=None, pre_filter=None):
         super().__init__(input_dir, transform, pre_transform, pre_filter)
         
         self.input_dir = input_dir
@@ -670,7 +673,8 @@ class HeteroGraphDataset(GraphDataset):
     def preprocess_event(self, event):
         event = super().preprocess_event(event)
         event = Data(**event.to_dict())
-        # event = self.to_undirected(event)
+        if self.hparams.get('undirected'):
+            event = self.to_undirected(event)
         event = self.get_input_data(event)
         event = self.get_node_type(event)
         event = self.get_edge_type(event)

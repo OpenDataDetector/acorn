@@ -438,6 +438,10 @@ class HeteroInteractionGNN(InteractionGNN):
         for region0, region1 in combinations_with_replacement(hparams['region_ids'], r=2):
             conv = msg_passing_class(hparams=hparams)
             convs[region0['name'], 'to', region1['name']] = convs[(region1['name'], 'to', region0['name'])] = conv
+        if self.hparams.get('simplified_edge_conv'):
+            for region0, region1 in product(hparams['region_ids'], hparams['region_ids']):
+                if region0['name'] == region1['name']: continue
+                convs[region0['name'], 'to', region1['name']] = convs[(region0['name'], 'to', region0['name'])]
         return conv_class(convs, aggr=hparams.get('modulewise_aggregation', 'sum'))
 
     def make_updater(self, msg_passing_class, conv_class, params={}):

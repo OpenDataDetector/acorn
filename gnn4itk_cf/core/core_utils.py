@@ -79,7 +79,7 @@ def get_trainer(config, default_root_dir):
         else None
     )
     logger = (
-        WandbLogger(project=config["project"], save_dir=config["stage_dir"], id=job_id)
+        WandbLogger(project=config["project"], save_dir=config["stage_dir"], id=job_id, group=config.get('group'))
         if wandb is not None
         else CSVLogger(save_dir=config["stage_dir"])
     )
