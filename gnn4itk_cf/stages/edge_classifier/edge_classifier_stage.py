@@ -28,6 +28,7 @@ from tqdm import tqdm
 from atlasify import atlasify
 import matplotlib.pyplot as plt
 from sklearn.metrics import roc_curve, auc
+import pdb
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -171,25 +172,28 @@ class EdgeClassifierStage(LightningModule):
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
         
-        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output, 'batch': batch}
+        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach()}
 
     def validation_step(self, batch, batch_idx):
+        
+        output_dict = self.shared_evaluation(batch, batch_idx)
+        self.log_metrics( output_dict['output'], output_dict['all_truth'], output_dict['target_truth'], output_dict['loss'] )
 
-        return self.shared_evaluation(batch, batch_idx)
+        return output_dict
 
     def test_step(self, batch, batch_idx):
 
         return self.shared_evaluation(batch, batch_idx)
 
-    def validation_epoch_end(self, outputs):
+    # def validation_epoch_end(self, outputs):
 
-        if len(outputs) > 0:
-            loss = torch.stack([x["loss"] for x in outputs]).mean()
-            output = torch.cat([x["output"] for x in outputs])
-            all_truth = torch.cat([x["all_truth"] for x in outputs])
-            target_truth = torch.cat([x["target_truth"] for x in outputs])
+    #     if len(outputs) > 0:
+    #         loss = torch.stack([x["loss"] for x in outputs]).mean()
+    #         output = torch.cat([x["output"] for x in outputs])
+    #         all_truth = torch.cat([x["all_truth"] for x in outputs])
+    #         target_truth = torch.cat([x["target_truth"] for x in outputs])
 
-            self.log_metrics(output, all_truth, target_truth, loss)
+    #         self.log_metrics(output, all_truth, target_truth, loss)
 
     def log_metrics(self, output, all_truth, target_truth, loss):
 
@@ -222,7 +226,9 @@ class EdgeClassifierStage(LightningModule):
                 "auc": target_auc,
             },  # type: ignore
             sync_dist=True,
-            batch_size=1,
+            batch_size=1, 
+            on_epoch=True, 
+            on_step=False
         )
 
         return preds
@@ -520,6 +526,8 @@ class GraphDataset(Dataset):
         event = self.handle_edge_list(event)
         event = self.add_edge_features(event)
         event = self.scale_features(event)
+        if self.hparams.get('undirected'):
+            event = self.to_undirected(event)
         return event
         
     def apply_hard_cuts(self, event):
@@ -673,8 +681,6 @@ class HeteroGraphDataset(GraphDataset):
     def preprocess_event(self, event):
         event = super().preprocess_event(event)
         event = Data(**event.to_dict())
-        if self.hparams.get('undirected'):
-            event = self.to_undirected(event)
         event = self.get_input_data(event)
         event = self.get_node_type(event)
         event = self.get_edge_type(event)

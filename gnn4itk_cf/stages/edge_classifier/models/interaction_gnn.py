@@ -428,6 +428,28 @@ class HeteroInteractionGNN(InteractionGNN):
         self.edge_networks = self.make_updater(EdgeUpdater, HeteroEdgeConv)
         self.output_edge_classifier = self.make_coding_module(HeteroEdgeDecoder)
 
+
+    def setup(self, stage="fit"):
+        """
+        The setup logic of the stage.
+        1. Setup the data for training, validation and testing.
+        2. Run tests to ensure data is of the right format and loaded correctly.
+        3. Construct the truth and weighting labels for the model training
+        """
+
+        if stage in ["fit", "predict"]:
+            self.load_data(stage, self.hparams["input_dir"])
+            # self.test_data(stage)
+        elif stage == "test":
+            self.load_data(stage, self.hparams["stage_dir"])
+
+        try:
+            print("Defining figures of merit")
+            self.logger.experiment.define_metric("val_loss" , summary="min")
+            self.logger.experiment.define_metric("auc" , summary="max")
+        except Exception:
+            warnings.warn("Failed to define figures of merit, due to logger unavailable")
+
     def make_coding_module(self, module, params={}):
         hparams = self.hparams.copy()
         for key, val in params.items(): hparams[key] = val
@@ -466,25 +488,19 @@ class HeteroInteractionGNN(InteractionGNN):
         edge_index_dict= batch.edge_index_dict
         
         x_input_dict = self.node_encoder(x_dict)
-        # x_input_dict = x_dict.copy()
+        x_dict = x_input_dict.copy()
+
         edge_input_dict = self.edge_encoder(x_dict, edge_index_dict)
-        # edge_input_dict = edge_dict.copy()
-        xs = [x_input_dict]
-        edges = [edge_input_dict]
+        edge_dict = edge_input_dict.copy()
 
         for node_updater, edge_updater in zip(self.node_networks, self.edge_networks):
             if self.hparams.get('concat_node'):
-                x_dict = {name: torch.cat([xs[-1][name], x_input], dim=-1) for name, x_input in x_input_dict.items()}
-            else: 
-                x_dict = xs[-1]
-            xs.append(node_updater(x_dict, edge_index_dict, edges[-1]))
+                x_dict = {name: torch.cat([x_dict[name], x_input], dim=-1) for name, x_input in x_input_dict.items()}
+            x_dict = node_updater(x_dict, edge_index_dict, edge_dict)
             if self.hparams.get('concat_edge'):
-                edge_dict = {name: torch.cat([edges[-1][name], e], dim=-1) for name, e in edge_input_dict.items()}
-            else:
-                edge_dict = edges[-1]
-            edges.append(edge_updater(xs[-1], edge_index_dict, edge_dict))
-        
-        return self.output_edge_classifier(xs[-1], edge_index_dict, edges[-1])
+                edge_dict = {name: torch.cat([edge_dict[name], e], dim=-1) for name, e in edge_input_dict.items()}
+            edge_dict = edge_updater(x_dict, edge_index_dict, edge_dict)
+        return self.output_edge_classifier(x_dict, edge_index_dict, edge_dict)
 
     def training_step(self, batch, batch_idx):
         
@@ -507,10 +523,12 @@ class HeteroInteractionGNN(InteractionGNN):
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
         
-        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output, 'batch': batch}
+        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach()}
     
-    def test_data(self, stage):
-        pass
+    # def validation_epoch_end(self, outputs):
+
+    #     return
+
 
 
 

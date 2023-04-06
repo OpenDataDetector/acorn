@@ -34,19 +34,20 @@ from .core_utils import str_to_class, get_trainer, get_stage_module
 @click.argument("config_file")
 # Add an optional click argument to specify the checkpoint to use
 @click.option("--checkpoint", "-c", default=None, help="Checkpoint to use for training")
+@click.option("--checkpoint_resume_dir", default=None, help="Pass a default rootdir for saving model checkpoint")
 
-def main(config_file, checkpoint):
+def main(config_file, checkpoint, checkpoint_resume_dir):
     """
     Main function to train a stage. Separate the main and train_stage functions to allow for testing.
     """
-    train(config_file, checkpoint)
+    train(config_file, checkpoint, checkpoint_resume_dir)
 
 
 # Refactoring to allow for auto-resume and manual resume of training
 # 1. We cannot init a model before we know if we are resuming or not
 # 2. First check if the module is a lightning module
 
-def train(config_file, checkpoint=None):
+def train(config_file, checkpoint=None, checkpoint_resume_dir=None):
     # load config
     with open(config_file, "r") as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
@@ -62,15 +63,15 @@ def train(config_file, checkpoint=None):
 
     # run training, depending on whether we are using a Lightning trainable model or not
     if issubclass(stage_module_class, LightningModule):
-        lightning_train(config, stage_module_class, checkpoint=checkpoint)
+        lightning_train(config, stage_module_class, checkpoint=checkpoint, checkpoint_resume_dir=checkpoint_resume_dir)
     else:
         stage_module = stage_module_class(config)
         stage_module.setup(stage="fit")
         stage_module.train()
 
-def lightning_train(config, stage_module_class, checkpoint=None):
+def lightning_train(config, stage_module_class, checkpoint=None, checkpoint_resume_dir=None):
 
-    stage_module, ckpt_config, default_root_dir = get_stage_module(config, stage_module_class, checkpoint_path=checkpoint)
+    stage_module, ckpt_config, default_root_dir = get_stage_module(config, stage_module_class, checkpoint_path=checkpoint, checkpoint_resume_dir=checkpoint_resume_dir)
     trainer = get_trainer(config, default_root_dir)
     trainer.fit(stage_module, ckpt_path=checkpoint)
 

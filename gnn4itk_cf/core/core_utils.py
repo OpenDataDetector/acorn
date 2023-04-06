@@ -15,6 +15,7 @@
 import os
 import logging
 from pathlib import Path
+import shutil
 
 import torch
 import yaml
@@ -24,6 +25,7 @@ from pytorch_lightning.callbacks import ModelCheckpoint
 from gnn4itk_cf import stages
 from gnn4itk_cf.stages import *
 from pytorch_lightning.strategies import DDPStrategy
+import pdb
 
 try:
     import wandb
@@ -68,7 +70,7 @@ def find_latest_checkpoint(checkpoint_base, templates=None):
         checkpoint_paths = checkpoint_paths or [str(path) for path in Path(checkpoint_base).rglob(template)]
     return max(checkpoint_paths, key=os.path.getctime) if checkpoint_paths else None
 
-def get_trainer(config, default_root_dir):
+def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
 
     metric_to_monitor = config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
     metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
@@ -110,8 +112,13 @@ def get_trainer(config, default_root_dir):
         precision=16
     )
 
-def get_stage_module(config, stage_module_class, checkpoint_path=None):
-    default_root_dir = get_default_root_dir()
+def get_stage_module(config, stage_module_class, checkpoint_path=None, checkpoint_resume_dir=None):
+    default_root_dir = get_default_root_dir() 
+    if checkpoint_resume_dir is not None and os.path.exists(checkpoint_resume_dir) and default_root_dir is not None:
+        os.makedirs(default_root_dir, exist_ok=True)
+        for file in os.listdir(checkpoint_resume_dir):
+            shutil.copy2(os.path.join(checkpoint_resume_dir, file), os.path.join(default_root_dir, file))
+
     # First check if we need to load a checkpoint
     if checkpoint_path is not None:
         stage_module, config = load_module(checkpoint_path, stage_module_class)
