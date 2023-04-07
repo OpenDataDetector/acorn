@@ -25,6 +25,7 @@ from pytorch_lightning.callbacks import ModelCheckpoint
 from gnn4itk_cf import stages
 from gnn4itk_cf.stages import *
 from pytorch_lightning.strategies import DDPStrategy
+from pytorch_lightning.loggers import CSVLogger
 import pdb
 
 try:
@@ -34,7 +35,6 @@ try:
 except ImportError:
     wandb = None
     logging.info("Wandb not found, using CSVLogger")
-    from pytorch_lightning.loggers import CSVLogger
 
 def str_to_class(stage, model):
     """
@@ -82,18 +82,20 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
     )
     logger = (
         WandbLogger(project=config["project"], save_dir=config["stage_dir"], id=job_id, group=config.get('group'))
-        if wandb is not None
+        if wandb is not None and config.get('log_wandb', True)
         else CSVLogger(save_dir=config["stage_dir"])
     )
 
     filename_suffix = logger.experiment.id if (hasattr(logger, "experiment") and logger.experiment.id is not None) else ""
     checkpoint_callback = ModelCheckpoint(
-        dirpath=os.path.join(config["stage_dir"], "artifacts"),
+        dirpath=os.path.join(default_root_dir, "artifacts"),
         filename=f"best-{filename_suffix}",
         monitor=metric_to_monitor, 
         mode=metric_mode, 
         save_top_k=1, 
-        save_last=True
+        save_last=True,
+        verbose=True,
+        auto_insert_metric_name=True
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
 
