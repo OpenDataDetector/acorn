@@ -91,9 +91,6 @@ class GraphConstructionStage:
 
         run_data_tests([self.trainset, self.valset, self.testset], required_features, optional_features)
 
-        # TODO: Add test for the building of input data
-        # assert self.trainset[0].x.shape[1] == self.hparams["spatial_channels"], "Input dimension does not match the data"
-
         # TODO: Add test for the building of truth data
 
     @classmethod

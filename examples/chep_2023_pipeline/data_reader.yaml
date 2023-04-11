@@ -1,8 +1,8 @@
 # CommonFramework configuration
 stage: data_reading
 model: AthenaReader
-input_dir: /global/cfs/cdirs/m3443/data/ITk-upgrade/ForDeBugData/run_2023data
-stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2023_pipeline/feature_store
+input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2023_pipeline/raw_inputs
+stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2023_pipeline/feature_store_large
 module_lookup_path: /global/cfs/cdirs/m3443/data/ITk-upgrade/jan_files/ITKEvents4Paper2023/NewITkSamples_ttbar_test1/J101_0/Modules_geo.txt
 max_workers: 32
 

@@ -192,13 +192,10 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
     def get_distances(self, embedding, pred_edges):
 
-        reference = embedding[pred_edges[1]]
-        neighbors = embedding[pred_edges[0]]
-
-        try: # This can be resource intensive, so we chunk it if it fails
-            d = torch.sum((reference - neighbors) ** 2, dim=-1)
+        try:
+            d = torch.sum((embedding[pred_edges[1]] - embedding[pred_edges[0]])**2, dim=-1)
         except RuntimeError:
-            d = [torch.sum((ref - nei) ** 2, dim=-1) for ref, nei in zip(reference.chunk(10), neighbors.chunk(10))]
+            d = [torch.sum((embedding[ref] - embedding[nei])**2, dim=-1) for ref, nei in zip(pred_edges[1].chunk(10), pred_edges[0].chunk(10))]
             d = torch.cat(d)
         
         return d
@@ -360,14 +357,14 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.weighted_hinge_loss(batch.y, d, weights)
 
-        with contextlib.suppress(Exception): # This won't work if model doesn't have a trainer - TODO: Handle more gracefully
-            self.log_metrics(batch, loss, batch.edge_index, true_edges, batch.y, weights)
-            
+        metrics = self.log_metrics(batch, loss, batch.edge_index, true_edges, batch.y, weights)
+        
         return {
             "loss": loss,
             "distances": d,
             "preds": embedding,
             "truth_graph": true_edges,
+            "metrics": metrics,
         }
 
     def log_metrics(self, batch, loss, pred_edges, true_edges, truth, weights):
@@ -380,16 +377,22 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         signal_eff = signal_true_pred_edges.shape[1] / signal_true_edges.shape[1]
         total_pur = true_pred_edges.shape[1] / max(pred_edges.shape[1], 1)
         signal_pur = signal_true_pred_edges.shape[1] / max(pred_edges.shape[1], 1)
-        try:
-            f1 = 2 * (signal_eff * signal_pur) / (signal_eff + signal_pur)
-        except Exception:
-            f1 = 0
+        f1 = 2 * (signal_eff * signal_pur) / (signal_eff + signal_pur) if (signal_eff + signal_pur > 0) else 0
 
-        current_lr = self.optimizers().param_groups[0]["lr"]
-        self.log_dict(
-            {"val_loss": loss, "lr": current_lr, "total_eff": total_eff, "total_pur": total_pur, "signal_eff": signal_eff, "signal_pur": signal_pur, "f1": f1},
-            batch_size=1, sync_dist=True
-        )
+        with contextlib.suppress(Exception):
+            current_lr = self.optimizers().param_groups[0]["lr"]
+            self.log_dict(
+                {"val_loss": loss, "lr": current_lr, "total_eff": total_eff, "total_pur": total_pur, "signal_eff": signal_eff, "signal_pur": signal_pur, "f1": f1},
+                batch_size=1, sync_dist=True
+            )
+
+        return {
+            "total_eff": total_eff,
+            "total_pur": total_pur,
+            "signal_eff": signal_eff,
+            "signal_pur": signal_pur,
+            "f1": f1,
+        }
 
     def validation_step(self, batch, batch_idx):
         """

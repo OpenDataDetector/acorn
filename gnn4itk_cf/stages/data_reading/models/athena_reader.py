@@ -33,7 +33,9 @@ class AthenaReader(EventReader):
         
         # Very opinionated: We split the data by 80/10/10: train/val/test
         torch.manual_seed(42) # We want the same split every time for convenience
-        self.trainset, self.valset, self.testset = random_split(self.raw_events, [int(len(self.raw_events)*0.8), int(len(self.raw_events)*0.1), int(len(self.raw_events)*0.1)])
+        num_train, num_val = int(len(self.raw_events)*0.8), int(len(self.raw_events)*0.1)
+        num_test = int(len(self.raw_events) - num_train - num_val)
+        self.trainset, self.valset, self.testset = random_split(self.raw_events, [num_train, num_val, num_test])
         self.module_lookup = self.get_module_lookup()
 
     def get_module_lookup(self):
@@ -58,7 +60,7 @@ class AthenaReader(EventReader):
         # Read particles
         particles = athena_utils.read_particles(particles_file)
         particles = athena_utils.convert_barcodes(particles)
-        particles = particles.astype(PARTICLES_DATATYPES)
+        particles = particles.astype({k: v for k, v in PARTICLES_DATATYPES.items() if k in particles.columns})
 
         # Read spacepoints
         spacepoints = athena_utils.read_spacepoints(spacepoints_file)

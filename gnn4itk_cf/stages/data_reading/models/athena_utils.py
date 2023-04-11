@@ -219,9 +219,17 @@ def get_truth_spacepoints(spacepoints, clusters, spacepoints_datatypes):
     truth_spacepoints = clean_spacepoints(truth_spacepoints)
 
     # Fix spacepoint datatypes
-    truth_spacepoints = truth_spacepoints.astype(spacepoints_datatypes)
+    truth_spacepoints = truth_spacepoints.astype({k: v for k, v in spacepoints_datatypes.items() if k in truth_spacepoints.columns})
 
     return truth_spacepoints
+
+def get_truth_clusters(clusters, clusters_datatypes):
+
+    # Rename cluster_id to hit_id
+    clusters = clusters.rename(columns={"cluster_id": "hit_id"})
+
+    # Fix cluster datatypes
+    return clusters.astype({k: v for k, v in clusters_datatypes.items() if k in clusters.columns})
 
 def remove_undetectable_particles(truth, particles):
     """

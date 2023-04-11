@@ -292,7 +292,7 @@ class EdgeClassifierStage(LightningModule):
         """
         Plot the graph construction efficiency vs. pT of the edge.
         """
-        all_y_truth, all_pt  = [], []
+        all_y_truth, all_pt, total_graph_size  = [], [], 0
 
         for event in tqdm(self.testset):
 
@@ -305,12 +305,12 @@ class EdgeClassifierStage(LightningModule):
                 event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
             all_y_truth.append(event.truth_map[event.target_mask] >= 0)
             all_pt.append(event.pt[event.target_mask])
+            total_graph_size += (event.scores > config["score_cut"]).sum()
 
         all_pt = torch.cat(all_pt).cpu().numpy()
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
-        mean_graph_size = np.mean([(event.scores > config["score_cut"]).sum() for event in self.testset])
         mean_efficiency = all_y_truth.sum() / len(all_pt)
-        mean_purity = all_y_truth.sum() / mean_graph_size
+        mean_purity = all_y_truth.sum() / total_graph_size
 
         # Get the edgewise efficiency
         # Build a histogram of true pTs, and a histogram of true-positive pTs
@@ -340,9 +340,9 @@ class EdgeClassifierStage(LightningModule):
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
          r"$p_T > 1$GeV, $|\eta < 4$" + "\n"
          r"Edge score cut: " + str(config["score_cut"]) + "\n"
-         f"Mean graph size: {mean_graph_size:.0f}" + "\n"
+         f"Mean graph size: {total_graph_size / len(self.testset):.0f}" + "\n"
          f"Signal Efficiency: {mean_efficiency:.3f}" + "\n"
-         f"Total Purity: {mean_purity:.4f}" + "\n"
+         f"Target Purity: {mean_purity:.4f}" + "\n"
         )
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 

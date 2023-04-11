@@ -1,13 +1,13 @@
 stage: edge_classifier
 model: Filter
-input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/metric_learning # Should contain the files used in training and inference
-stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2022_pipeline/filter # A directory to be created that will store logs, artifacts, and output data
-project: CF_CHEP2022_Filter # Used in logging
+input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2023_pipeline/metric_learning # Should contain the files used in training and inference
+stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/chep_2023_pipeline/filter # A directory to be created that will store logs, artifacts, and output data
+project: CF_CHEP2023_Filter # Used in logging
 gpus: 4
 nodes: 1
 
 # Dataset parameters
-data_split: [1000, 50, 50] # Number of [training, validation, testing] examples
+data_split: [2000, 400, 400] # Number of [training, validation, testing] examples
 
 # Truth and weighting parameters. Syntax is...
 # Single value: track[key] == value
@@ -57,7 +57,7 @@ warmup: 10
 ratio: 5
 scheduler: StepLR
 lr: 0.001
-factor: 0.8
+factor: 0.7
 patience: 30
 max_epochs: 300
 metric_to_monitor: auc

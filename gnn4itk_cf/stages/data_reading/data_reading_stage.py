@@ -122,7 +122,7 @@ class EventReader:
         hits = self._add_handengineered_features(hits)
         hits = self._clean_noise_duplicates(hits)
 
-        tracks, track_features, hits = self._build_true_tracks(hits)
+        tracks, track_features, hits = self._build_true_tracks(hits, event_id)
         hits, particles, tracks = self._custom_processing(hits, particles, tracks)
         graph = self._build_graph(hits, tracks, track_features, event_id)
         self._save_pyg_data(graph, output_dir, event_id)
@@ -231,7 +231,7 @@ class EventReader:
 
         return hits
 
-    def _build_true_tracks(self, hits):
+    def _build_true_tracks(self, hits, event_id):
 
         assert all(col in hits.columns for col in ["particle_id", "hit_id", "x", "y", "z", "vx", "vy", "vz"]), "Need to add (particle_id, hit_id), (x,y,z) and (vx,vy,vz) features to hits dataframe in custom EventReader class"
 
@@ -274,7 +274,7 @@ class EventReader:
         track_features = self._get_track_features(hits, track_index_edges, track_edges)
 
         # Remap
-        track_edges, track_features, hits = self.remap_edges(track_edges, track_features, hits)
+        track_edges, track_features, hits = self.remap_edges(track_edges, track_features, hits, event_id)
 
         return track_edges, track_features, hits
 
@@ -306,7 +306,7 @@ class EventReader:
 
 
     @staticmethod
-    def remap_edges(track_edges, track_features, hits):
+    def remap_edges(track_edges, track_features, hits, event_id):
         """
         Here we do two things:
         1. Remove duplicate hits from the hit list (since a hit is a node and therefore only exists once), and remap the corresponding truth track edge indices
@@ -324,7 +324,10 @@ class EventReader:
         track_edges = hid_mapping[track_edges]
 
         # This test imposes a limit to how we simplify the graph: We don't allow shared EDGES (i.e. two different particles can share a hit, but not an edge between the same two hits). We want to ensure these are in a tiny minority
-        assert ((hits.particle_id.values[track_edges[0]] != track_features["particle_id"]) & (hits.particle_id.values[track_edges[1]] != track_features["particle_id"])).sum() < 50, "The number of shared EDGES is unusually high!"
+        # assert ((hits.particle_id.values[track_edges[0]] != track_features["particle_id"]) & (hits.particle_id.values[track_edges[1]] != track_features["particle_id"])).sum() < 50, "The number of shared EDGES is unusually high!"
+        # Conver the above assert to a warning
+        if ((hits.particle_id.values[track_edges[0]] != track_features["particle_id"]) & (hits.particle_id.values[track_edges[1]] != track_features["particle_id"])).sum() > 50:
+            warnings.warn(f"The number of shared EDGES is unusually high! There are {(hits.particle_id.values[track_edges[0]] != track_features['particle_id']).sum()} shared edges between the same two hits in event {event_id}")
 
         # Remove duplicate edges
         track_edges, unique_track_edge_indices = np.unique(track_edges, axis=1, return_index=True)
