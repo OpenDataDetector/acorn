@@ -96,7 +96,7 @@ class EdgeClassifierStage(LightningModule):
             return None
         num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][0]
         return DataLoader(
-            self.trainset, batch_size=1, num_workers=num_workers, shuffle=True
+            self.trainset, batch_size=1, num_workers=num_workers, shuffle=False
         )
 
     def val_dataloader(self):
@@ -130,13 +130,25 @@ class EdgeClassifierStage(LightningModule):
     def configure_optimizers(self):
         optimizer, scheduler = get_optimizers(self.parameters(), self.hparams)
         return optimizer, scheduler
+    
+    def on_before_optimizer_step(self, optimizer, *args, **kwargs):
+        # warm up lr
+        # optimizer = self.optimizers()
+        if (self.hparams["warmup"] is not None) and (self.trainer.current_epoch < self.hparams["warmup"]):
+            lr_scale = min(1.0, float(self.trainer.current_epoch + 1) / self.hparams["warmup"])
+            for pg in optimizer.param_groups:
+                pg["lr"] = lr_scale * self.hparams["lr"]
+            
+        for pg in optimizer.param_groups:
+            pg['lr'] = max(pg['lr'], self.hparams.get('min_lr', 0.00005))
+
 
     def training_step(self, batch, batch_idx):
         
         output = self(batch)
         loss = self.loss_function(output, batch)     
 
-        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
+        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
 
         return loss
 
@@ -172,12 +184,17 @@ class EdgeClassifierStage(LightningModule):
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
         
-        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach()}
+        return {"loss": loss.detach(), "all_truth": all_truth, "target_truth": target_truth, "output": output.detach()}
+
+    def on_validation_epoch_start(self, *args, **kwargs):
+        self.val_loss = []
 
     def validation_step(self, batch, batch_idx):
         
         output_dict = self.shared_evaluation(batch, batch_idx)
         self.log_metrics( output_dict['output'], output_dict['all_truth'], output_dict['target_truth'], output_dict['loss'] )
+        self.val_loss.append(output_dict['loss'].detach())
+        self.log("val_loss", output_dict['loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
 
         return output_dict
 
@@ -185,15 +202,23 @@ class EdgeClassifierStage(LightningModule):
 
         return self.shared_evaluation(batch, batch_idx)
 
-    # def validation_epoch_end(self, outputs):
+    def on_train_epoch_start(self, *args, **kwargs):
+        print("Start training epoch")
 
-    #     if len(outputs) > 0:
-    #         loss = torch.stack([x["loss"] for x in outputs]).mean()
-    #         output = torch.cat([x["output"] for x in outputs])
-    #         all_truth = torch.cat([x["all_truth"] for x in outputs])
-    #         target_truth = torch.cat([x["target_truth"] for x in outputs])
+    # def on_validation_epoch_end(self):
 
-    #         self.log_metrics(output, all_truth, target_truth, loss)
+    #     val_losses = self.val_loss
+    #     val_loss = sum(val_losses) / len(val_losses)
+    #     self.log('val_loss', val_loss.detach().cpu().item(), on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+    #     del self.val_loss
+
+        # if len(outputs) > 0:
+        #     loss = torch.stack([x["loss"] for x in outputs]).mean()
+        #     output = torch.cat([x["output"] for x in outputs])
+        #     all_truth = torch.cat([x["all_truth"] for x in outputs])
+        #     target_truth = torch.cat([x["target_truth"] for x in outputs])
+
+        #     self.log_metrics(output, all_truth, target_truth, loss)
 
     def log_metrics(self, output, all_truth, target_truth, loss):
 
@@ -218,7 +243,6 @@ class EdgeClassifierStage(LightningModule):
 
         self.log_dict(
             {
-                "val_loss": loss,
                 "current_lr": current_lr,
                 "eff": target_eff,
                 "target_pur": target_pur,
@@ -233,24 +257,23 @@ class EdgeClassifierStage(LightningModule):
 
         return preds
 
+    # def on_train_start(self):
+    #     self.optimizers().param_groups = self.optimizers()._optimizer.param_groups
     def on_train_start(self):
-        self.optimizers().param_groups = self.optimizers()._optimizer.param_groups
+        self.trainer.strategy.optimizers = [self.trainer.lr_scheduler_configs[0].scheduler.optimizer]
 
-    def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_idx, optimizer_closure=None, on_tpu=False, using_lbfgs=False):
+    def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_closure=None):
         """
         Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
         """
-        # warm up lr
         if (self.hparams["warmup"] is not None) and (self.trainer.current_epoch < self.hparams["warmup"]):
-            lr_scale = min(1.0, float(self.trainer.current_epoch + 1) / self.hparams["warmup"])
+            lr_scale = min(1.0, float(epoch + 1) / self.hparams["warmup"])
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_scale * self.hparams["lr"]
             
         for pg in optimizer.param_groups:
             pg['lr'] = max(pg['lr'], self.hparams.get('min_lr', 0.00005))
 
-        # update params
-        optimizer.step(closure=optimizer_closure)
         if batch_idx==1 and self.hparams.get('debug'):
             print('='*20 + 'node encoder param grads')
             for param in self.node_encoder.parameters():
@@ -275,7 +298,7 @@ class EdgeClassifierStage(LightningModule):
                 if not param.get_device() == 0: continue
                 print(param.grad.sum() if param.grad is not None else param.grad)
 
-        optimizer.zero_grad()
+        super().optimizer_step(epoch, batch_idx, optimizer, optimizer_closure)
 
     def predict_step(self, batch, batch_idx, dataloader_idx=0):
         """

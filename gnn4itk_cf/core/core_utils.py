@@ -27,6 +27,7 @@ from gnn4itk_cf.stages import *
 from pytorch_lightning.strategies import DDPStrategy
 from pytorch_lightning.loggers import CSVLogger
 import pdb
+from gnn4itk_cf.utils.ml_utils import CustomModelCheckpoint
 
 try:
     import wandb
@@ -86,22 +87,23 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
         else CSVLogger(save_dir=config["stage_dir"])
     )
 
-    filename_suffix = logger.experiment.id if (hasattr(logger, "experiment") and logger.experiment.id is not None) else ""
-    checkpoint_callback = ModelCheckpoint(
-        dirpath=os.path.join(default_root_dir, "artifacts"),
+    filename_suffix = str(logger.experiment.id) if (hasattr(logger, "experiment") and logger.experiment.id is not None) else ""
+    checkpoint_module = ModelCheckpoint
+    checkpoint_callback = checkpoint_module(
+        dirpath=os.path.join(config['stage_dir'], "artifacts"),
         filename=f"best-{filename_suffix}",
         monitor=metric_to_monitor, 
         mode=metric_mode, 
-        save_top_k=1, 
-        save_last=True,
+        save_top_k=-1, 
+        save_last=False,
         verbose=True,
-        auto_insert_metric_name=True
+        save_on_train_epoch_end=False
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
+    # print(checkpoint_callback.state_dict())
 
     accelerator = "gpu" if torch.cuda.is_available() else None
     devices = config["gpus"] if "gpus" in config else 1
-
     return Trainer(
         accelerator=accelerator,
         devices=devices,
@@ -117,9 +119,7 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
 def get_stage_module(config, stage_module_class, checkpoint_path=None, checkpoint_resume_dir=None):
     default_root_dir = get_default_root_dir() 
     if checkpoint_resume_dir is not None and os.path.exists(checkpoint_resume_dir) and default_root_dir is not None:
-        os.makedirs(default_root_dir, exist_ok=True)
-        for file in os.listdir(checkpoint_resume_dir):
-            shutil.copy2(os.path.join(checkpoint_resume_dir, file), os.path.join(default_root_dir, file))
+        shutil.copytree(checkpoint_resume_dir, default_root_dir, dirs_exist_ok=True)
 
     # First check if we need to load a checkpoint
     if checkpoint_path is not None:
