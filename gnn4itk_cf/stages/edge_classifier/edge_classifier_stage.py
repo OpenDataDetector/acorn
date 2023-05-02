@@ -392,12 +392,12 @@ class EdgeClassifierStage(LightningModule):
             assert len(target_y) == len(event.scores)
 
             edge_truth.append(target_y)
-            edge_regions.append(event.x_region[event.edge_index[0]]) # Assign region depending on first node in edge
+            edge_regions.append(event.x_region[event.edge_index[0]] if "x_region" in event else event.region[event.edge_index[0]]) # Assign region depending on first node in edge
             edge_positive.append(event.scores >= config["score_cut"])
 
-            node_r.append(event.x_r)
-            node_z.append(event.x_z)
-            node_regions.append(event.x_region)
+            node_r.append(event.x_r if "x_region" in event else event.r)
+            node_z.append(event.x_z if "x_region" in event else event.z)
+            node_regions.append(event.x_region if "x_region" in event else event.region)
 
         edge_truth = torch.cat(edge_truth).cpu().numpy()
         edge_regions = torch.cat(edge_regions).cpu().numpy()

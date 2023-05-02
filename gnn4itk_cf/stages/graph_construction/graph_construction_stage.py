@@ -229,18 +229,18 @@ class GraphConstructionStage:
         for event in tqdm(self.testset):
             try:
                 # Assign region depending on first node in edge
-                regions = event.x_region[event.edge_index[0]]
+                regions = event.x_region[event.edge_index[0]] if "x_region" in event else event.region[event.edge_index[0]]
                 assert len(regions) == len(event.y)
-            except:
-                print(f"region plot: skip '{event.event_id}' because of error")
+            except Exception as e:
+                print(f"region plot: skip '{event.event_id}' because of {e}")
                 continue
 
             edge_truth.append(event.y)
             edge_regions.append(regions)
 
-            node_r.append(event.x_r)
-            node_z.append(event.x_z)
-            node_regions.append(event.x_region)
+            node_r.append(event.x_r if "x_r" in event else event.r)
+            node_z.append(event.x_z if "x_z" in event else event.z)
+            node_regions.append(event.x_region if "x_region" in event else event.region)
 
         n_error_events = len(self.testset) - len(edge_truth)
 

@@ -12,11 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from .models.interaction_gnn_legacy import LegacyInteractionGNN
 from .models.interaction_gnn import InteractionGNN, InteractionGNN2
 from .models.filter import Filter
 
 __all__ = [
     'InteractionGNN',
     'InteractionGNN2',
-    'Filter'
+    'Filter',
+    'LegacyInteractionGNN',
     ]

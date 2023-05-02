@@ -62,6 +62,10 @@ class ActsReader(EventReader):
                 [r.cx.item(), r.cy.item(), r.cz.item()]
             )
 
+        # Do we apply loop protection?
+        self.loop_protection = config["loop_protection"]
+
+
     def _build_single_csv(self, event, output_dir=None):
 
         # Check if file already exists
@@ -77,7 +81,7 @@ class ActsReader(EventReader):
             return
 
         # Load CSV files
-        simhits = pd.read_csv(event[self.simhit_stem])
+        simhits = pd.read_csv(event[self.simhit_stem]).rename(columns={"index": "hit_index"})
         particles = pd.read_csv(event["particles"])
         measurements = pd.read_csv(event["measurements"])
         measurement_simhit_map = pd.read_csv(event["measurement-simhit-map"])
@@ -102,6 +106,10 @@ class ActsReader(EventReader):
 
         # Add module_id and region_id
         truth = trackml_utils.add_region_labels(truth, self.config["region_labels"])
+
+        # Do loop protection condionally
+        if self.loop_protection:
+            truth = self._loop_protection(truth)
 
         # Process particles
         particles = self._process_particles(particles, truth)
@@ -143,6 +151,9 @@ class ActsReader(EventReader):
         measurements["particle_id"] = measurements["hit_id"].map(
             dict(zip(truth.index, truth.particle_id))
         )
+        measurements["hit_index"] = measurements["hit_id"].map(
+            dict(zip(truth.index, truth.hit_index))
+        )
 
         return measurements
 
@@ -172,9 +183,6 @@ class ActsReader(EventReader):
             self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]], on="geometry_id"
         )
 
-        # Drop index axis as this has a different meaning in this context and confuses pandas
-        truth = truth.drop("index", axis=1)
-
         # Rename to hits scheme
         truth = truth.rename(columns={"tx": "x", "ty": "y", "tz": "z", "tt": "t"})
 
@@ -183,6 +191,21 @@ class ActsReader(EventReader):
         truth["measurement_id"] = truth["hit_id"]
 
         return truth
+
+    def _loop_protection(self, hits):
+        """
+        This function tries to handle looping particles. It finds the hit with
+        the maximum radius and removes the subsequent hits. Here the assumption is
+        that due to energy loss the global maximum of r is also the first maximum.
+        TODO: make it configurable, if the hits should be removed or
+        assigned to particle_id 0 (=noise)
+        """
+        def f(df):
+            peak = np.argmax(np.hypot(df.x, df.y))
+            max_index = df.iloc[ peak, : ]["hit_index"]
+            return df[ df["hit_index"] <= max_index ]
+
+        return hits.groupby("particle_id").apply(f).reset_index(drop=True)
 
     def _process_particles(self, particles, hits):
         """
