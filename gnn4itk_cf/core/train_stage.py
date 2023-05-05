@@ -29,6 +29,7 @@ import torch
 torch.set_float32_matmul_precision('medium')
 # import logging
 # logging.basicConfig(level=logging.DEBUG)
+import re
 
 from .core_utils import str_to_class, get_trainer, get_stage_module
 
@@ -53,6 +54,8 @@ def train(config_file, checkpoint=None, checkpoint_resume_dir=None):
     # load config
     with open(config_file, "r") as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
+    
+    assert (checkpoint is None or checkpoint_resume_dir is None), "checkpoint and checkpoint_resume_dir cannot both be specified"
 
     print(config) 
     # load stage
@@ -72,9 +75,13 @@ def train(config_file, checkpoint=None, checkpoint_resume_dir=None):
         stage_module.train()
 
 def lightning_train(config, stage_module_class, checkpoint=None, checkpoint_resume_dir=None):
-
     stage_module, ckpt_config, default_root_dir = get_stage_module(config, stage_module_class, checkpoint_path=checkpoint, checkpoint_resume_dir=checkpoint_resume_dir)
     trainer = get_trainer(config, default_root_dir)
+    if isinstance(checkpoint_resume_dir, str):
+        for f in os.listdir(checkpoint_resume_dir):
+            if re.search('hpc_ckpt_', f):
+                checkpoint='hpc'
+                break
     trainer.fit(stage_module, ckpt_path=checkpoint)
 
 if __name__ == "__main__":

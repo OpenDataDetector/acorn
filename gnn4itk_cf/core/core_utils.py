@@ -27,7 +27,6 @@ from gnn4itk_cf.stages import *
 from pytorch_lightning.strategies import DDPStrategy
 from pytorch_lightning.loggers import CSVLogger
 import pdb
-from gnn4itk_cf.utils.ml_utils import CustomModelCheckpoint
 
 try:
     import wandb
@@ -75,12 +74,17 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
 
     metric_to_monitor = config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
     metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
+    print(f'Default root dir: {default_root_dir}')
 
     job_id = (
         os.environ["SLURM_JOB_ID"]
         if "SLURM_JOB_ID" in os.environ and "SLURM_JOB_QOS" in os.environ and "interactive" not in os.environ["SLURM_JOB_QOS"] and "jupyter" not in os.environ["SLURM_JOB_QOS"]
         else None
     )
+    if isinstance(default_root_dir, str):
+        job_id = default_root_dir.rstrip('/').split('/')[-1]
+        print(f"job_id: {job_id}")
+        
     logger = (
         WandbLogger(project=config["project"], save_dir=config["stage_dir"], id=job_id, group=config.get('group'))
         if wandb is not None and config.get('log_wandb', True)
@@ -102,8 +106,8 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
     # print(checkpoint_callback.state_dict())
 
-    accelerator = "gpu" if torch.cuda.is_available() else None
-    devices = config["gpus"] if "gpus" in config else 1
+    accelerator = "gpu" if torch.cuda.is_available() else "auto"
+    devices = config["gpus"] if "gpus" in config else "auto"
     return Trainer(
         accelerator=accelerator,
         devices=devices,
@@ -118,12 +122,16 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
 
 def get_stage_module(config, stage_module_class, checkpoint_path=None, checkpoint_resume_dir=None):
     default_root_dir = get_default_root_dir() 
-    if checkpoint_resume_dir is not None and os.path.exists(checkpoint_resume_dir) and default_root_dir is not None:
-        shutil.copytree(checkpoint_resume_dir, default_root_dir, dirs_exist_ok=True)
+    if checkpoint_resume_dir is not None and os.path.exists(checkpoint_resume_dir):
+        # shutil.copytree(checkpoint_resume_dir, default_root_dir, dirs_exist_ok=True)
+        default_root_dir = os.path.join(os.getcwd(), checkpoint_resume_dir)
+        print(f"Setting default root dir to {default_root_dir}")
 
     # First check if we need to load a checkpoint
     if checkpoint_path is not None:
         stage_module, config = load_module(checkpoint_path, stage_module_class)
+    elif checkpoint_resume_dir is not None:
+        stage_module = stage_module_class(config)
     elif default_root_dir is not None and find_latest_checkpoint(default_root_dir, "*.ckpt"):
         checkpoint_path = find_latest_checkpoint(default_root_dir, "*.ckpt")
         stage_module, config = load_module(checkpoint_path, stage_module_class)
