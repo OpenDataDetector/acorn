@@ -12,7 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from .models.interaction_gnn_legacy import LegacyInteractionGNN
+import logging
+
 from .models.interaction_gnn import InteractionGNN, InteractionGNN2
 from .models.filter import Filter
 
@@ -20,5 +21,10 @@ __all__ = [
     'InteractionGNN',
     'InteractionGNN2',
     'Filter',
-    'LegacyInteractionGNN',
-    ]
+]
+
+try:
+    from .models.interaction_gnn_legacy import LegacyInteractionGNN
+    __all__.append('LegacyInteractionGNN')
+except:
+    logging.warning("LegacyInteractionGNN not found")
