@@ -1,3 +1,17 @@
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+#distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import os
 import logging
 import pandas as pd
@@ -6,6 +20,8 @@ from torch.utils.data import random_split
 
 from ..data_reading_stage import EventReader
 from . import trackml_utils
+from . import acts_utils
+
 
 
 class ActsReader(EventReader):
@@ -67,8 +83,6 @@ class ActsReader(EventReader):
 
 
     def _build_single_csv(self, event, output_dir=None):
-
-        # Check if file already exists
         event_id = event["event_id"]
         particles_file_exists = os.path.exists(
             os.path.join(output_dir, "event{:09}-particles.csv".format(int(event_id)))
@@ -77,48 +91,30 @@ class ActsReader(EventReader):
             os.path.join(output_dir, "event{:09}-{}.csv".format(int(event_id), self.simhit_stem))
         )
         if particles_file_exists and truth_file_exists:
-            logging.info(f"File {event_id} already exists, skipping...")
+            logging.warn(f"File {event_id} already exists, skipping...")
             return
 
         # Load CSV files
         simhits = pd.read_csv(event[self.simhit_stem]).rename(columns={"index": "hit_index"})
         particles = pd.read_csv(event["particles"])
-        measurements = pd.read_csv(event["measurements"])
-        measurement_simhit_map = pd.read_csv(event["measurement-simhit-map"])
-
-        # Process hits
+        
         if self.config["use_truth_hits"]:
-            truth = self._process_true_hits(simhits)
+            measurements = pd.read_csv(event["measurements"])
+            measurement_simhit_map = pd.read_csv(event["measurement-simhit-map"])
         else:
-            truth = self._process_measurements(measurements, simhits, measurement_simhit_map)
-
-        # Adjust column names so we can use trackml utils
+            measurements, measurement_simhit_map = None, None
+        
         if self.use_cell_information:
-            cells = pd.read_csv(event["cells"]).rename(
-                {"channel0": "ch0", "channel1": "ch1"}, axis=1
-            )
+            # Adjust column names so we can use trackml utils
+            cells = pd.read_csv(event["cells"])
+            cells = cells.rename({"channel0": "ch0", "channel1": "ch1"}, axis=1)
             assert len(cells) > 0
+        else:
+            cells = None
 
-            truth = truth[truth.measurement_id.isin(np.unique(cells.hit_id))]
-
-            assert len(np.unique(cells.hit_id)) == len(truth)
-            truth = trackml_utils.add_cell_info(truth, cells, self.detector_dims)
-
-        # Add module_id and region_id
-        truth = trackml_utils.add_region_labels(truth, self.config["region_labels"])
-
-        # Do loop protection condionally
-        if self.loop_protection:
-            truth = self._loop_protection(truth)
-
-        # Process particles
+        # Process loaded data
+        truth = self._process_truth(simhits, measurements, measurement_simhit_map, cells)
         particles = self._process_particles(particles, truth)
-
-        # Filter for valid pids: must be in truth AND particles or be 0.
-        # Particle selection algorithms remove particles with leaving the hits untouched
-        valid_pids = np.append(np.intersect1d(particles.particle_id, truth.particle_id), 0)
-        particles = particles[particles.particle_id.isin(valid_pids)]
-        truth = truth[truth.particle_id.isin(valid_pids)]
 
         # Check for NaN
         assert not pd.isnull(particles).any().any()
@@ -132,38 +128,40 @@ class ActsReader(EventReader):
             os.path.join(output_dir, "event{:09}-particles.csv".format(int(event_id))), index=False
         )
 
-    def _process_measurements(self, measurements, truth, simhit_map):
+    def _process_measurements(self, simhits, measurements, simhit_meas_map):
         """
         Create the hit information from the digitized measurements provided by ACTS
         """
-        # Add decoded geometry information
-        measurements = measurements.merge(
-            self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]], on="geometry_id"
-        )
+        
+        # Small helper class that returns -1 on missing values (allows to filter out hits without measurement, but does not convert the column to float as it would be done with default NAN behaviour)
+        class MyDict(dict):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                
+            def __missing__(self, key):
+                return -1
 
-        # Add global positions
-        measurements = self._measurements_add_global_pos(measurements)
+        # Map measurment ids to simhits, and remove hits without measurment
+        simhit_meas_dict = MyDict(zip(simhit_meas_map.hit_id, simhit_meas_map.measurement_id))
+        simhits["measurement_id"] = simhits.hit_id.map(simhit_meas_dict)
+        simhits = simhits[ simhits.measurement_id != -1 ].reset_index(drop=True)
+        
+        # Add local coordinates to simhits
+        simhits["local0"] = simhits.measurement_id.map(dict(zip(measurements.measurement_id, measurements.local0)))
+        simhits["local1"] = simhits.measurement_id.map(dict(zip(measurements.measurement_id, measurements.local1)))
+        
+        # Compute global positions from local coordinates
+        simhits = self._add_measurements_global_pos(simhits)
 
-        # Add hit and particle id
-        measurements["hit_id"] = measurements["measurement_id"].map(
-            dict(zip(simhit_map.measurement_id, simhit_map.hit_id))
-        )
-        measurements["particle_id"] = measurements["hit_id"].map(
-            dict(zip(truth.index, truth.particle_id))
-        )
-        measurements["hit_index"] = measurements["hit_id"].map(
-            dict(zip(truth.index, truth.hit_index))
-        )
+        return simhits
 
-        return measurements
-
-    def _measurements_add_global_pos(self, measurements):
+    def _add_measurements_global_pos(self, hits):
         """
-        As the measruements are given in 2D surface-local coordinates, transform them to the global detector frame
+        As the measurements are given in 2D surface-local coordinates, transform them to the global detector frame
         """
-        global_pos = np.zeros((len(measurements.index), 3))
+        global_pos = np.zeros((len(hits.index), 3))
 
-        for i, meas in enumerate(measurements.itertuples()):
+        for i, meas in enumerate(hits.itertuples()):
             v, l, m = meas.volume_id, meas.layer_id, meas.module_id
             trans = self.detector_dims["translations"][v, l, m]
             rot = self.detector_dims["rotations"][v, l, m]
@@ -171,26 +169,9 @@ class ActsReader(EventReader):
             x = np.array([meas.local0, meas.local1, 0.0])
             global_pos[i] = trans + (x @ rot.T)
 
-        measurements[["x", "y", "z"]] = global_pos
-        return measurements
+        hits[["x", "y", "z"]] = global_pos
+        return hits
 
-    def _process_true_hits(self, truth):
-        """
-        Creates the hit information from the true simulated hits by ACTS
-        """
-        # Add decoded geometry information
-        truth = truth.merge(
-            self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]], on="geometry_id"
-        )
-
-        # Rename to hits scheme
-        truth = truth.rename(columns={"tx": "x", "ty": "y", "tz": "z", "tt": "t"})
-
-        # Assign a hit id
-        truth["hit_id"] = np.arange(len(truth))
-        truth["measurement_id"] = truth["hit_id"]
-
-        return truth
 
     def _loop_protection(self, hits):
         """
@@ -206,11 +187,49 @@ class ActsReader(EventReader):
             return df[ df["hit_index"] <= max_index ]
 
         return hits.groupby("particle_id").apply(f).reset_index(drop=True)
+    
+    
+    def _process_truth(self, simhits, measurements=None, measurement_simhit_map=None, cells=None):
+        """
+        Extract hit information based on configuration (true hits, cell information, ...)
+        """
+        # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
+        simhits["hit_id"] = np.arange(len(simhits))
+        
+        # Do loop protection condionally
+        if self.loop_protection:
+            simhits = acts_utils.loop_protection(simhits)
+        
+        # Add geometry information
+        simhits = simhits.merge(
+            self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]], on="geometry_id"
+        )
 
-    def _process_particles(self, particles, hits):
+        # Process hits
+        if measurements is None or measurement_simhit_map is None:
+            truth = simhits.rename(columns={"tx": "x", "ty": "y", "tz": "z", "tt": "t"})
+        else:
+            truth = self._process_measurements(simhits, measurements, measurement_simhit_map)
+
+        # Add cluster information
+        if not cells is None:
+            assert not self.config["use_truth_hits"]
+
+            truth = truth[truth.measurement_id.isin(np.unique(cells.hit_id))]
+
+            assert len(np.unique(cells.hit_id)) == len(truth)
+            truth = trackml_utils.add_cell_info(truth, cells, self.detector_dims)
+
+        # Add module_id and region_id
+        truth = trackml_utils.add_region_labels(truth, self.config["region_labels"])
+
+    def _process_particles(self, particles, truth):
         """
         Calculate addtional information per particle
         """
+        
+        # Remove particles with not associated hits
+        particles = particles[ particles.particle_id.isin(np.unique(truth.particle_id)) ]
 
         # Calculate the pT of the particle
         particles["pt"] = np.hypot(particles["px"], particles["py"])
@@ -226,7 +245,7 @@ class ActsReader(EventReader):
 
         # Add nhits information
         particles["nhits"] = (
-            particles["particle_id"].map(hits.groupby("particle_id").size()).fillna(0).astype(int)
+            particles["particle_id"].map(truth.groupby("particle_id").size()).fillna(0).astype(int)
         )
 
         # Calculate the radius of the particle
