@@ -1,18 +1,23 @@
+from pathlib import Path
+
 import sys
 
-sys.path.append("../gnn4itk_cf")
+sys.path.append(str(Path(__file__).parent.parent))
+print(sys.path)
 
 import yaml
 import pytest
-from pathlib import Path
 
 import pandas as pd
+import numpy as np
 
-from stages.data_reading.models.acts_reader import ActsReader
+from gnn4itk_cf.stages.data_reading.models.acts_reader import ActsReader
+
+data_dir = Path(__file__).parent / "test_acts_reader"
 
 common_config = {
     "simhit_stem": "hits",
-    "detector_path": "test_acts_reader/detectors.csv",
+    "detector_path": str(data_dir / "detectors.csv"),
     "data_split": [1, 0, 0],
     "feature_sets": {
         "hit_features": ["hit_id", "x", "y", "z", "r", "phi", "eta", "region"],
@@ -27,55 +32,70 @@ common_config = {
         5: {"volume_id": 18},
         6: {"volume_id": [25, 30]},
     },
+    "loop_protection": False,
 }
 
+cell_features = [
+    "cell_count",
+    "cell_val",
+    "leta",
+    "lphi",
+    "lx",
+    "ly",
+    "lz",
+    "geta",
+    "gphi",
+]
 
-@pytest.mark.parametrize("true_hits,tol", [[True, 1.0e-9], [False, 1.0e-3]])
-def test_reader_positions(tmp_path, true_hits, tol):
+
+@pytest.mark.parametrize("true_hits", [True, False])
+def test_reader_positions(tmp_path, true_hits):
     config = common_config.copy()
     config["use_truth_hits"] = true_hits
     config["stage_dir"] = tmp_path
-    config["input_dir"] = "test_acts_reader/exact"
+    config["input_dir"] = str(data_dir / "exact")
 
     reader = ActsReader(config)
     reader.convert_to_csv()
 
-    test_particles = pd.read_csv(Path(tmp_path) / "trainset/event000000000-particles.csv")
+    test_particles = pd.read_csv(
+        Path(tmp_path) / "trainset/event000000000-particles.csv"
+    )
     test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000000-truth.csv")
 
-    ref_particles = pd.read_csv("test_acts_reader/exact/event000000000-particles_initial.csv")
-    ref_truth = pd.read_csv("test_acts_reader/exact/event000000000-hits.csv")
-    ref_meas = pd.read_csv("test_acts_reader/exact/event000000000-measurements.csv")
+    ref_particles = pd.read_csv(data_dir / "exact/event000000000-particles_initial.csv")
+    ref_truth = pd.read_csv(data_dir / "exact/event000000000-hits.csv")
+    ref_meas = pd.read_csv(data_dir / "exact/event000000000-measurements.csv")
 
     assert len(ref_truth) == len(ref_meas) == len(test_truth)
     assert len(ref_particles) == len(test_particles)
 
     assert (ref_truth.geometry_id == test_truth.geometry_id).all()
+    tol = 0.0 if true_hits else 1.0e-3
 
     assert (
-        abs(ref_truth[["tx", "ty", "tz"]].to_numpy() - test_truth[["x", "y", "z"]].to_numpy()) < tol
+        abs(
+            ref_truth[["tx", "ty", "tz"]].to_numpy()
+            - test_truth[["x", "y", "z"]].to_numpy()
+        )
+        <= tol
     ).all()
 
 
 @pytest.mark.parametrize("true_hits", [True, False])
 def test_cell_information(tmp_path, true_hits):
-    cell_features = [
-        "cell_count",
-        "cell_val",
-        "leta",
-        "lphi",
-        "lx",
-        "ly",
-        "lz",
-        "geta",
-        "gphi",
-    ]
 
     config = common_config.copy()
     config["use_truth_hits"] = true_hits
     config["stage_dir"] = tmp_path
-    config["input_dir"] = "test_acts_reader/geometric"
+    config["input_dir"] = str(data_dir / "geometric")
     config["feature_sets"]["hit_features"] += cell_features
+
+    # We don't support cell info & true hits
+    if true_hits:
+        with pytest.raises(RuntimeError):
+            ActsReader(config)
+        return
 
     reader = ActsReader(config)
     reader.convert_to_csv()
@@ -85,8 +105,54 @@ def test_cell_information(tmp_path, true_hits):
     for feat in cell_features:
         assert feat in test_truth
 
-    test_particles = pd.read_csv(Path(tmp_path) / "trainset/event000000000-particles.csv")
+    test_particles = pd.read_csv(
+        Path(tmp_path) / "trainset/event000000000-particles.csv"
+    )
     test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000000-truth.csv")
 
-    ref_meas = pd.read_csv("test_acts_reader/geometric/event000000000-measurements.csv")
+    ref_meas = pd.read_csv(data_dir / "geometric/event000000000-measurements.csv")
     assert len(ref_meas) == len(test_truth)
+
+
+def test_loop_protection(tmp_path):
+    config = common_config.copy()
+    config["use_truth_hits"] = False
+    config["stage_dir"] = tmp_path
+    config["input_dir"] = str(data_dir / "looper1")
+    config["loop_protection"] = True
+
+    reader = ActsReader(config)
+    reader.convert_to_csv()
+
+    test_particles = pd.read_csv(
+        Path(tmp_path) / "trainset/event000000000-particles.csv"
+    )
+    assert len(test_particles) == 1
+
+    test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000000-truth.csv")
+
+    hits = test_truth[test_truth.particle_id == test_particles.loc[0, "particle_id"]]
+    assert len(hits) == 5
+
+    noise = test_truth[test_truth.particle_id != test_particles.loc[0, "particle_id"]]
+    pids = np.unique(noise.particle_id)
+    assert len(pids) == 1 and pids[0] == 0
+
+
+def test_merged_hits(tmp_path):
+    config = common_config.copy()
+    config["use_truth_hits"] = False
+    config["stage_dir"] = tmp_path
+    config["input_dir"] = str(data_dir / "merged_hits")
+    config["feature_sets"]["hit_features"] += cell_features
+
+    reader = ActsReader(config)
+
+    reader.convert_to_csv()
+
+    test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000000-truth.csv")
+    ref_truth = pd.read_csv(data_dir / "merged_hits/event000000000-hits.csv")
+
+    assert len(test_truth) == len(ref_truth)
+    assert len(np.unique(test_truth.x)) == 4
+    assert len(np.unique(ref_truth.tx)) == 8
