@@ -64,7 +64,7 @@ class ActsReader(EventReader):
         files = [
             self.simhit_stem,
             "measurements",
-            "particles",
+            self.particles_stem,
             "measurement-simhit-map",
         ]
 
@@ -121,31 +121,9 @@ class ActsReader(EventReader):
             logging.warn(f"File {event_id} already exists, skipping...")
             return
 
-        # Load CSV files
-        simhits = pd.read_csv(event[self.simhit_stem]).rename(
-            columns={"index": "hit_index"}
-        )
-        particles = pd.read_csv(event["particles"])
-
-        if self.config["use_truth_hits"]:
-            measurements, measurement_simhit_map = None, None
-        else:
-            measurements = pd.read_csv(event["measurements"])
-            measurement_simhit_map = pd.read_csv(event["measurement-simhit-map"])
-
-        if self.use_cell_information:
-            # Adjust column names so we can use trackml utils
-            cells = pd.read_csv(event["cells"])
-            cells = cells.rename({"channel0": "ch0", "channel1": "ch1"}, axis=1)
-            assert len(cells) > 0
-        else:
-            cells = None
-
-        # Process loaded data
-        truth = self._process_truth(
-            simhits, measurements, measurement_simhit_map, cells
-        )
-        particles = self._process_particles(particles, truth)
+        # Load & Process data
+        truth = self._load_and_make_truth(event)
+        particles = self._load_and_make_particles(event, truth)
 
         # Check for NaN
         assert not pd.isnull(particles).any().any()
@@ -160,6 +138,104 @@ class ActsReader(EventReader):
             os.path.join(output_dir, "event{:09}-particles.csv".format(int(event_id))),
             index=False,
         )
+
+    def _load_and_make_truth(self, event):
+        """
+        Extract hit information based on configuration (true hits, cell information, ...)
+        """
+        simhits = pd.read_csv(event[self.simhit_stem]).rename(
+            columns={"index": "hit_index"}
+        )
+
+        # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
+        simhits["hit_id"] = np.arange(len(simhits))
+
+        # Do loop protection condionally
+        if self.loop_protection:
+            simhits = acts_utils.loop_protection(simhits)
+
+        # Add geometry information
+        simhits = simhits.merge(
+            self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]],
+            on="geometry_id",
+        )
+
+        # Process hits
+        if self.config["use_truth_hits"]:
+            truth = simhits.rename(columns={"tx": "x", "ty": "y", "tz": "z", "tt": "t"})
+        else:
+            measurements = pd.read_csv(event["measurements"])
+            measurement_simhit_map = pd.read_csv(event["measurement-simhit-map"])
+
+            truth = self._process_measurements(
+                simhits, measurements, measurement_simhit_map
+            )
+            truth = truth.drop(columns=["tx", "ty", "tz", "tt"])
+
+        # Add cluster information
+        if self.use_cell_information:
+            cells = pd.read_csv(event["cells"])
+            cells = cells.rename({"channel0": "ch0", "channel1": "ch1"}, axis=1)
+            assert len(cells) > 0
+
+            truth = truth[truth.measurement_id.isin(np.unique(cells.hit_id))]
+
+            # Prepare measurment df for the trackml cell info function
+            measurements = measurements.merge(
+                self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]],
+                on="geometry_id",
+            ).rename(columns={"measurement_id": "hit_id"})
+
+            meas_with_cells = trackml_utils.add_cell_info(
+                measurements, cells, self.detector_dims
+            ).rename(columns={"hit_id": "measurement_id"})
+
+            # merge cell information on hits
+            truth = truth.merge(
+                meas_with_cells[["measurement_id"] + self.cell_features],
+                on="measurement_id",
+            )
+
+        # Add module_id and region_id
+        truth = trackml_utils.add_region_labels(truth, self.config["region_labels"])
+
+        return truth
+
+    def _load_and_make_particles(self, event, truth):
+        """
+        Calculate addtional information per particle
+        """
+
+        # Load CSV files
+        particles = pd.read_csv(event[self.particles_stem])
+
+        # Remove particles with not associated hits
+        particles = particles[particles.particle_id.isin(np.unique(truth.particle_id))]
+
+        # Calculate the pT of the particle
+        particles["pt"] = np.hypot(particles["px"], particles["py"])
+
+        # Remove particles 0 momentum if there are any
+        particles["p"] = np.hypot(particles["pt"], particles["pz"])
+        particles = particles[particles["p"] > 0.0]
+
+        # Calculate the eta of the particle
+        particles["particle_eta"] = np.arctanh(
+            particles["pz"] / np.sqrt(particles["pt"] ** 2 + particles["pz"] ** 2)
+        )
+
+        # Add nhits information
+        particles["nhits"] = (
+            particles["particle_id"]
+            .map(truth.groupby("particle_id").size())
+            .fillna(0)
+            .astype(int)
+        )
+
+        # Calculate the radius of the particle
+        particles["radius"] = np.hypot(particles["vx"], particles["vy"])
+
+        return particles
 
     def _process_measurements(self, simhits, measurements, simhit_meas_map):
         """
@@ -210,105 +286,3 @@ class ActsReader(EventReader):
 
         hits[["x", "y", "z"]] = global_pos
         return hits
-
-    def _loop_protection(self, hits):
-        """
-        This function tries to handle looping particles. It finds the hit with
-        the maximum radius and removes the subsequent hits. Here the assumption is
-        that due to energy loss the global maximum of r is also the first maximum.
-        TODO: make it configurable, if the hits should be removed or
-        assigned to particle_id 0 (=noise)
-        """
-
-        def f(df):
-            peak = np.argmax(np.hypot(df.x, df.y))
-            max_index = df.iloc[peak, :]["hit_index"]
-            return df[df["hit_index"] <= max_index]
-
-        return hits.groupby("particle_id").apply(f).reset_index(drop=True)
-
-    def _process_truth(
-        self, simhits, measurements=None, measurement_simhit_map=None, cells=None
-    ):
-        """
-        Extract hit information based on configuration (true hits, cell information, ...)
-        """
-        # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
-        simhits["hit_id"] = np.arange(len(simhits))
-
-        # Do loop protection condionally
-        if self.loop_protection:
-            simhits = acts_utils.loop_protection(simhits)
-
-        # Add geometry information
-        simhits = simhits.merge(
-            self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]],
-            on="geometry_id",
-        )
-
-        # Process hits
-        if measurements is None or measurement_simhit_map is None:
-            truth = simhits.rename(columns={"tx": "x", "ty": "y", "tz": "z", "tt": "t"})
-        else:
-            truth = self._process_measurements(
-                simhits, measurements, measurement_simhit_map
-            )
-            truth = truth.drop(columns=["tx", "ty", "tz", "tt"])
-
-        # Add cluster information
-        if not cells is None:
-            truth = truth[truth.measurement_id.isin(np.unique(cells.hit_id))]
-
-            # Prepare measurment df for the trackml cell info function
-            measurements = measurements.merge(
-                self.detector[["geometry_id", "volume_id", "layer_id", "module_id"]],
-                on="geometry_id",
-            ).rename(columns={"measurement_id": "hit_id"})
-
-            meas_with_cells = trackml_utils.add_cell_info(
-                measurements, cells, self.detector_dims
-            ).rename(columns={"hit_id": "measurement_id"})
-
-            # merge cell information on hits
-            truth = truth.merge(
-                meas_with_cells[["measurement_id"] + self.cell_features],
-                on="measurement_id",
-            )
-
-        # Add module_id and region_id
-        truth = trackml_utils.add_region_labels(truth, self.config["region_labels"])
-
-        return truth
-
-    def _process_particles(self, particles, truth):
-        """
-        Calculate addtional information per particle
-        """
-
-        # Remove particles with not associated hits
-        particles = particles[particles.particle_id.isin(np.unique(truth.particle_id))]
-
-        # Calculate the pT of the particle
-        particles["pt"] = np.hypot(particles["px"], particles["py"])
-
-        # Remove particles 0 momentum if there are any
-        particles["p"] = np.hypot(particles["pt"], particles["pz"])
-        particles = particles[particles["p"] > 0.0]
-
-        # Calculate the eta of the particle
-        particles["particle_eta"] = np.arctanh(
-            particles["pz"] / np.sqrt(particles["pt"] ** 2 + particles["pz"] ** 2)
-        )
-
-        # Add nhits information
-        particles["nhits"] = (
-            particles["particle_id"]
-            .map(truth.groupby("particle_id").size())
-            .fillna(0)
-            .astype(int)
-        )
-
-        # Calculate the radius of the particle
-        particles["radius"] = np.hypot(particles["vx"], particles["vy"])
-
-        return particles
