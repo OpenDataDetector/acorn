@@ -118,12 +118,29 @@ class ActsReader(EventReader):
             )
         )
         if particles_file_exists and truth_file_exists:
-            logging.warn(f"File {event_id} already exists, skipping...")
+            logging.warning(f"File {event_id} already exists, skipping...")
             return
 
+        # Load truth & particle information
+        simhits = pd.read_csv(event[self.simhit_stem]).rename(
+            columns={"index": "hit_index"}
+        )
+
+        particles = pd.read_csv(event[self.particles_stem])
+
+        # Remove particles with not associated hits
+        particles = particles[particles.particle_id.isin(simhits.particle_id)]
+
+        # Assign particle id 0 if there are missing particle-ids
+        intersection_mask = simhits.particle_id.isin(particles.particle_id)
+        if not all(intersection_mask):
+            logging.warning("Missing particle IDs, assign particle_id=0")
+            simhits.loc[~intersection_mask, "particle_id"] = 0
+            assert len(particles) + 1 == len(np.unique(simhits.particle_id))
+
         # Load & Process data
-        truth = self._load_and_make_truth(event)
-        particles = self._load_and_make_particles(event, truth)
+        truth = self._make_truth(event, simhits)
+        particles = self._make_particles(particles, truth)
 
         # Check for NaN
         assert not pd.isnull(particles).any().any()
@@ -139,14 +156,10 @@ class ActsReader(EventReader):
             index=False,
         )
 
-    def _load_and_make_truth(self, event):
+    def _make_truth(self, event, simhits):
         """
         Extract hit information based on configuration (true hits, cell information, ...)
         """
-        simhits = pd.read_csv(event[self.simhit_stem]).rename(
-            columns={"index": "hit_index"}
-        )
-
         # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
         simhits["hit_id"] = np.arange(len(simhits))
 
@@ -201,16 +214,10 @@ class ActsReader(EventReader):
 
         return truth
 
-    def _load_and_make_particles(self, event, truth):
+    def _make_particles(self, particles, truth):
         """
         Calculate addtional information per particle
         """
-
-        # Load CSV files
-        particles = pd.read_csv(event[self.particles_stem])
-
-        # Remove particles with not associated hits
-        particles = particles[particles.particle_id.isin(np.unique(truth.particle_id))]
 
         # Calculate the pT of the particle
         particles["pt"] = np.hypot(particles["px"], particles["py"])
