@@ -103,6 +103,13 @@ class ActsReader(EventReader):
         # Do we apply loop protection?
         self.loop_protection = config["loop_protection"]
 
+        # Do we have a readout window?
+        if "readout_window" in self.config:
+            assert type(self.config["readout_window"]) == list
+            assert len(self.config["readout_window"]) == 2
+            assert all([type(v) == float for v in self.config["readout_window"]])
+            assert self.config["readout_window"][0] < self.config["readout_window"][1]
+
         # We cannot use both true hits and cell information
         if self.use_cell_information and self.config["use_truth_hits"]:
             raise RuntimeError("Cannot use both true hits and cell information")
@@ -121,25 +128,36 @@ class ActsReader(EventReader):
             logging.warning(f"File {event_id} already exists, skipping...")
             return
 
-        # Load truth & particle information
-        simhits = pd.read_csv(event[self.simhit_stem]).rename(
+        # Load truth
+        truth = pd.read_csv(event[self.simhit_stem]).rename(
             columns={"index": "hit_index"}
         )
 
+        truth["hit_id"] = np.arange(len(truth))
+
+        # Apply readout window
+        if "readout_window" in self.config:
+            truth = truth[truth.tt < self.config["readout_window"][1]].reset_index(
+                drop=True
+            )
+
+        # Load particles
         particles = pd.read_csv(event[self.particles_stem])
 
         # Remove particles with not associated hits
-        particles = particles[particles.particle_id.isin(simhits.particle_id)]
+        particles = particles[
+            particles.particle_id.isin(truth.particle_id)
+        ].reset_index(drop=True)
 
         # Assign particle id 0 if there are missing particle-ids
-        intersection_mask = simhits.particle_id.isin(particles.particle_id)
+        intersection_mask = truth.particle_id.isin(particles.particle_id)
         if not all(intersection_mask):
             logging.warning("Missing particle IDs, assign particle_id=0")
-            simhits.loc[~intersection_mask, "particle_id"] = 0
-            assert len(particles) + 1 == len(np.unique(simhits.particle_id))
+            truth.loc[~intersection_mask, "particle_id"] = 0
+            assert len(particles) + 1 == len(np.unique(truth.particle_id))
 
         # Load & Process data
-        truth = self._make_truth(event, simhits)
+        truth = self._make_truth(event, truth)
         particles = self._make_particles(particles, truth)
 
         # Check for NaN
@@ -161,7 +179,6 @@ class ActsReader(EventReader):
         Extract hit information based on configuration (true hits, cell information, ...)
         """
         # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
-        simhits["hit_id"] = np.arange(len(simhits))
 
         # Do loop protection condionally
         if self.loop_protection:
@@ -175,7 +192,7 @@ class ActsReader(EventReader):
 
         # Process hits
         if self.config["use_truth_hits"]:
-            truth = simhits.rename(columns={"tx": "x", "ty": "y", "tz": "z", "tt": "t"})
+            truth = simhits.rename(columns={"tx": "x", "ty": "y", "tz": "z"})
         else:
             measurements = pd.read_csv(event["measurements"])
             measurement_simhit_map = pd.read_csv(event["measurement-simhit-map"])
@@ -183,7 +200,7 @@ class ActsReader(EventReader):
             truth = self._process_measurements(
                 simhits, measurements, measurement_simhit_map
             )
-            truth = truth.drop(columns=["tx", "ty", "tz", "tt"])
+            truth = truth.drop(columns=["tx", "ty", "tz"])
 
         # Add cluster information
         if self.use_cell_information:

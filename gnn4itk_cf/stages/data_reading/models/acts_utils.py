@@ -27,14 +27,10 @@ def loop_protection(simhits):
         df = df.sort_values("hit_index", axis=0)
         (idxs,) = np.nonzero(df.dr_dt.to_numpy() < 0)
 
-        print(df[["particle_id", "hit_index", "dr_dt"]])
-
         if len(idxs) == 0:
             return df
 
         df.iloc[idxs[0] :, particle_id_loc] = 0
-
-        print(df[["particle_id", "hit_index", "dr_dt"]])
 
         return df
 
