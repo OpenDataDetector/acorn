@@ -24,7 +24,6 @@ def loop_protection(simhits, removeInsteadOfNoise=False):
 
     def f(df):
         # TODO check if we can get rid of the sort by setting a index (particle_id, hit_index) or something like that
-        df = df.sort_values("hit_index", axis=0)
         (idxs,) = np.nonzero(df.dr_dt.to_numpy() < 0)
 
         if len(idxs) == 0:
@@ -33,6 +32,10 @@ def loop_protection(simhits, removeInsteadOfNoise=False):
         df.iloc[idxs[0] :, particle_id_loc] = 0
 
         return df
+
+    # Sort the simhits beforehand to speed up apply a bit
+    simhits.sort_values(["particle_id", "hit_index"], inplace=True)
+    simhits.reset_index(drop=True, inplace=True)
 
     hits_no_particle = simhits[simhits.particle_id == 0]
     hits_loop_protected = simhits[simhits.particle_id != 0]
