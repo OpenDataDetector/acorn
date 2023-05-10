@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 
-def loop_protection(simhits):
+def loop_protection(simhits, remove=False):
     """
     Do loop protection by calculating dr/dt, and assign particle_id 0
     """
@@ -44,6 +44,13 @@ def loop_protection(simhits):
         + hits_loop_protected["ty"] * hits_loop_protected["tpy"]
     )
     hits_loop_protected = hits_loop_protected.groupby("particle_id").apply(f)
+
+    if remove:
+        print("remove {} hits during loop protection".format(sum(hits_loop_protected.particle_id == 0)))
+        hits_loop_protected = hits_loop_protected[ hits_loop_protected.particle_id == 0 ]
+    else:
+        print("{} hits to particle_id=0 during loop protection".format(sum(hits_loop_protected.particle_id == 0)))
+
 
     return (
         pd.concat((hits_no_particle, hits_loop_protected))

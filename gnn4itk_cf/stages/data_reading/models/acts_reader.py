@@ -77,7 +77,6 @@ class ActsReader(EventReader):
         assert len(self.config["data_split"]) == 3
 
         num_events = sum(self.config["data_split"])
-        print(self.raw_events)
         assert num_events <= len(self.raw_events)
 
         self.trainset, self.valset, self.testset = random_split(
@@ -100,15 +99,16 @@ class ActsReader(EventReader):
                 [r.cx.item(), r.cy.item(), r.cz.item()]
             )
 
-        # Do we apply loop protection?
-        self.loop_protection = config["loop_protection"]
-
         # Do we have a readout window?
         if "readout_window" in self.config:
             assert type(self.config["readout_window"]) == list
             assert len(self.config["readout_window"]) == 2
             assert all([type(v) == float for v in self.config["readout_window"]])
             assert self.config["readout_window"][0] < self.config["readout_window"][1]
+
+        if "loop_protection" in self.config:
+            print("DO LOOP PROETICTION")
+            assert self.config["loop_protection"] == "remove" or self.config["loop_protection"] == "noise"
 
         # We cannot use both true hits and cell information
         if self.use_cell_information and self.config["use_truth_hits"]:
@@ -137,22 +137,18 @@ class ActsReader(EventReader):
 
         # Apply readout window
         if "readout_window" in self.config:
-            truth = truth[truth.tt < self.config["readout_window"][1]].reset_index(
-                drop=True
-            )
+            truth = truth[ truth.tt.between(*self.config["readout_window"]) ].reset_index(drop=True)
 
         # Load particles
         particles = pd.read_csv(event[self.particles_stem])
 
         # Remove particles with not associated hits
-        particles = particles[
-            particles.particle_id.isin(truth.particle_id)
-        ].reset_index(drop=True)
+        particles = particles[particles.particle_id.isin(truth.particle_id)].reset_index(drop=True)
 
         # Assign particle id 0 if there are missing particle-ids
         intersection_mask = truth.particle_id.isin(particles.particle_id)
         if not all(intersection_mask):
-            logging.warning("Missing particle IDs, assign particle_id=0")
+            logging.info("Missing particle IDs, assign particle_id=0")
             truth.loc[~intersection_mask, "particle_id"] = 0
             assert len(particles) + 1 == len(np.unique(truth.particle_id))
 
@@ -181,8 +177,9 @@ class ActsReader(EventReader):
         # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
 
         # Do loop protection condionally
-        if self.loop_protection:
-            simhits = acts_utils.loop_protection(simhits)
+        if "loop_protection" in self.config["loop_protection"]:
+            remove = (self.config["loop_protection"] == "remove")
+            simhits = acts_utils.loop_protection(simhits, remove)
 
         # Add geometry information
         simhits = simhits.merge(
