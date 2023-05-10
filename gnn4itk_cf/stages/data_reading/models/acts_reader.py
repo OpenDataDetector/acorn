@@ -107,8 +107,10 @@ class ActsReader(EventReader):
             assert self.config["readout_window"][0] < self.config["readout_window"][1]
 
         if "loop_protection" in self.config:
-            print("DO LOOP PROETICTION")
-            assert self.config["loop_protection"] == "remove" or self.config["loop_protection"] == "noise"
+            assert (
+                self.config["loop_protection"] == "remove"
+                or self.config["loop_protection"] == "noise"
+            )
 
         # We cannot use both true hits and cell information
         if self.use_cell_information and self.config["use_truth_hits"]:
@@ -137,13 +139,17 @@ class ActsReader(EventReader):
 
         # Apply readout window
         if "readout_window" in self.config:
-            truth = truth[ truth.tt.between(*self.config["readout_window"]) ].reset_index(drop=True)
+            truth = truth[truth.tt.between(*self.config["readout_window"])].reset_index(
+                drop=True
+            )
 
         # Load particles
         particles = pd.read_csv(event[self.particles_stem])
 
         # Remove particles with not associated hits
-        particles = particles[particles.particle_id.isin(truth.particle_id)].reset_index(drop=True)
+        particles = particles[
+            particles.particle_id.isin(truth.particle_id)
+        ].reset_index(drop=True)
 
         # Assign particle id 0 if there are missing particle-ids
         intersection_mask = truth.particle_id.isin(particles.particle_id)
@@ -177,8 +183,8 @@ class ActsReader(EventReader):
         # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
 
         # Do loop protection condionally
-        if "loop_protection" in self.config["loop_protection"]:
-            remove = (self.config["loop_protection"] == "remove")
+        if "loop_protection" in self.config:
+            remove = self.config["loop_protection"] == "remove"
             simhits = acts_utils.loop_protection(simhits, remove)
 
         # Add geometry information

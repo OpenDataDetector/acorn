@@ -32,7 +32,7 @@ common_config = {
         5: {"volume_id": 18},
         6: {"volume_id": [25, 30]},
     },
-    "loop_protection": False,
+    "module_columns": ["volume_id", "layer_id", "module_id"],
 }
 
 cell_features = [
@@ -46,6 +46,14 @@ cell_features = [
     "geta",
     "gphi",
 ]
+
+
+def make_event_dict(event_id, tmp_path):
+    return {
+        "event_id": event_id,
+        "particles": tmp_path / f"trainset/event{event_id}-particles.csv",
+        "truth": tmp_path / f"trainset/event{event_id}-truth.csv",
+    }
 
 
 @pytest.mark.parametrize("true_hits", [True, False])
@@ -81,6 +89,10 @@ def test_reader_positions(tmp_path, true_hits):
         <= tol
     ).all()
 
+    reader._build_single_pyg_event(
+        make_event_dict("000000000", tmp_path), output_dir=tmp_path
+    )
+
 
 @pytest.mark.parametrize("true_hits", [True, False])
 def test_cell_information(tmp_path, true_hits):
@@ -113,13 +125,18 @@ def test_cell_information(tmp_path, true_hits):
     ref_meas = pd.read_csv(data_dir / "geometric/event000000000-measurements.csv")
     assert len(ref_meas) == len(test_truth)
 
+    reader._build_single_pyg_event(
+        make_event_dict("000000000", tmp_path), output_dir=tmp_path
+    )
 
-def test_loop_protection(tmp_path):
+
+@pytest.mark.parametrize("loop_protection_mode", ["remove", "noise"])
+def test_loop_protection(tmp_path, loop_protection_mode):
     config = common_config.copy()
     config["use_truth_hits"] = False
     config["stage_dir"] = tmp_path
     config["input_dir"] = str(data_dir / "looper1")
-    config["loop_protection"] = True
+    config["loop_protection"] = loop_protection_mode
 
     reader = ActsReader(config)
     reader.convert_to_csv()
@@ -131,12 +148,23 @@ def test_loop_protection(tmp_path):
 
     test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000000-truth.csv")
 
-    hits = test_truth[test_truth.particle_id == test_particles.loc[0, "particle_id"]]
-    assert len(hits) == 5
+    if loop_protection_mode == "noise":
+        hits = test_truth[
+            test_truth.particle_id == test_particles.loc[0, "particle_id"]
+        ]
+        assert len(hits) == 5
 
-    noise = test_truth[test_truth.particle_id != test_particles.loc[0, "particle_id"]]
-    pids = np.unique(noise.particle_id)
-    assert len(pids) == 1 and pids[0] == 0
+        noise = test_truth[
+            test_truth.particle_id != test_particles.loc[0, "particle_id"]
+        ]
+        pids = np.unique(noise.particle_id)
+        assert len(pids) == 1 and pids[0] == 0
+    else:
+        assert len(test_truth) == 5
+
+    reader._build_single_pyg_event(
+        make_event_dict("000000000", tmp_path), output_dir=tmp_path
+    )
 
 
 def test_merged_hits(tmp_path):
@@ -156,3 +184,50 @@ def test_merged_hits(tmp_path):
     assert len(test_truth) == len(ref_truth)
     assert len(np.unique(test_truth.x)) == 4
     assert len(np.unique(ref_truth.tx)) == 8
+
+    reader._build_single_pyg_event(
+        make_event_dict("000000000", tmp_path), output_dir=tmp_path
+    )
+
+
+def test_random_event(tmp_path):
+    true_hits = False
+    config = common_config.copy()
+    config["use_truth_hits"] = true_hits
+    config["stage_dir"] = tmp_path
+    config["input_dir"] = str(data_dir / "event2")
+
+    reader = ActsReader(config)
+
+    reader.convert_to_csv()
+
+    import os
+
+    print(os.listdir(tmp_path / "trainset"))
+
+    reader._build_single_pyg_event(
+        make_event_dict("000000002", tmp_path), output_dir=tmp_path
+    )
+
+    # test_particles = pd.read_csv(
+    #     Path(tmp_path) / "trainset/event000000002-particles.csv"
+    # )
+    # test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000002-truth.csv")
+    #
+    # ref_particles = pd.read_csv(data_dir / "event2/event000000002-particles_initial.csv")
+    # ref_truth = pd.read_csv(data_dir / "event2/event000000002-hits.csv")
+    # ref_meas = pd.read_csv(data_dir / "event2/event000000002-measurements.csv")
+    #
+    # assert len(ref_truth) == len(ref_meas) == len(test_truth)
+    # assert len(ref_particles) == len(test_particles)
+    #
+    # assert (ref_truth.geometry_id == test_truth.geometry_id).all()
+    # tol = 0.0 if true_hits else 1.0e-3
+    #
+    # assert (
+    #     abs(
+    #         ref_truth[["tx", "ty", "tz"]].to_numpy()
+    #         - test_truth[["x", "y", "z"]].to_numpy()
+    #     )
+    #     <= tol
+    # ).all()
