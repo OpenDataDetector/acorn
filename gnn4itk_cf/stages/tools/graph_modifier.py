@@ -48,6 +48,8 @@ def cantor_pairing_inv(z):
 
     return res
 
+# def cantor_eff_pur
+
 
 class ModifierDataset(Dataset):
     def __init__(self, input_dir, data_name = None, num_events = None):
@@ -75,7 +77,10 @@ class GraphModifier:
     """
     def __init__(self, config):
         self.hparams = config
-
+        self.target_pur = config["target_pur"]
+        self.input_cut = config["input_cut"]
+        assert self.target_pur > 0.0
+        assert self.target_pur <= 1.0
 
     @classmethod
     def infer(cls, config):
@@ -103,7 +108,7 @@ class GraphModifier:
 
         for data_name, data_num in zip(["trainset", "valset", "testset"], self.hparams["data_split"]):
             if data_num > 0:
-                dataset = ModifierDataset(self.hparams["stage_dir"], data_name, data_num)
+                dataset = ModifierDataset(self.hparams["input_dir"], data_name, data_num)
                 setattr(self, data_name, dataset)
     
     
@@ -142,6 +147,9 @@ class GraphModifier:
         cantor_true = cantor_pairing(event.track_edges)
         cantor_pred = cantor_pairing(event.edge_index)
 
+        if "scores" in event:
+            cantor_pred = cantor_pred[ event.scores > self.input_cut ]
+
         # Make efficiency 1
         cantor_eff = np.union1d(cantor_true, cantor_pred)
 
@@ -170,4 +178,4 @@ class GraphModifier:
         event.edge_index = torch.tensor(cantor_pairing_inv(cantor_eff))
         event.y = y_true
         
-        torch.save(event.cpu(), os.path.join(output_dir, f"event{batch.event_id}.pyg"))
+        torch.save(event.cpu(), os.path.join(output_dir, f"event{np.asarray(event.event_id).flatten()[0]}.pyg"))
