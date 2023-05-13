@@ -28,6 +28,7 @@ from itertools import chain, product, combinations
 from torch_geometric.data import Data
 import torch
 import warnings
+from gnn4itk_cf.utils import load_datafiles_in_dir
 
 
 
@@ -48,6 +49,25 @@ def cantor_pairing_inv(z):
     return res
 
 
+class ModifierDataset(Dataset):
+    def __init__(self, input_dir, data_name = None, num_events = None):
+        super().__init__(input_dir, None, None, None)
+        
+        self.input_dir = input_dir
+        self.data_name = data_name
+        self.num_events = num_events
+        
+        self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
+        self.input_paths.sort() # We sort here for reproducibility
+        
+    def len(self):
+        return len(self.input_paths)
+
+    def get(self, idx):
+        event_path = self.input_paths[idx]
+        return torch.load(event_path, map_location=torch.device("cpu"))
+
+
 
 class GraphModifier:
     """
@@ -56,6 +76,52 @@ class GraphModifier:
     def __init__(self, config):
         self.hparams = config
 
+
+    @classmethod
+    def infer(cls, config):
+        """ 
+        The gateway for the inference stage. This class method is called from the infer_stage.py script.
+        It assumes a set of basic steps. These are:
+        1. Convert to CSV - This should be implemented by the user
+        2. Convert to PyG
+        """
+        
+        modifier = cls(config)
+        modifier._load_data()
+        
+        for dataset, dataset_name in zip([modifier.trainset, modifier.valset, modifier.testset], ["trainset", "valset", "testset"]):
+            if dataset is not None:
+                modifier._modify_all(dataset, dataset_name)
+
+        return modifier
+    
+    
+    def _load_data(self):
+        """
+        Load in the data for training, validation and testing.
+        """
+
+        for data_name, data_num in zip(["trainset", "valset", "testset"], self.hparams["data_split"]):
+            if data_num > 0:
+                dataset = ModifierDataset(self.hparams["stage_dir"], data_name, data_num)
+                setattr(self, data_name, dataset)
+    
+    
+    def _modify_all(self, dataset, dataset_name):
+        output_dir = os.path.join(self.hparams["stage_dir"], dataset_name)
+        os.makedirs(output_dir, exist_ok=True)
+
+        max_workers = self.hparams["max_workers"] if "max_workers" in self.hparams else None
+        if max_workers != 1:
+            process_map(
+                partial(self._modify, output_dir=output_dir), 
+                dataset, max_workers=max_workers, 
+                chunksize=1, 
+                desc=f"Building {dataset_name} CSV files"
+            )
+        else:
+            for event in tqdm(dataset, desc=f"Building {dataset_name} CSV files"):
+                self._modify(event, output_dir=output_dir)
 
 
     def predict_dataloader(self):
@@ -70,69 +136,38 @@ class GraphModifier:
         return dataloaders
 
 
-    def predict_step(self, batch, batch_idx, dataloader_idx=0):
-        """
-        """
+    def _modify(self, event, output_dir):
+        event.config.append(self.hparams)
+        
+        cantor_true = cantor_pairing(event.track_edges)
+        cantor_pred = cantor_pairing(event.edge_index)
 
-        dataset = self.datasets[dataloader_idx]
-        batch = self.modify(batch)
+        # Make efficiency 1
+        cantor_eff = np.union1d(cantor_true, cantor_pred)
 
-        dataset.unscale_features(batch)
-        batch.config.append(self.hparams)
+        # Sort so that true edges are at beginning and false at end
+        isin_idxs = np.argsort(np.logical_not(np.isin(cantor_eff, cantor_true)))
+        cantor_eff = cantor_eff[isin_idxs]
 
-        datatype = dataset.data_name
-        os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
-        torch.save(batch.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{batch.event_id}.pyg"))
+        # Remove edges from the end so that purity equals target purity
+        n_false = int(len(cantor_true)*(1 - self.target_pur) / self.target_pur)
+        new_size = len(cantor_true) + n_false
+        if new_size < len(cantor_eff):
+            cantor_eff = cantor_eff[:new_size]
 
+        # create truth array
+        y_true = torch.cat([torch.ones(len(cantor_true)), torch.zeros(n_false)])
+        assert len(cantor_eff) == len(y_true)
 
-    def modify():
-        for name, split in zip(self.datatypes, self.splits):
-            this_input_dir = os.path.join(self.input_dir, name)
-            assert os.path.exists(this_input_dir)
+        # shuffle true and false again
+        shuffle_idxs = np.arange(len(cantor_eff))
+        np.random.shuffle(shuffle_idxs)
 
-            this_output_dir = os.path.join(self.output_dir, name)
-            os.makedirs(this_output_dir, exist_ok=True)
+        cantor_eff = cantor_eff[shuffle_idxs]
+        y_true = y_true[shuffle_idxs]
 
-            all_events  = sorted(
-                np.unique([os.path.join(this_input_dir, event[:14]) for event in os.listdir(this_input_dir)])
-            )[:split]
-
-            for event_file in tqdm(all_events, desc="modify {} graphs".format(name)):
-                event = torch.load(event_file).detach().cpu()
-
-                # print_eff_pur(event)
-
-                cantor_true = cantor_pairing(event.track_edges)
-                cantor_pred = cantor_pairing(event.edge_index)
-
-                # Make efficiency 1
-                cantor_eff = np.union1d(cantor_true, cantor_pred)
-
-                # Sort so that true edges are at beginning and false at end
-                isin_idxs = np.argsort(np.logical_not(np.isin(cantor_eff, cantor_true)))
-                cantor_eff = cantor_eff[isin_idxs]
-
-                # Remove edges from the end so that purity equals target purity
-                n_false = int(len(cantor_true)*(1 - self.target_pur) / self.target_pur)
-                new_size = len(cantor_true) + n_false
-                if new_size < len(cantor_eff):
-                    cantor_eff = cantor_eff[:new_size]
-
-                # create truth array
-                y_true = torch.cat([torch.ones(len(cantor_true)), torch.zeros(n_false)])
-                assert len(cantor_eff) == len(y_true)
-
-                # shuffle true and false again
-                shuffle_idxs = np.arange(len(cantor_eff))
-                np.random.shuffle(shuffle_idxs)
-
-                cantor_eff = cantor_eff[shuffle_idxs]
-                y_true = y_true[shuffle_idxs]
-
-                # set new edge index and true
-                event.edge_index = torch.tensor(cantor_pairing_inv(cantor_eff))
-                event.y = y_true
-
-                # print_eff_pur(event)
-
-                torch.save(event, os.path.join(this_output_dir, os.path.basename(event_file)))
+        # set new edge index and true
+        event.edge_index = torch.tensor(cantor_pairing_inv(cantor_eff))
+        event.y = y_true
+        
+        torch.save(event.cpu(), os.path.join(output_dir, f"event{batch.event_id}.pyg"))
