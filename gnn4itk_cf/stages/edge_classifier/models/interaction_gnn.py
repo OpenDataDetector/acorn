@@ -486,11 +486,12 @@ class HeteroInteractionGNN(InteractionGNN):
     def forward(self, batch, **kwargs):
         x_dict = batch.input_node_features_dict
         edge_index_dict= batch.edge_index_dict
+        edge_dict = batch.collect('input_edge_features')
         
         x_input_dict = self.node_encoder(x_dict)
         x_dict = x_input_dict.copy()
 
-        edge_input_dict = self.edge_encoder(x_dict, edge_index_dict)
+        edge_input_dict = self.edge_encoder(x_dict, edge_index_dict, edge_dict=edge_dict)
         edge_dict = edge_input_dict.copy()
 
         for node_updater, edge_updater in zip(self.node_networks, self.edge_networks):
@@ -523,7 +524,7 @@ class HeteroInteractionGNN(InteractionGNN):
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
         
-        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach()}
+        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach(), 'batch': batch}
     
     # def validation_epoch_end(self, outputs):
 

@@ -5,15 +5,15 @@
 #SBATCH -q regular
 
 #SBATCH --nodes=1
-#SBATCH --ntasks-per-node=1
+#SBATCH --ntasks-per-node=4
 #SBATCH --gpus-per-task=1
 #SBATCH --cpus-per-task=32
-#SBATCH --mem=0
 #SBATCH --time=08:00:00
-#SBATCH --signal=SIGUSR1@180
+#SBATCH --signal=SIGUSR1@90
 #SBATCH --requeue
 #SBATCH --gpu-bind=none
 #SBATCH -o slurm_logs/pm-slurm-%j-%x.out
+#SBATCH --error slurm_logs/pm-slurm-%j-%x.err
 
 export SLURM_CPU_BIND="cores"
 # export NCCL_DEBUG=INFO

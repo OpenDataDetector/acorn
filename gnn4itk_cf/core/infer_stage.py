@@ -84,7 +84,7 @@ def lightning_infer(config, stage_module, checkpoint_path=None):
     stage_module.setup(stage="predict")
 
     trainer = Trainer(
-        gpus=config["gpus"],
+        devices=config["gpus"],
         num_nodes=config["nodes"],
     )
 

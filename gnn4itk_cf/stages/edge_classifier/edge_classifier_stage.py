@@ -142,7 +142,6 @@ class EdgeClassifierStage(LightningModule):
         for pg in optimizer.param_groups:
             pg['lr'] = max(pg['lr'], self.hparams.get('min_lr', 0.00005))
 
-
     def training_step(self, batch, batch_idx):
         
         output = self(batch)
@@ -196,14 +195,15 @@ class EdgeClassifierStage(LightningModule):
         self.val_loss.append(output_dict['loss'].detach())
         self.log("val_loss", output_dict['loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
 
-        return output_dict
+        # return output_dict
+        
 
     def test_step(self, batch, batch_idx):
 
         return self.shared_evaluation(batch, batch_idx)
 
-    def on_train_epoch_start(self, *args, **kwargs):
-        print("Start training epoch")
+    # def on_train_epoch_start(self, *args, **kwargs):
+    #     print("Start training epoch")
 
     # def on_validation_epoch_end(self):
 
@@ -699,6 +699,9 @@ class HeteroGraphDataset(GraphDataset):
     
     def get_input_data(self, event):
         event.input_node_features = torch.stack([event[feature] for feature in self.hparams["node_features"]], dim=-1).float()
+        edge_feature_list = self.hparams.get('edge_features', [])
+        if len(edge_feature_list) > 0:
+            event.input_edge_features = torch.stack([event[feature] for feature in edge_feature_list], dim=-1).float()
         return event
     
     def preprocess_event(self, event):

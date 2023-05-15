@@ -58,9 +58,10 @@ class HeteroEdgeEncoder(torch.nn.Module):
         self.hparams = hparams
         region_ids = self.hparams['region_ids']
         encoders = {}
+        input_dim = 2*self.hparams['hidden'] + + len(self.hparams.get('edge_features', []))
         if self.hparams['hetero_level'] < 2:
             encoder = make_mlp(
-                2 * (hparams["hidden"]),
+                input_dim,
                 [hparams["hidden"]] * hparams["nb_edge_layer"],
                 layer_norm=hparams["layernorm"],
                 batch_norm=hparams["batchnorm"],
@@ -72,7 +73,7 @@ class HeteroEdgeEncoder(torch.nn.Module):
         else:
             for region0, region1 in combinations_with_replacement(self.hparams['region_ids'], r=2):
                 encoder = make_mlp(
-                    2 * (hparams["hidden"]),
+                    input_dim,
                     [hparams["hidden"]] * hparams["nb_edge_layer"],
                     layer_norm=hparams["layernorm"],
                     batch_norm=hparams["batchnorm"],
@@ -82,7 +83,7 @@ class HeteroEdgeEncoder(torch.nn.Module):
                 encoders[ get_string_edge_type(region0['name'], 'to', region1['name']) ] = encoders[ get_string_edge_type(region1['name'], 'to', region0['name']) ] = encoder
         self.encoders=nn.ModuleDict(encoders)
 
-    def forward(self, x_dict, edge_index_dict, *args, **kwargs):
+    def forward(self, x_dict, edge_index_dict, edge_dict={}, *args, **kwargs):
         edge_dict = {}
         for edge_type, edge_index in edge_index_dict.items():
             src, _, dst = edge_type
@@ -90,6 +91,11 @@ class HeteroEdgeEncoder(torch.nn.Module):
                 x_dict[src][edge_index[0]],
                 x_dict[dst][edge_index[1]]
             ], dim=-1)
+            if edge_type in edge_dict:
+                x_in = torch.cat([
+                    x_in,
+                    edge_dict[edge_type]
+                ], dim=-1)
             network = partial(checkpoint, self.encoders[ get_string_edge_type(*edge_type) ],  use_reentrant=False) if self.hparams.get('checkpoint') else self.encoders[get_string_edge_type(*edge_type)]
             edge_dict[edge_type] = network(x_in)
         return edge_dict
