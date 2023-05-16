@@ -1,0 +1,8 @@
+stage: edge_classifier
+model: InteractionGNN
+input_dir: /eos/home-d/dmurnane/GNN4ITk/FrameworkExamples/Example_InnerTrackingWorkshop2023/metric_learning/ # Should contain the files used in training and inference
+stage_dir: /eos/YOUR_DATA_DIRECTORY/Example_InnerTrackingWorkshop2023/gnn/ # A directory to be created that will store logs, artifacts, and output data
+project: CF_ITkWorkshop_GNN # Used in logging
+gpus: 1
+nodes: 1
+num_workers: 4

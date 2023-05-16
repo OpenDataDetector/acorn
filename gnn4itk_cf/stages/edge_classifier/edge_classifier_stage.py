@@ -93,7 +93,7 @@ class EdgeClassifierStage(LightningModule):
     def train_dataloader(self):
         if self.trainset is None:
             return None
-        num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][0]
+        num_workers = 1 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][0] if isinstance(self.hparams["num_workers"], list) else self.hparams["num_workers"]
         return DataLoader(
             self.trainset, batch_size=1, num_workers=num_workers
         )
@@ -101,7 +101,7 @@ class EdgeClassifierStage(LightningModule):
     def val_dataloader(self):
         if self.valset is None:
             return None
-        num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][1]
+        num_workers = 1 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][1] if isinstance(self.hparams["num_workers"], list) else self.hparams["num_workers"]
         return DataLoader(
             self.valset, batch_size=1, num_workers=num_workers
         )
@@ -109,7 +109,7 @@ class EdgeClassifierStage(LightningModule):
     def test_dataloader(self):
         if self.testset is None:
             return None
-        num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][2]
+        num_workers = 1 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][2] if isinstance(self.hparams["num_workers"], list) else self.hparams["num_workers"]
         return DataLoader(
             self.testset, batch_size=1, num_workers=num_workers
         )
@@ -122,7 +122,7 @@ class EdgeClassifierStage(LightningModule):
             if data_num > 0:
                 dataset = self.dataset_class(self.hparams["input_dir"], data_name, data_num, "predict", self.hparams)
                 self.datasets.append(dataset) 
-                num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][i]
+                num_workers = 1 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][i] if isinstance(self.hparams["num_workers"], list) else self.hparams["num_workers"]
                 dataloaders.append(DataLoader(dataset, batch_size=1, num_workers=num_workers))
         return dataloaders
 
@@ -223,6 +223,7 @@ class EdgeClassifierStage(LightningModule):
             },  # type: ignore
             sync_dist=True,
             batch_size=1,
+            prog_bar=True,
         )
 
         return preds

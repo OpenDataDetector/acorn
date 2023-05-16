@@ -11,6 +11,9 @@ dependencies = [
     "trackml@ https://github.com/LAL/trackml-library/tarball/master#egg=trackml-3",
     "networkx",
     "seaborn",
+    "pyyaml",
+    "click"
+
 ]
 
 setup(
