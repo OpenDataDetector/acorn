@@ -26,7 +26,7 @@ weighting:
   - weight: 3.
     conditions:
       y: True
-      pt: [1000, .inf]
+      pt: [2000, .inf]
       nhits: [3, .inf]
       primary: True
       pdgId: [not_in, [11, -11]]
@@ -34,7 +34,7 @@ weighting:
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
 hard_cuts:
-  pt: [1000, .inf]
+  pt: [2000, .inf]
 
 # Model parameters
 undirected: True

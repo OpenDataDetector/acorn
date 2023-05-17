@@ -13,7 +13,7 @@ data_split: [0, 0, 10] # Number of [training, validation, testing] examples
 # Evaluation parameters
 score_cut: 0.5
 target_tracks: 
-  pt: [1000., .inf]
+  pt: [2000., .inf]
   nhits: [3., .inf]
   primary: True
 

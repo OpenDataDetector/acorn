@@ -9,7 +9,7 @@ data_split: [1, 1, 3] # Number of [training, validation, testing] examples
 
 # Evaluation parameters
 target_tracks: 
-  pt: [1000., .inf]
+  pt: [2000., .inf]
   nhits: [3., .inf]
   primary: True
 
