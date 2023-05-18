@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -23,21 +23,15 @@ This class represents the entire logic of the graph construction stage. In parti
 TODO: Update structure with the latest Gravnet base class
 """
 
-import sys
 import os
 import logging
 
-from pytorch_lightning import LightningModule
-import torch.nn.functional as F
 from torch_geometric.data import Dataset
 import torch
-import numpy as np
 import pandas as pd
-from atlasify import atlasify
-import matplotlib.pyplot as plt
 from tqdm import tqdm
 
-from gnn4itk_cf.utils import run_data_tests, get_ratio, load_datafiles_in_dir, handle_hard_cuts, handle_weighting
+from gnn4itk_cf.utils import run_data_tests, load_datafiles_in_dir, handle_hard_cuts, handle_weighting
 from . import utils
 
 class TrackBuildingStage:
@@ -94,7 +88,8 @@ class TrackBuildingStage:
 
         for data_name in ["trainset", "valset", "testset"]:
             if hasattr(graph_constructor, data_name):
-                graph_constructor.build_tracks(dataset = getattr(graph_constructor, data_name), data_name = data_name)
+                graph_constructor.build_tracks(dataset=getattr(graph_constructor, data_name),
+                                               data_name=data_name)
 
 
     def build_tracks(self, dataset, data_name):
@@ -126,7 +121,7 @@ class TrackBuildingStage:
         """
         Plot the graph construction efficiency vs. pT of the edge.
         """
-        all_y_truth, all_pt  = [], []
+        all_y_truth, all_pt = [], []
 
         evaluated_events = []
         for event in tqdm(self.testset):
@@ -174,14 +169,15 @@ class TrackBuildingStage:
 
         # Plot the results across pT and eta
         pt_units = plot_config["pt_units"] if "pt_units" in plot_config else "GeV"
-        utils.plot_pt_eff(particles, pt_units, save_path= os.path.join(self.hparams["stage_dir"], "track_reconstruction_eff_vs_pt.png"))
+        utils.plot_pt_eff(particles, pt_units,
+                          save_path=os.path.join(self.hparams["stage_dir"], "track_reconstruction_eff_vs_pt.png"))
 
     def apply_target_conditions(self, event, target_tracks):
         """
         Apply the target conditions to the event. This is used for the evaluation stage.
         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
         """
-        passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+        passing_tracks = torch.ones(event.truth_map.shape[0], dtype=torch.bool)
 
         for key, values in target_tracks.items():
             if isinstance(values, list):
@@ -198,7 +194,9 @@ class GraphDataset(Dataset):
     The custom default GNN dataset to load graphs off the disk
     """
 
-    def __init__(self, input_dir, data_name = None, num_events = None, stage="fit", hparams=None, transform=None, pre_transform=None, pre_filter=None):
+    def __init__(self, input_dir, data_name=None,
+                 num_events=None,
+                 stage="fit", hparams=None, transform=None, pre_transform=None, pre_filter=None):
         super().__init__(input_dir, transform, pre_transform, pre_filter)
 
         self.input_dir = input_dir
@@ -208,7 +206,7 @@ class GraphDataset(Dataset):
         self.stage = stage
 
         self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
-        self.input_paths.sort() # We sort here for reproducibility
+        self.input_paths.sort()  # We sort here for reproducibility
 
     def len(self):
         return len(self.input_paths)

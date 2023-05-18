@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -22,7 +22,7 @@ from pytorch_lightning import Trainer
 from pytorch_lightning.callbacks import ModelCheckpoint
 
 from gnn4itk_cf import stages
-from gnn4itk_cf.stages import *
+from gnn4itk_cf.stages import *   # noqa
 from pytorch_lightning.strategies import DDPStrategy, DeepSpeedStrategy
 
 try:
@@ -74,6 +74,15 @@ def get_trainer(config, default_root_dir):
 
     metric_to_monitor = config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
     metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
+
+    checkpoint_callback = ModelCheckpoint(
+        dirpath=os.path.join(config["stage_dir"], "artifacts"),
+        filename='best',
+        monitor=metric_to_monitor,
+        mode=metric_mode,
+        save_top_k=1,
+        save_last=True
+    )
 
     job_id = (
         os.environ["SLURM_JOB_ID"]

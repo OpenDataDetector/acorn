@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -16,7 +16,6 @@ import os
 
 # 3rd party imports
 from ..graph_construction_stage import GraphConstructionStage
-import torch.nn.functional as F
 
 from pytorch_lightning import LightningModule
 from torch_geometric.data import DataLoader, Dataset
@@ -118,7 +117,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
     def get_input_data(self, batch):
 
         input_data = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
-        input_data[input_data != input_data] = 0 # Replace NaNs with 0s
+        input_data[input_data != input_data] = 0  # Replace NaNs with 0s
 
         return input_data
 
@@ -219,7 +218,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         self.apply_embedding(batch, embedding, batch.edge_index)
 
         batch.edge_index, batch.y, batch.truth_map, true_edges = self.get_truth(batch, batch.edge_index)
-        weights = self.get_weights(batch)#, true_edges, truth_map)
+        weights = self.get_weights(batch)  # true_edges, truth_map)
 
         loss = self.loss_function(batch, embedding, weights)
 
@@ -266,9 +265,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         return pred_edges, truth, truth_map, true_edges
 
-    def get_weights(self, batch):#, true_edges, truth_map):
+    def get_weights(self, batch):  # true_edges, truth_map):
 
-        return handle_weighting(batch, self.hparams["weighting"])#, true_edges=true_edges, truth_map=truth_map)
+        return handle_weighting(batch, self.hparams["weighting"])  # true_edges=true_edges, truth_map=truth_map)
 
     def apply_embedding(self, batch, embedding_inplace=None, training_edges=None):
 
@@ -318,9 +317,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         # Handle negative loss, but don't reduce vector
         negative_loss = torch.nn.functional.hinge_embedding_loss(
             d[negative_mask],
-            torch.ones_like(d[negative_mask])*-1,
+            torch.ones_like(d[negative_mask]) * -1,
             margin=self.hparams["margin"]**2,
-            reduction= "none",
+            reduction="none",
         )
 
         # Now reduce the vector with non-zero weights
@@ -333,7 +332,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             d[positive_mask],
             torch.ones_like(d[positive_mask]),
             margin=self.hparams["margin"]**2,
-            reduction= "none",
+            reduction="none",
         )
 
         # Now reduce the vector with non-zero weights
@@ -353,7 +352,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         # Calculate truth from intersection between Prediction graph and Truth graph
         batch.edge_index, batch.y, batch.truth_map, true_edges = self.get_truth(batch, batch.edge_index)
 
-        weights = self.get_weights(batch)#, true_edges, batch.truth_map)
+        weights = self.get_weights(batch)
 
         d = self.get_distances(
             embedding, batch.edge_index
@@ -489,7 +488,7 @@ class GraphDataset(Dataset):
     The custom default GNN dataset to load graphs off the disk
     """
 
-    def __init__(self, input_dir, data_name = None, num_events = None, stage="fit", hparams=None, transform=None, pre_transform=None, pre_filter=None, **kwargs):
+    def __init__(self, input_dir, data_name=None, num_events=None, stage="fit", hparams=None, transform=None, pre_transform=None, pre_filter=None, **kwargs):
         super().__init__(input_dir, transform, pre_transform, pre_filter)
 
         self.input_dir = input_dir
@@ -499,7 +498,7 @@ class GraphDataset(Dataset):
         self.stage = stage
 
         self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
-        self.input_paths.sort() # We sort here for reproducibility
+        self.input_paths.sort()  # We sort here for reproducibility
 
     def len(self):
         return len(self.input_paths)

@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -15,8 +15,6 @@
 import warnings
 import os
 import torch
-from torch.utils.checkpoint import checkpoint
-from torch_scatter import scatter_add, scatter_mean, scatter_max
 
 from gnn4itk_cf.utils import make_mlp
 from ..edge_classifier_stage import EdgeClassifierStage
@@ -85,7 +83,7 @@ class Filter(EdgeClassifierStage):
         Samples all the true signal edges, and a number of fake edges equal to the number of true signal edges times the ratio.
         Then combines those edges and shuffles them.
         """
-        sample_signal_true = torch.where(batch.y.bool() & (batch.weights>0))[0]
+        sample_signal_true = torch.where(batch.y.bool() & (batch.weights > 0))[0]
         num_signal_true = sample_signal_true.shape[0]
         sample_hard_negatives, sample_easy_negatives = self.get_negatives(batch, scores, num_signal_true, ratio)
 
@@ -103,20 +101,20 @@ class Filter(EdgeClassifierStage):
         The number of hard and easy negatives is equal to the number of true signal edges times the ratio.
         """
         negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
-        sample_negatives = torch.where( negative_mask )[0]
-        sample_hard_negatives = sample_negatives[scores[negative_mask] > self.hparams["edge_cut"]]
-        sample_easy_negatives = sample_negatives[scores[negative_mask] <= self.hparams["edge_cut"]]
+        sample_negatives = torch.where(negative_mask)[0]
+        sample_hard_negatives = torch.where(negative_mask)[0][scores[negative_mask] > self.hparams["edge_cut"]]
+        sample_easy_negatives = torch.where(negative_mask)[0][scores[negative_mask] <= self.hparams["edge_cut"]]
 
         # Handle where there are no hard negatives
         if sample_hard_negatives.shape[0] == 0:
-            sample_hard_negatives = sample_negatives[torch.randint(sample_negatives.shape[0], (num_true*ratio,))]
+            sample_hard_negatives = sample_negatives[torch.randint(sample_negatives.shape[0], (num_true * ratio,))]
         else:
-            sample_hard_negatives = sample_hard_negatives[torch.randint(sample_hard_negatives.shape[0], (num_true*ratio,))]
+            sample_hard_negatives = sample_hard_negatives[torch.randint(sample_hard_negatives.shape[0], (num_true * ratio,))]
         # Handle where there are no easy negatives
         if sample_easy_negatives.shape[0] == 0:
-            sample_easy_negatives = sample_negatives[torch.randint(sample_negatives.shape[0], (num_true*ratio,))]
+            sample_easy_negatives = sample_negatives[torch.randint(sample_negatives.shape[0], (num_true * ratio,))]
         else:
-            sample_easy_negatives = sample_easy_negatives[torch.randint(sample_easy_negatives.shape[0], (num_true*ratio,))]
+            sample_easy_negatives = sample_easy_negatives[torch.randint(sample_easy_negatives.shape[0], (num_true * ratio,))]
 
         return sample_hard_negatives, sample_easy_negatives
 

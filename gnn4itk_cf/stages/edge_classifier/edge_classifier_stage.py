@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -139,7 +139,7 @@ class EdgeClassifierStage(LightningModule):
         return optimizer, scheduler
 
     def training_step(self, batch, batch_idx):
-        # with torch.autocast(device_type=self.device_type, dtype=self._dtype):
+
         output = self(batch)
         loss = self.loss_function(output, batch)
 
@@ -157,9 +157,7 @@ class EdgeClassifierStage(LightningModule):
 
         assert hasattr(batch, "y"), "The batch does not have a truth label. Please ensure the batch has a `y` attribute."
         assert hasattr(batch, "weights"), "The batch does not have a weighting label. Please ensure the batch weighting is handled in preprocessing."
-
         negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
-
         negative_loss = F.binary_cross_entropy_with_logits(
             output[negative_mask], torch.zeros_like(output[negative_mask]), weight=batch.weights[negative_mask].abs()
         )
@@ -291,6 +289,7 @@ class EdgeClassifierStage(LightningModule):
 
         all_plots = config["plots"]
 
+
         # TODO: Handle the list of plots properly
         for plot_function, plot_config in all_plots.items():
             if hasattr(graph_constructor, plot_function):
@@ -302,7 +301,7 @@ class EdgeClassifierStage(LightningModule):
         """
         Plot the graph construction efficiency vs. pT of the edge.
         """
-        all_y_truth, all_pt  = [], []
+        all_y_truth, all_pt = [], []
 
         for event in tqdm(self.testset):
 
@@ -331,11 +330,11 @@ class EdgeClassifierStage(LightningModule):
             pt_min, pt_max = pt_min * 1000, pt_max * 1000
         pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
 
-        true_pt_hist, true_bins = np.histogram(all_pt, bins = pt_bins)
-        true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins = pt_bins)
+        true_pt_hist, true_bins = np.histogram(all_pt, bins=pt_bins)
+        true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins=pt_bins)
 
         # Divide the two histograms to get the edgewise efficiency
-        eff, err = get_ratio(true_pos_pt_hist,  true_pt_hist)
+        eff, err = get_ratio(true_pos_pt_hist, true_pt_hist)
         xvals = (true_bins[1:] + true_bins[:-1]) / 2
         xerrs = (true_bins[1:] - true_bins[:-1]) / 2
 
@@ -349,20 +348,19 @@ class EdgeClassifierStage(LightningModule):
 
         # Save the plot
         atlasify("Internal",
-         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta| < 4$" + "\n"
-         r"Edge score cut: " + str(config["score_cut"]) + "\n"
-         f"Mean graph size: {mean_graph_size:.0f}" + "\n"
-         f"Signal Efficiency: {mean_efficiency:.3f}" + "\n"
-         f"Total Purity: {mean_purity:.4f}" + "\n"
-        )
+                 r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+                 r"$p_T > 1$GeV, $|\eta < 4$\n")
+                 r"Edge score cut: " + str(config["score_cut"]) + "\n"
+                 f"Mean graph size: {mean_graph_size:.0f}" + "\n"
+                 f"Signal Efficiency: {mean_efficiency:.3f}" + "\n"
+                 f"Total Purity: {mean_purity:.4f}" + "\n"
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_roc_curve(self, plot_config, config):
         """
         Plot the ROC curve for the graph construction efficiency.
         """
-        all_y_truth, all_scores  = [], []
+        all_y_truth, all_scores = [], []
 
         for event in tqdm(self.testset):
 
@@ -395,18 +393,18 @@ class EdgeClassifierStage(LightningModule):
 
         # Save the plot
         atlasify("Internal",
-         f"{plot_config['title']} \n"
-         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
+                 f"{plot_config['title']} \n"
+                 r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+                 r"$p_T > 1$GeV, $|\eta < 4$")
         fig.savefig(os.path.join(config["stage_dir"], "roc_curve.png"))
 
     def graph_region_efficiency_purity(self, plot_config, config):
-        edge_truth, edge_regions, edge_positive  = [], [], []
+        edge_truth, edge_regions, edge_positive = [], [], []
         node_r, node_z, node_regions = [], [], []
 
         for event in tqdm(self.testset):
             edge_truth.append(event.y)
-            edge_regions.append(event.x_region[event.edge_index[0]]) # Assign region depending on first node in edge
+            edge_regions.append(event.x_region[event.edge_index[0]])  # Assign region depending on first node in edge
             edge_positive.append(event.scores > config["edge_cut"])
 
             node_r.append(event.x_r)
@@ -452,7 +450,7 @@ class EdgeClassifierStage(LightningModule):
         Apply the target conditions to the event. This is used for the evaluation stage.
         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
         """
-        passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+        passing_tracks = torch.ones(event.truth_map.shape[0], dtype=torch.bool)
 
         for condition_key, condition_val in target_tracks.items():
             condition_lambda = get_condition_lambda(condition_key, condition_val)
@@ -477,9 +475,9 @@ class GraphDataset(Dataset):
         self.num_events = num_events
         self.stage = stage
 
-        self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
-        self.input_paths.sort()  # We sort here for reproducibility
 
+        self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
+        self.input_paths.sort() # We sort here for reproducibility
         # data processing
         self.max_num_edges = hparams.get("max_num_edges", 8_000_000) if hparams else 8_000_000
         self.remove_large_graphs_for_training = hparams.get("remove_large_graphs_for_training", False) if hparams else False
@@ -495,7 +493,6 @@ class GraphDataset(Dataset):
                 valid_idx = idx
                 break
         return valid_idx
-
     def len(self):
         return len(self.input_paths)
 
