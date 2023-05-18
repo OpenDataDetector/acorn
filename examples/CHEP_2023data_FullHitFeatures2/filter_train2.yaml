@@ -3,7 +3,7 @@ model: Filter
 input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/metric_learningLong1/
 stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering_Long1/
 project: FullFeatures_Data_Filter_Long # Used in logging
-gpus: [0]
+gpus: [1]
 nodes: 1
 
 # Dataset parameters
