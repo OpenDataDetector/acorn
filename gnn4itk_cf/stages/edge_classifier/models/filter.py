@@ -44,7 +44,7 @@ class Filter(EdgeClassifierStage):
         # Construct the MLP architecture
         self.net = make_mlp(
             len(hparams["node_features"])*2,
-            [hparams["hidden"] // (2**i) for i in range(hparams["nb_layer"])] + [1],
+            [hparams["hidden"] for i in range(hparams["nb_layer"])] + [1],
             layer_norm=hparams["layernorm"],
             batch_norm=hparams["batchnorm"],
             output_activation=None,
@@ -64,20 +64,20 @@ class Filter(EdgeClassifierStage):
                 batch = self.subsample(batch, torch.sigmoid(no_grad_output), self.hparams["ratio"])
 
         output = self.memory_robust_eval(batch)
-        loss = self.loss_function(output, batch)     
+        loss = self.loss_function(output, batch)
 
         self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
 
         return loss
 
     def shared_evaluation(self, batch, batch_idx):
-        
+
         output = self.memory_robust_eval(batch)
-        loss = self.loss_function(output, batch)   
+        loss = self.loss_function(output, batch)
 
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
-        
+
         return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output}
 
     def subsample(self, batch, scores, ratio):
@@ -87,14 +87,14 @@ class Filter(EdgeClassifierStage):
         """
         sample_signal_true = torch.where(batch.y.bool() & (batch.weights>0))[0]
         num_signal_true = sample_signal_true.shape[0]
-        sample_hard_negatives, sample_easy_negatives = self.get_negatives(batch, scores, num_signal_true, ratio)        
+        sample_hard_negatives, sample_easy_negatives = self.get_negatives(batch, scores, num_signal_true, ratio)
 
         sample_combined = torch.cat([sample_signal_true, sample_hard_negatives, sample_easy_negatives])
         sample_combined = sample_combined[torch.randperm(sample_combined.shape[0])]
         batch.edge_index = batch.edge_index[:, sample_combined]
         batch.y = batch.y[sample_combined]
         batch.weights = batch.weights[sample_combined]
-        
+
         return batch
 
     def get_negatives(self, batch, scores, num_true, ratio):
@@ -154,7 +154,7 @@ class Filter(EdgeClassifierStage):
             del subbatch
 
         return torch.cat(outputs)
-    
+
     def predict_step(self, batch, batch_idx, dataloader_idx=0):
         """
         This function handles the prediction of each graph. It is called in the `infer.py` script.
