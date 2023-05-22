@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -29,18 +29,19 @@ from torch_geometric.data import Data
 import torch
 import warnings
 from gnn4itk_cf.utils import load_datafiles_in_dir
-
+from gnn4itk_cf.stages.graph_construction.models.utils import graph_intersection
 
 
 def cantor_pairing(a):
-    return a[1] + ((a[0] + a[1])*(a[0] + a[1] + 1))//2
+    return a[1] + ((a[0] + a[1]) * (a[0] + a[1] + 1)) // 2
+
 
 def cantor_pairing_inv(z):
     def f(w):
-        return (w*(w+1))//2
+        return (w * (w + 1)) // 2
 
     def q(z):
-        return np.floor(0.5*(np.sqrt(8*z + 1) - 1))
+        return np.floor(0.5 * (np.sqrt(8 * z + 1) - 1))
 
     res = np.zeros((2, len(z)), dtype=int)
     res[1] = z - f(q(z))
@@ -48,20 +49,23 @@ def cantor_pairing_inv(z):
 
     return res
 
+
 # def cantor_eff_pur
 
 
 class ModifierDataset(Dataset):
-    def __init__(self, input_dir, data_name = None, num_events = None):
+    def __init__(self, input_dir, data_name=None, num_events=None):
         super().__init__(input_dir, None, None, None)
-        
+
         self.input_dir = input_dir
         self.data_name = data_name
         self.num_events = num_events
-        
-        self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
-        self.input_paths.sort() # We sort here for reproducibility
-        
+
+        self.input_paths = load_datafiles_in_dir(
+            self.input_dir, self.data_name, self.num_events
+        )
+        self.input_paths.sort()  # We sort here for reproducibility
+
     def len(self):
         return len(self.input_paths)
 
@@ -70,11 +74,9 @@ class ModifierDataset(Dataset):
         return torch.load(event_path, map_location=torch.device("cpu"))
 
 
-
 class GraphModifier:
-    """
+    """ """
 
-    """
     def __init__(self, config):
         self.hparams = config
         self.target_pur = config["target_pur"]
@@ -84,71 +86,67 @@ class GraphModifier:
 
     @classmethod
     def infer(cls, config):
-        """ 
+        """
         The gateway for the inference stage. This class method is called from the infer_stage.py script.
         It assumes a set of basic steps. These are:
         1. Convert to CSV - This should be implemented by the user
         2. Convert to PyG
         """
-        
+
         modifier = cls(config)
         modifier._load_data()
-        
-        for dataset, dataset_name in zip([modifier.trainset, modifier.valset, modifier.testset], ["trainset", "valset", "testset"]):
+
+        for dataset, dataset_name in zip(
+            [modifier.trainset, modifier.valset, modifier.testset],
+            ["trainset", "valset", "testset"],
+        ):
             if dataset is not None:
                 modifier._modify_all(dataset, dataset_name)
 
         return modifier
-    
-    
+
     def _load_data(self):
         """
         Load in the data for training, validation and testing.
         """
 
-        for data_name, data_num in zip(["trainset", "valset", "testset"], self.hparams["data_split"]):
+        for data_name, data_num in zip(
+            ["trainset", "valset", "testset"], self.hparams["data_split"]
+        ):
             if data_num > 0:
-                dataset = ModifierDataset(self.hparams["input_dir"], data_name, data_num)
+                dataset = ModifierDataset(
+                    self.hparams["input_dir"], data_name, data_num
+                )
                 setattr(self, data_name, dataset)
-    
-    
+
     def _modify_all(self, dataset, dataset_name):
         output_dir = os.path.join(self.hparams["stage_dir"], dataset_name)
         os.makedirs(output_dir, exist_ok=True)
 
-        max_workers = self.hparams["max_workers"] if "max_workers" in self.hparams else None
+        max_workers = (
+            self.hparams["max_workers"] if "max_workers" in self.hparams else None
+        )
         if max_workers != 1:
             process_map(
-                partial(self._modify, output_dir=output_dir), 
-                dataset, max_workers=max_workers, 
-                chunksize=1, 
-                desc=f"Building {dataset_name} CSV files"
+                partial(self._modify, output_dir=output_dir),
+                dataset,
+                max_workers=max_workers,
+                chunksize=1,
+                desc=f"Building {dataset_name} CSV files",
             )
         else:
             for event in tqdm(dataset, desc=f"Building {dataset_name} CSV files"):
                 self._modify(event, output_dir=output_dir)
 
-
-    def predict_dataloader(self):
-        self.datasets = []
-        dataloaders = []
-        for i, (data_name, data_num) in enumerate(zip(["trainset", "valset", "testset"], self.hparams["data_split"])):
-            if data_num > 0:
-                dataset = Dataset(os.path.join(self.hparams["input_dir"], data_name))
-                self.datasets.append(dataset)
-                num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][i]
-                dataloaders.append(DataLoader(dataset, batch_size=1, num_workers=num_workers))
-        return dataloaders
-
-
     def _modify(self, event, output_dir):
         event.config.append(self.hparams)
-        
+
         cantor_true = cantor_pairing(event.track_edges)
         cantor_pred = cantor_pairing(event.edge_index)
 
         if "scores" in event:
-            cantor_pred = cantor_pred[ event.scores > self.input_cut ]
+            cantor_pred = cantor_pred[event.scores > self.input_cut]
+            del event.scores
 
         # Make efficiency 1
         cantor_eff = np.union1d(cantor_true, cantor_pred)
@@ -158,7 +156,7 @@ class GraphModifier:
         cantor_eff = cantor_eff[isin_idxs]
 
         # Remove edges from the end so that purity equals target purity
-        n_false = int(len(cantor_true)*(1 - self.target_pur) / self.target_pur)
+        n_false = int(len(cantor_true) * (1 - self.target_pur) / self.target_pur)
         new_size = len(cantor_true) + n_false
         if new_size < len(cantor_eff):
             cantor_eff = cantor_eff[:new_size]
@@ -175,7 +173,20 @@ class GraphModifier:
         y_true = y_true[shuffle_idxs]
 
         # set new edge index and true
-        event.edge_index = torch.tensor(cantor_pairing_inv(cantor_eff))
-        event.y = y_true
-        
-        torch.save(event.cpu(), os.path.join(output_dir, f"event{np.asarray(event.event_id).flatten()[0]}.pyg"))
+        edge_index = torch.tensor(cantor_pairing_inv(cantor_eff))
+        event.edge_index, event.y, event.truth_map = graph_intersection(
+            edge_index,
+            event.track_edges,
+            return_y_pred=True,
+            return_truth_to_pred=True,
+            unique_pred=False,
+        )
+        assert event.edge_index.shape[1] == len(event.y)
+        assert event.track_edges.shape[1] == len(event.truth_map)
+
+        torch.save(
+            event.cpu(),
+            os.path.join(
+                output_dir, f"event{np.asarray(event.event_id).flatten()[0]}.pyg"
+            ),
+        )
