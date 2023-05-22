@@ -130,7 +130,7 @@ def test_cell_information(tmp_path, true_hits):
     )
 
 
-@pytest.mark.parametrize("loop_protection_mode", ["remove", "noise"])
+@pytest.mark.parametrize("loop_protection_mode", ["remove", "noise", "pseudo"])
 def test_loop_protection(tmp_path, loop_protection_mode):
     config = common_config.copy()
     config["use_truth_hits"] = False
@@ -144,27 +144,67 @@ def test_loop_protection(tmp_path, loop_protection_mode):
     test_particles = pd.read_csv(
         Path(tmp_path) / "trainset/event000000000-particles.csv"
     )
-    assert len(test_particles) == 1
+
+    if loop_protection_mode == "pseudo":
+        assert len(test_particles) == 3
+    else:
+        assert len(test_particles) == 1
 
     test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000000-truth.csv")
 
-    if loop_protection_mode == "noise":
-        hits = test_truth[
-            test_truth.particle_id == test_particles.loc[0, "particle_id"]
-        ]
-        assert len(hits) == 5
-
-        noise = test_truth[
-            test_truth.particle_id != test_particles.loc[0, "particle_id"]
-        ]
-        pids = np.unique(noise.particle_id)
-        assert len(pids) == 1 and pids[0] == 0
-    else:
+    if loop_protection_mode == "remove":
         assert len(test_truth) == 5
+    else:
+        assert len(test_truth) == 13
+
+    main_hits = test_truth[
+        test_truth.particle_id == test_particles.loc[0, "particle_id"]
+    ]
+    assert len(main_hits) == 5
+
+    other_hits = test_truth[
+        test_truth.particle_id != test_particles.loc[0, "particle_id"]
+    ]
+    pids = np.unique(other_hits.particle_id)
+
+    if loop_protection_mode == "noise":
+        assert len(pids) == 1 and pids[0] == 0
+    if loop_protection_mode == "pseudo":
+        assert len(pids) == 2 and (pids != 0).all()
 
     reader._build_single_pyg_event(
         make_event_dict("000000000", tmp_path), output_dir=tmp_path
     )
+
+
+# @pytest.mark.parametrize("loop_protection_mode", ["remove", "noise"])
+# def test_loop_protection_pseudo(tmp_path):
+#     config = common_config.copy()
+#     config["use_truth_hits"] = False
+#     config["stage_dir"] = tmp_path
+#     config["input_dir"] = str(data_dir / "looper1")
+#     config["loop_protection"] = "pseudo"
+#
+#     # print("\n",pd.read_csv(data_dir / "looper1/event000000000-hits.csv")[["particle_id", "geometry_id", "index", "tx", "ty", "tz"]].sort_values("index"))
+#
+#     # print("---")
+#     reader = ActsReader(config)
+#     reader.convert_to_csv()
+#
+#     test_particles = pd.read_csv(
+#         Path(tmp_path) / "trainset/event000000000-particles.csv"
+#     )
+#     # assert len(test_particles) == 1
+#
+#     test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000000-truth.csv")
+#
+#     print(test_truth[["particle_id", "geometry_id", "hit_index", "x", "y", "z", "dr_dt"]])
+#
+#     print(test_particles)
+#
+#     # reader._build_single_pyg_event(
+#     #     make_event_dict("000000000", tmp_path), output_dir=tmp_path
+#     # )
 
 
 def test_merged_hits(tmp_path):

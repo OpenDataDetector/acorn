@@ -110,6 +110,7 @@ class ActsReader(EventReader):
             assert (
                 self.config["loop_protection"] == "remove"
                 or self.config["loop_protection"] == "noise"
+                or self.config["loop_protection"] == "pseudo"
             )
 
         # We cannot use both true hits and cell information
@@ -135,6 +136,7 @@ class ActsReader(EventReader):
             columns={"index": "hit_index"}
         )
 
+        # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
         truth["hit_id"] = np.arange(len(truth))
 
         # Apply readout window
@@ -145,6 +147,12 @@ class ActsReader(EventReader):
 
         # Load particles
         particles = pd.read_csv(event[self.particles_stem])
+
+        # Do loop protection condionally
+        if "loop_protection" in self.config:
+            truth, particles = acts_utils.loop_protection(
+                truth, particles, self.config["loop_protection"]
+            )
 
         # Remove particles with not associated hits
         particles = particles[
@@ -180,12 +188,6 @@ class ActsReader(EventReader):
         """
         Extract hit information based on configuration (true hits, cell information, ...)
         """
-        # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
-
-        # Do loop protection condionally
-        if "loop_protection" in self.config:
-            remove = self.config["loop_protection"] == "remove"
-            simhits = acts_utils.loop_protection(simhits, remove)
 
         # Add geometry information
         simhits = simhits.merge(
@@ -238,17 +240,26 @@ class ActsReader(EventReader):
         """
         Calculate addtional information per particle
         """
+        is_valid = particles.particle_type != 0
 
         # Calculate the pT of the particle
-        particles["pt"] = np.hypot(particles["px"], particles["py"])
+        particles["pt"] = np.where(
+            is_valid, np.hypot(particles["px"], particles["py"]), 0.0
+        )
 
-        # Remove particles 0 momentum if there are any
-        particles["p"] = np.hypot(particles["pt"], particles["pz"])
-        particles = particles[particles["p"] > 0.0]
+        # Remove particles 0 momentum if there are any (keep invalid particle ids as they might be pseudo particles)
+        particles["p"] = np.where(
+            is_valid, np.hypot(particles["pt"], particles["pz"]), 0.0
+        )
+        particles = particles[(particles["p"] > 0.0) | np.logical_not(is_valid)]
 
         # Calculate the eta of the particle
-        particles["particle_eta"] = np.arctanh(
-            particles["pz"] / np.sqrt(particles["pt"] ** 2 + particles["pz"] ** 2)
+        particles["particle_eta"] = np.where(
+            is_valid,
+            np.arctanh(
+                particles["pz"] / np.sqrt(particles["pt"] ** 2 + particles["pz"] ** 2)
+            ),
+            0.0,
         )
 
         # Add nhits information
