@@ -16,5 +16,16 @@ target_tracks:
 # Plotting parameters
 plots:
   graph_construction_efficiency: 
+    plot: False
     title: Metric Learning Edge-wise Efficiency
     pt_units: MeV
+  type_graph_construction_efficiency:
+    plot: True
+    title: Metric Learning Edge-wise Efficiency
+    pt_units: MeV
+  type_count_graph_construction_efficiency:
+    plot: False
+    title1: Metric Learning Edge-wise Efficiency
+    title2: Particle count
+    pt_units: MeV
+
