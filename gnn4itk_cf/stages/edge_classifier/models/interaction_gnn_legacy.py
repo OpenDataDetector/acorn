@@ -37,6 +37,9 @@ class LegacyInteractionGNN(EdgeClassifierStage):
 
         self.legacy_impl = OldInteractionGNN(hparams)
 
+        if "weight" in hparams:
+            logging.warning("Parameter 'weight' ignored in favour of new weighting mechanism")
+
         # x = torch.Tensor([[1,2,3],[2,3,4],[3,4,5],[12,13,14]]).float().cuda()
         # edge_index = torch.Tensor([
         #     [0,1,2,1],
@@ -81,12 +84,49 @@ class LegacyInteractionGNN(EdgeClassifierStage):
 
     def loss_function(self, output, batch):
         y = batch.y.float()
+        weights = batch.weights.float()
         if "undirected" in self.hparams and self.hparams["undirected"]:
             y = y.repeat(2)
+            weights = weights.repeat(2)
 
-        return F.binary_cross_entropy_with_logits(
-            output, y, weight=None, pos_weight=torch.tensor(self.hparams["weight"])
-        )
+        if "weight" in self.hparams:
+            return F.binary_cross_entropy_with_logits(
+                output, y, weight=None, pos_weight=torch.tensor(self.hparams["weight"])
+            )
+        else:
+            return F.binary_cross_entropy_with_logits(
+                output, y, weight=weights, pos_weight=None
+            )
+
+
+    def save_edge_scores(self, event, output, dataset):
+
+        # print(output.shape, event.y.shape, event.scores.shape, event.weights.shape)
+
+        if "undirected" in self.hparams and self.hparams["undirected"]:
+            l = len(output)//2
+            output = 0.5 * (output[:l] + output[l:])
+
+            # event.scores = 0.5 * (event.scores[:l] + event.scores[l:])
+            # event.y = event.y[:l]
+            # event.edge_index = event.edge_index[:l]
+            # event.weights = event.weights[:l]
+
+        assert len(output) == len(event.y) == len(event.weights)
+
+        super().save_edge_scores(event, output, dataset)
+
+    # def loss_function(self, output, batch):
+    #     if "undirected" in self.hparams and self.hparams["undirected"]:
+    #         batch.y = batch.y.repeat(2)
+    #         batch.weights = batch.weights.repeat(2)
+    #
+    #     batch.y = batch.y.float()
+    #     batch.weights = batch.weights.float()
+    #
+    #     assert len(output) == len(batch.y)
+    #
+    #     return super().loss_function(output, batch)
 
     def optimizer_step(
         self,
