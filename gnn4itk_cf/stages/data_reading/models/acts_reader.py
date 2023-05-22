@@ -107,11 +107,7 @@ class ActsReader(EventReader):
             assert self.config["readout_window"][0] < self.config["readout_window"][1]
 
         if "loop_protection" in self.config:
-            assert (
-                self.config["loop_protection"] == "remove"
-                or self.config["loop_protection"] == "noise"
-                or self.config["loop_protection"] == "pseudo"
-            )
+            assert self.config["loop_protection"] in ["remove", "noise", "pseudo"]
 
         # We cannot use both true hits and cell information
         if self.use_cell_information and self.config["use_truth_hits"]:
