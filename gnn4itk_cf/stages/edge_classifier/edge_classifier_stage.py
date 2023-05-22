@@ -378,6 +378,72 @@ class EdgeClassifierStage(LightningModule):
          r"$p_T > 1$GeV, $|\eta < 4$")
         fig.savefig(os.path.join(config["stage_dir"], "roc_curve.png"))
 
+
+    def graph_score_sweep(self, plot_config, config):
+        """
+        """
+        class Plotter:
+            def __init__(self):
+                self.eff_dict = {}
+                self.pur_dict = {}
+                self.score_cuts = np.linspace(0,0.99,20)
+
+                for cut in self.score_cuts:
+                    self.eff_dict[cut] = []
+                    self.pur_dict[cut] = []
+
+            def add_event(self, event, target_mask):
+
+                true_mask = (event.y.bool() & target_mask).numpy()
+                n_true = float(sum(true_mask))
+
+                scores = event.scores.numpy()
+
+                for cut in self.score_cuts:
+                    positive = (scores > cut)
+
+                    n_true_positive = float(sum(positive & true_mask))
+                    n_positive = float(sum(positive))
+
+                    self.eff_dict[cut].append(n_true_positive / n_true if n_true > 0 else 0.0)
+                    self.pur_dict[cut].append(n_true_positive / n_positive if n_positive > 0 else 0.0)
+
+            def plot(self, ax):
+                for d, c, l in [(self.eff_dict, "tab:blue", "eff"), (self.pur_dict, "tab:orange", "pur")]:
+                    vals = np.array([ np.mean(l) for _, l in d.items() ])
+                    errs = np.array([ np.std(l) for _, l in d.items() ])
+
+                    ax.plot(self.score_cuts, vals, label=l, color=c)
+                    ax.fill_between(self.score_cuts, np.maximum(0, vals-errs), np.minimum(1, vals+errs), color=c, alpha=0.2)
+
+                ax.set_xlabel("score cut")
+                ax.set_ylabel("eff/pur")
+                ax.legend()
+                return ax
+
+
+        all_plotter, target_plotter = Plotter(), Plotter()
+
+        for event in tqdm(self.testset):
+            all_mask = torch.ones_like(event.y).bool()
+            target_mask = event.weights.bool()
+
+            all_plotter.add_event(event, all_mask)
+            target_plotter.add_event(event, target_mask)
+
+        fig, axes = plt.subplots(1,2)
+
+        axes[0] = all_plotter.plot(axes[0])
+        axes[1] = target_plotter.plot(axes[1])
+
+        axes[0].set_title("All hits")
+        axes[1].set_title("Target edges")
+        fig.suptitle(plot_config['title'])
+        fig.tight_layout()
+        fig.savefig(os.path.join(config["stage_dir"], "score_sweep.png"))
+
+
+
     def graph_region_efficiency_purity(self, plot_config, config):
         edge_truth, edge_regions, edge_positive  = [], [], []
         node_r, node_z, node_regions = [], [], []
