@@ -1,8 +1,17 @@
-import os, sys
-import logging
-import random
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
 
-import torch.nn as nn
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import torch
 import pandas as pd
 import numpy as np
@@ -25,11 +34,15 @@ from gnn4itk_cf.utils import make_mlp
 
 def load_reconstruction_df(graph):
     """Load the reconstructed tracks from a file."""
-    pids = torch.zeros(graph.hit_id.shape[0], dtype=torch.int64)
+    if hasattr(graph, "hit_id"):
+        hit_id = graph.hit_id
+    else:
+        hit_id = torch.arange(graph.num_nodes)
+    pids = torch.zeros(hit_id.shape[0], dtype=torch.int64)
     pids[graph.track_edges[0]] = graph.particle_id
     pids[graph.track_edges[1]] = graph.particle_id
 
-    return pd.DataFrame({"hit_id": graph.hit_id, "track_id": graph.labels, "particle_id": pids})
+    return pd.DataFrame({"hit_id": hit_id, "track_id": graph.labels, "particle_id": pids})
 
 def load_particles_df(graph):
     """Load the particles from a file."""
@@ -42,19 +55,19 @@ def load_particles_df(graph):
     return particles_df
 
 def get_matching_df(reconstruction_df, particles_df, min_track_length=1, min_particle_length=1):
-    
+
     # Get track lengths
     candidate_lengths = reconstruction_df.track_id.value_counts(sort=False)\
         .reset_index().rename(
-            columns={"index":"track_id", "track_id": "n_reco_hits"})
+            columns={"index": "track_id", "track_id": "n_reco_hits"})
 
     # Get true track lengths
     particle_lengths = reconstruction_df.drop_duplicates(subset=['hit_id']).particle_id.value_counts(sort=False)\
         .reset_index().rename(
-            columns={"index":"particle_id", "particle_id": "n_true_hits"})
+            columns={"index": "particle_id", "particle_id": "n_true_hits"})
 
     spacepoint_matching = reconstruction_df.groupby(['track_id', 'particle_id']).size()\
-        .reset_index().rename(columns={0:"n_shared"})
+        .reset_index().rename(columns={0: "n_shared"})
 
     spacepoint_matching = spacepoint_matching.merge(candidate_lengths, on=['track_id'], how='left')
     spacepoint_matching = spacepoint_matching.merge(particle_lengths, on=['particle_id'], how='left')
@@ -70,7 +83,7 @@ def calculate_matching_fraction(spacepoint_matching_df):
     spacepoint_matching_df = spacepoint_matching_df.assign(
         purity_reco=np.true_divide(spacepoint_matching_df.n_shared, spacepoint_matching_df.n_reco_hits))
     spacepoint_matching_df = spacepoint_matching_df.assign(
-        eff_true = np.true_divide(spacepoint_matching_df.n_shared, spacepoint_matching_df.n_true_hits))
+        eff_true=np.true_divide(spacepoint_matching_df.n_shared, spacepoint_matching_df.n_true_hits))
 
     return spacepoint_matching_df
 
@@ -81,15 +94,19 @@ def evaluate_labelled_graph(graph, matching_fraction=0.5, matching_style="ATLAS"
 
     if matching_fraction == 0.5:
         # Add a tiny bit of noise to the matching fraction to avoid double-matched tracks
-        matching_fraction += 0.00001
+        matching_fraction += 1e-6
 
     # Load the labelled graphs as reconstructed dataframes
     reconstruction_df = load_reconstruction_df(graph)
     particles_df = load_particles_df(graph)
 
     # Get matching dataframe
-    matching_df = get_matching_df(reconstruction_df, particles_df, min_track_length=min_track_length, min_particle_length=min_particle_length) 
-    matching_df["event_id"] = int(graph.event_id)
+    matching_df = get_matching_df(reconstruction_df, particles_df, min_track_length=min_track_length, min_particle_length=min_particle_length)
+    # Flatten event_id if it's a list
+    event_id = graph.event_id
+    while type(event_id) == list:
+        event_id = event_id[0]
+    matching_df["event_id"] = int(event_id)
 
     # calculate matching fraction
     matching_df = calculate_matching_fraction(matching_df)
@@ -108,17 +125,6 @@ def evaluate_labelled_graph(graph, matching_fraction=0.5, matching_style="ATLAS"
 # ------------- PLOTTING UTILS ----------------
 
 
-fontsize=16
-minor_size=14
-pt_min, pt_max = 1, 20
-default_pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
-default_pt_configs = {
-    'bins': default_pt_bins,
-    'histtype': 'step',
-    'lw': 2,
-    'log': False
-}
-
 default_eta_bins = np.arange(-4., 4.4, step=0.4)
 default_eta_configs = {
     'bins': default_eta_bins,
@@ -127,16 +133,21 @@ default_eta_configs = {
     'log': False
 }
 
-def plot_pt_eff(particles, save_path="track_reconstruction_eff_vs_pt.png"):
+def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.png"):
 
     pt = particles.pt.values
 
-    true_pt = pt[particles["is_reconstructable"]] / 1000
-    reco_pt = pt[particles["is_reconstructable"] & particles["is_reconstructed"]] / 1000
+    true_pt = pt[particles["is_reconstructable"]]
+    reco_pt = pt[particles["is_reconstructable"] & particles["is_reconstructed"]]
+
+    pt_min, pt_max = 1, 20
+    if pt_units == "MeV":
+        pt_min, pt_max = pt_min * 1000, pt_max * 1000
+    pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
 
     # Get histogram values of true_pt and reco_pt
-    true_vals, true_bins = np.histogram(true_pt, bins=default_pt_bins)
-    reco_vals, reco_bins = np.histogram(reco_pt, bins=default_pt_bins)
+    true_vals, true_bins = np.histogram(true_pt, bins=pt_bins)
+    reco_vals, reco_bins = np.histogram(reco_pt, bins=pt_bins)
 
     # Plot the ratio of the histograms as an efficiency
     eff, err = get_ratio(reco_vals, true_vals)
@@ -148,12 +159,12 @@ def plot_pt_eff(particles, save_path="track_reconstruction_eff_vs_pt.png"):
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
     # Add x and y labels
-    ax.set_xlabel('$p_T [GeV]$', fontsize=16)
+    ax.set_xlabel(f'$p_T [{pt_units}]$', fontsize=16)
     ax.set_ylabel('Efficiency', fontsize=16)
 
-    atlasify("Internal", 
-         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
+    atlasify("Internal",
+             r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+             r"$p_T > 1$GeV, $|\eta < 4$")
 
     # Save the plot
     fig.savefig(save_path)
