@@ -15,6 +15,7 @@
 import numpy as np
 import pandas as pd
 
+from scipy.spatial import distance_matrix
 
 # Function applied to groups in the case of noise or remove mode
 class NoiseFunctor:
@@ -56,6 +57,12 @@ class PseudoFunctor:
         #                    Here we want to cut
         #
 
+        pid = df.particle_id.to_numpy()[0]
+
+        # if pid == 468374361313771524:
+        # print(df)
+        # print("=============================")
+
         a = df.dr_dt.to_numpy() > 0
         a = np.concatenate(
             (
@@ -85,15 +92,25 @@ class PseudoFunctor:
             return df
 
         for lo, hi in zip(idxs[:-1], idxs[1:]):
+            # if pid == 468374361313771524:
+            #     print(self.current_pid)
+            #     print(df.iloc[lo:hi])
+            #     print("-------------------")
+
             assert self.current_pid < self.max_pid
 
             df.iloc[lo:hi, self.particle_id_loc] = self.current_pid
             self.current_pid += 1
 
+        # if pid == 468374361313771524:
+        #     exit()
+
         return df
 
 
-def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"):
+def loop_protection(
+    simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise", min_track_extent=None
+):
     """
     Do loop protection by calculating dr/dt, and assign particle_id 0
     """
@@ -102,8 +119,23 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
     simhits.sort_values(["particle_id", "hit_index"], inplace=True)
     simhits.reset_index(drop=True, inplace=True)
 
-    hits_no_particle = simhits[simhits.particle_id == 0]
-    hits_loop_protected = simhits[simhits.particle_id != 0]
+    # Which hits to exclude from loop protection. In any case, exclude hits with pid=0
+    ignore = simhits.particle_id == 0
+
+    # Add track extent criterion if given
+    if not min_track_extent is None:
+
+        def g(df):
+            x = df[["tx", "ty", "tz"]].to_numpy()
+            return distance_matrix(x, x).flatten().max()
+
+        extents = simhits.groupby("particle_id").apply(g)
+        particles_small_extent = extents[extents < 30].index
+
+        ignore = ignore | simhits.particle_id.isin(particles_small_extent)
+
+    hits_ignore = simhits[ignore]
+    hits_loop_protected = simhits[~ignore]
 
     # Add vertex info
     hits_loop_protected = hits_loop_protected.merge(
@@ -121,9 +153,9 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
     )
 
     if mode == "noise" or mode == "remove":
-        hits_loop_protected = hits_loop_protected.groupby("particle_id").apply(
-            NoiseFunctor(simhits)
-        )
+        hits_loop_protected = hits_loop_protected.groupby(
+            "particle_id", sort=False
+        ).apply(NoiseFunctor(simhits))
 
         if mode == "remove":
             index = hits_loop_protected[hits_loop_protected.particle_id == 0].index
@@ -132,7 +164,7 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
     if mode == "pseudo":
         f_pseudo = PseudoFunctor(simhits)
         hits_loop_protected = hits_loop_protected.groupby(
-            "particle_id", group_keys=False
+            "particle_id", group_keys=False, sort=False
         ).apply(f_pseudo)
 
         pseudo_particles = pd.DataFrame()
@@ -145,7 +177,7 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
                 hits_loop_protected.particle_id.isin(pseudo_particles.particle_id),
                 ["particle_id", "tx", "ty", "tz", "tt"],
             ]
-            .groupby("particle_id")
+            .groupby("particle_id", sort=False)
             .nth(0)
         )
 
@@ -155,15 +187,6 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
             pseudo_particles[v] = pseudo_particles.particle_id.map(
                 dict(zip(vertex_info.particle_id, vertex_info[t]))
             )
-
-        # print("vertex info shape", vertex_info.shape)
-        # print(vertex_info.head(3))
-        #
-        # pseudo_particles = pseudo_particles.merge(vertex_info, on="particle_id", how='left').rename(
-        #     columns={"tx": "vx", "ty": "vy", "tz": "vz", "tt": "vt"}
-        # )
-        #
-        # print("after merge",pseudo_particles.shape)
 
         for col in [
             c for c in particles.columns if c not in ["particle_id", "vx", "vy", "vz"]
@@ -177,6 +200,6 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
     # Drop columns that we created
     hits_loop_protected.drop(columns=["vx", "vy", "vz", "dr_dt"], inplace=True)
 
-    simhits = pd.concat((hits_no_particle, hits_loop_protected)).reset_index(drop=True)
+    simhits = pd.concat((hits_ignore, hits_loop_protected)).reset_index(drop=True)
 
     return simhits, particles

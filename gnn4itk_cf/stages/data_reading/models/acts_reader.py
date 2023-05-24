@@ -14,6 +14,8 @@
 
 import os
 import logging
+from itertools import chain, product, combinations
+
 import pandas as pd
 import numpy as np
 from torch.utils.data import random_split
@@ -107,11 +109,28 @@ class ActsReader(EventReader):
             assert self.config["readout_window"][0] < self.config["readout_window"][1]
 
         if "loop_protection" in self.config:
-            assert self.config["loop_protection"] in ["remove", "noise", "pseudo"]
+            assert self.config["loop_protection"]["mode"] in [
+                "remove",
+                "noise",
+                "pseudo",
+            ]
+            if "min_track_extent" in self.config["loop_protection"]:
+                assert self.config["loop_protection"]["min_track_extent"] > 0
+            else:
+                self.config["loop_protection"] = None
 
         # We cannot use both true hits and cell information
         if self.use_cell_information and self.config["use_truth_hits"]:
             raise RuntimeError("Cannot use both true hits and cell information")
+
+        # If we use custom track building
+        self.custom_track_building = (
+            "hit_index_based_track_building" in self.config
+            and self.config["hit_index_based_track_building"] == True
+        )
+
+        if self.custom_track_building:
+            logging.warning("Use custom track building based on 'hit_index'")
 
     def _build_single_csv(self, event, output_dir=None):
         event_id = event["event_id"]
@@ -147,7 +166,10 @@ class ActsReader(EventReader):
         # Do loop protection condionally
         if "loop_protection" in self.config:
             truth, particles = acts_utils.loop_protection(
-                truth, particles, self.config["loop_protection"]
+                truth,
+                particles,
+                mode=self.config["loop_protection"]["mode"],
+                min_track_extent=self.config["loop_protection"]["min_track_extent"],
             )
 
         # Remove particles with not associated hits
@@ -161,7 +183,9 @@ class ActsReader(EventReader):
             logging.info("Missing particle IDs, assign particle_id=0")
             truth.loc[~intersection_mask, "particle_id"] = 0
 
-        assert len(particles) + int(0 in truth.particle_id.array) == len(truth.particle_id.unique())
+        assert len(particles) + int(0 in truth.particle_id.array) == len(
+            truth.particle_id.unique()
+        )
 
         # Load & Process data
         truth = self._make_truth(event, truth)
@@ -237,6 +261,19 @@ class ActsReader(EventReader):
         """
         Calculate addtional information per particle
         """
+
+        # Add nhits information
+        particles["nhits"] = (
+            particles["particle_id"]
+            .map(truth.groupby("particle_id").size())
+            .fillna(0)
+            .astype(int)
+        )
+
+        # Remove particles with 0 hits
+        particles = particles[particles.nhits > 0].copy()
+
+        # only apply the following to valid particles
         is_valid = particles.particle_type != 0
 
         # Calculate the pT of the particle
@@ -257,14 +294,6 @@ class ActsReader(EventReader):
                 particles["pz"] / np.sqrt(particles["pt"] ** 2 + particles["pz"] ** 2)
             ),
             0.0,
-        )
-
-        # Add nhits information
-        particles["nhits"] = (
-            particles["particle_id"]
-            .map(truth.groupby("particle_id").size())
-            .fillna(0)
-            .astype(int)
         )
 
         # Calculate the radius of the particle
@@ -321,3 +350,72 @@ class ActsReader(EventReader):
 
         hits[["x", "y", "z"]] = global_pos
         return hits
+
+    def _build_true_tracks(self, hits):
+        """
+        This is a customized track building method that should overwrite the provided one by the framework.
+        The key difference is that the tracks are built using the hit_index and not the radius, which
+        should improve robustness for looping particles
+        """
+
+        if not self.custom_track_building:
+            return super()._build_true_tracks(hits)
+
+        required_cols = [
+            "particle_id",
+            "hit_id",
+            "x",
+            "y",
+            "z",
+            "vx",
+            "vy",
+            "vz",
+            "hit_index",
+        ]
+        assert all(
+            col in hits.columns for col in required_cols
+        ), "Need to add (particle_id, hit_id), (x,y,z) and (vx,vy,vz) features to hits dataframe in custom EventReader class"
+
+        signal = hits[(hits.particle_id != 0)]
+        signal = signal.sort_values("hit_index").reset_index(drop=False)
+
+        # Group by particle ID
+        if "module_columns" not in self.config or self.config["module_columns"] is None:
+            module_columns = [
+                "volume_id",
+                "layer_id",
+                "module_id",
+            ]
+        else:
+            module_columns = self.config["module_columns"]
+
+        signal_index_list = (
+            signal.groupby(
+                ["particle_id"] + module_columns,
+                sort=False,
+            )["index"]
+            .agg(lambda x: list(x))
+            .groupby(level=0)
+            .agg(lambda x: list(x))
+        )
+
+        track_index_edges = []
+        for row in signal_index_list.values:
+            for i, j in zip(row[:-1], row[1:]):
+                track_index_edges.extend(list(product(i, j)))
+
+        track_index_edges = np.array(track_index_edges).T
+        track_edges = hits.hit_id.values[track_index_edges]
+
+        assert (
+            hits[hits.hit_id.isin(track_edges.flatten())].particle_id == 0
+        ).sum() == 0, "There are hits in the track edges that are noise"
+
+        track_features = self._get_track_features(hits, track_index_edges, track_edges)
+
+        # Remap
+        track_edges, track_features, hits = self.remap_edges(
+            track_edges, track_features, hits
+        )
+
+        return track_edges, track_features, hits
