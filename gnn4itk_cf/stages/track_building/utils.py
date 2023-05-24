@@ -28,6 +28,7 @@ from cugraph.structure.symmetrize import symmetrize
 import cudf
 import cupy as cp
 import frnn
+import torch.nn as nn
 from gnn4itk_cf.utils import make_mlp
 
 # ------------- MATCHING UTILS ----------------

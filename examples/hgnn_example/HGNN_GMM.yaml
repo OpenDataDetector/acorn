@@ -33,14 +33,6 @@ weighting:
       nhits: [5, .inf]
       primary: True
       pdgId: [not_in, [11, -11]]
-      
-weight_leak: 0.0005
-weight_min: 0.
-pt_interval: 500.
-ptcut: 1000.
-n_hits: 5 
-primary: True
-log_weight_ratio: 0
 
 # Number of iterations
 n_interaction_graph_iters: 6 
