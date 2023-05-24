@@ -130,8 +130,7 @@ def test_cell_information(tmp_path, true_hits):
     )
 
 
-@pytest.mark.parametrize("loop_protection_mode", ["remove", "noise", "pseudo"])
-def test_loop_protection(tmp_path, loop_protection_mode):
+def helper_test_loop_protection(tmp_path, loop_protection_mode):
     config = common_config.copy()
     config["use_truth_hits"] = False
     config["stage_dir"] = tmp_path
@@ -144,13 +143,34 @@ def test_loop_protection(tmp_path, loop_protection_mode):
     test_particles = pd.read_csv(
         Path(tmp_path) / "trainset/event000000000-particles.csv"
     )
+    test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000000-truth.csv")
+
+    # if loop_protection_mode == "pseudo":
+    #     import matplotlib.pyplot as plt
+    #     det = pd.read_csv(data_dir/"detectors.csv")
+    #     ref_truth = pd.read_csv(data_dir / "looper1" / "event000000000-hits.csv").sort_values("index")
+    #     fig, ax = plt.subplots(1,2)
+    #     ax[0].scatter(det.cz, np.hypot(det.cx, det.cy), color='lightgrey', s=10)
+    #     ax[1].scatter(det.cx, det.cy, color='lightgrey', s=10)
+    #
+    #     ax[0].plot(ref_truth.tz, np.hypot(ref_truth.tx, ref_truth.ty), ":.", color='black')
+    #     ax[1].plot(ref_truth.tx,ref_truth.ty, ":.", color='black')
+    #
+    #
+    #     for pid, df in test_truth.groupby("particle_id"):
+    #         ax[0].plot(df.z, np.hypot(df.x, df.y), "-x")
+    #         ax[1].plot(df.x,df.y, "-x")
+    #
+    #     ax[0].set_xlim(-1500,1500)
+    #     ax[0].set_ylim(0, 200)
+    #     ax[1].set_xlim(-200, 200)
+    #     ax[1].set_ylim(-200, 200)
+    #     plt.show()
 
     if loop_protection_mode == "pseudo":
-        assert len(test_particles) == 3
+        assert len(test_particles) == 2
     else:
         assert len(test_particles) == 1
-
-    test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000000-truth.csv")
 
     if loop_protection_mode == "remove":
         assert len(test_truth) == 5
@@ -170,11 +190,16 @@ def test_loop_protection(tmp_path, loop_protection_mode):
     if loop_protection_mode == "noise":
         assert len(pids) == 1 and pids[0] == 0
     if loop_protection_mode == "pseudo":
-        assert len(pids) == 2 and (pids != 0).all()
+        assert len(pids) == 1 and pids[0] != 0
 
     reader._build_single_pyg_event(
         make_event_dict("000000000", tmp_path), output_dir=tmp_path
     )
+
+
+@pytest.mark.parametrize("loop_protection_mode", ["remove", "noise", "pseudo"])
+def test_loop_protection(tmp_path, loop_protection_mode):
+    helper_test_loop_protection(tmp_path, loop_protection_mode)
 
 
 # @pytest.mark.parametrize("loop_protection_mode", ["remove", "noise"])
@@ -236,6 +261,7 @@ def test_random_event(tmp_path):
     config["use_truth_hits"] = true_hits
     config["stage_dir"] = tmp_path
     config["input_dir"] = str(data_dir / "event2")
+    config["loop_protection"] = "pseudo"
 
     reader = ActsReader(config)
 

@@ -42,7 +42,9 @@ class PseudoFunctor:
         self.max_pid = np.iinfo(np.uint64).max
 
     def __call__(self, df):
-        # To only cut in at the sign change of dR/dt +1 -> -1 (at the edge of the detector), but not when a particle goes through the origin (-1 -> +1):
+        # To only cut in at the sign change of dR/dt +1 -> -1 (at the edge of the detector),
+        # but not when a particle goes through the origin (-1 -> +1):
+        #
         # Assume dR/dt for 7 hit particle
         # +1|---  --
         #   |
@@ -71,10 +73,10 @@ class PseudoFunctor:
         )
 
         # With this wie get only (true, true)
-        # c = np.logical_not(np.logical_and(a, b))
+        c = np.logical_and(a, b)
 
-        # If we also want to cut at the origin, we need to get (false, false) AND (true, true)
-        c = np.logical_not(np.logical_xor(a, b))
+        # If we also want to cut particles passing through the origin, we need to get (false, false) AND (true, true)
+        # c = np.logical_not(np.logical_xor(a, b))
 
         (idxs,) = np.nonzero(c)
         idxs = np.append(idxs, len(df))
@@ -111,9 +113,12 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
 
     # Actually, dr/dt is (x * v_x + y * v_y) / r, but we only care about the sign here, so we omit all constants
     hits_loop_protected["dr_dt"] = (
-        (hits_loop_protected["tx"] - hits_loop_protected["vx"]) * hits_loop_protected["tpx"]
-        + (hits_loop_protected["ty"] - hits_loop_protected["vy"]) * hits_loop_protected["tpy"]
-    )
+        hits_loop_protected["tx"] - hits_loop_protected["vx"]
+    ) * hits_loop_protected["tpx"] + (
+        hits_loop_protected["ty"] - hits_loop_protected["vy"]
+    ) * hits_loop_protected[
+        "tpy"
+    ]
 
     if mode == "noise" or mode == "remove":
         hits_loop_protected = hits_loop_protected.groupby("particle_id").apply(
@@ -126,18 +131,31 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
 
     if mode == "pseudo":
         f_pseudo = PseudoFunctor(simhits)
-        hits_loop_protected = hits_loop_protected.groupby("particle_id").apply(f_pseudo).reset_index(drop=True)
+        hits_loop_protected = hits_loop_protected.groupby(
+            "particle_id", group_keys=False
+        ).apply(f_pseudo)
 
         pseudo_particles = pd.DataFrame()
         pseudo_particles["particle_id"] = np.arange(
             f_pseudo.start_pid, f_pseudo.current_pid + 1, dtype=np.uint64
         )
 
-        # vertex_info = hits_loop_protected.loc[ hits_loop_protected.particle_id.isin(pseudo_particles.particle_id), ["particle_id", "tx", "ty", "tz", "tt"] ].groupby("particle_id").nth(0)
-        #
-        # pseudo_particles = pseudo_particles.merge(vertex_info, on="particle_id").rename(columns={"tx": "vx", "ty": "vy", "tz": "vz", "tt": "vt"})
+        vertex_info = (
+            hits_loop_protected.loc[
+                hits_loop_protected.particle_id.isin(pseudo_particles.particle_id),
+                ["particle_id", "tx", "ty", "tz", "tt"],
+            ]
+            .groupby("particle_id")
+            .nth(0)
+        )
 
-        for col in [c for c in particles.columns if c not in ["particle_id"] ]: #, "vx", "vy", "vz"] ]:
+        pseudo_particles = pseudo_particles.merge(vertex_info, on="particle_id").rename(
+            columns={"tx": "vx", "ty": "vy", "tz": "vz", "tt": "vt"}
+        )
+
+        for col in [
+            c for c in particles.columns if c not in ["particle_id"]
+        ]:  # , "vx", "vy", "vz"] ]:
             pseudo_particles[col] = np.zeros(len(pseudo_particles))
 
         pseudo_particles = pseudo_particles.astype(particles.dtypes)
