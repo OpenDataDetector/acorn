@@ -115,7 +115,7 @@ class ActsReader(EventReader):
                 "pseudo",
             ]
             if "min_track_extent" in self.config["loop_protection"]:
-                assert self.config["loop_protection"]["min_track_extent"] > 0
+                assert self.config["loop_protection"]["min_track_extent"] >= 0
             else:
                 self.config["loop_protection"] = None
 

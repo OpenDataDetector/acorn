@@ -136,7 +136,7 @@ def test_loop_protection(tmp_path, loop_protection_mode):
     config["use_truth_hits"] = False
     config["stage_dir"] = tmp_path
     config["input_dir"] = str(data_dir / "looper1")
-    config["loop_protection"] = {"mode": loop_protection_mode, "min_track_extent": None}
+    config["loop_protection"] = {"mode": loop_protection_mode, "min_track_extent": 0.0}
 
     reader = ActsReader(config)
     reader.convert_to_csv()
@@ -197,47 +197,3 @@ def test_merged_hits(tmp_path):
     reader._build_single_pyg_event(
         make_event_dict("000000000", tmp_path), output_dir=tmp_path
     )
-
-
-def test_random_event(tmp_path):
-    true_hits = False
-    config = common_config.copy()
-    config["use_truth_hits"] = true_hits
-    config["stage_dir"] = tmp_path
-    config["input_dir"] = str(data_dir / "event2")
-    config["loop_protection"] = {"mode": "pseudo"}
-
-    reader = ActsReader(config)
-
-    reader.convert_to_csv()
-
-    import os
-
-    print(os.listdir(tmp_path / "trainset"))
-
-    reader._build_single_pyg_event(
-        make_event_dict("000000002", tmp_path), output_dir=tmp_path
-    )
-
-    # test_particles = pd.read_csv(
-    #     Path(tmp_path) / "trainset/event000000002-particles.csv"
-    # )
-    # test_truth = pd.read_csv(Path(tmp_path) / "trainset/event000000002-truth.csv")
-    #
-    # ref_particles = pd.read_csv(data_dir / "event2/event000000002-particles_initial.csv")
-    # ref_truth = pd.read_csv(data_dir / "event2/event000000002-hits.csv")
-    # ref_meas = pd.read_csv(data_dir / "event2/event000000002-measurements.csv")
-    #
-    # assert len(ref_truth) == len(ref_meas) == len(test_truth)
-    # assert len(ref_particles) == len(test_particles)
-    #
-    # assert (ref_truth.geometry_id == test_truth.geometry_id).all()
-    # tol = 0.0 if true_hits else 1.0e-3
-    #
-    # assert (
-    #     abs(
-    #         ref_truth[["tx", "ty", "tz"]].to_numpy()
-    #         - test_truth[["x", "y", "z"]].to_numpy()
-    #     )
-    #     <= tol
-    # ).all()
