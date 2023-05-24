@@ -86,6 +86,7 @@ class PseudoFunctor:
 
         for lo, hi in zip(idxs[:-1], idxs[1:]):
             assert self.current_pid < self.max_pid
+
             df.iloc[lo:hi, self.particle_id_loc] = self.current_pid
             self.current_pid += 1
 
@@ -106,19 +107,18 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
 
     # Add vertex info
     hits_loop_protected = hits_loop_protected.merge(
-        particles[["particle_id", "vx", "vy"]],
+        particles[["particle_id", "vx", "vy", "vz"]],
         on="particle_id",
         how="left",
     )
 
-    # Actually, dr/dt is (x * v_x + y * v_y) / r, but we only care about the sign here, so we omit all constants
+    # Actually, dr/dt is (x * p_x/m + y * p_y/m) / r, but we only care about the sign here,
+    # so we omit all constants. Also translate the position by the vertex position.
     hits_loop_protected["dr_dt"] = (
-        hits_loop_protected["tx"] - hits_loop_protected["vx"]
-    ) * hits_loop_protected["tpx"] + (
-        hits_loop_protected["ty"] - hits_loop_protected["vy"]
-    ) * hits_loop_protected[
-        "tpy"
-    ]
+        (hits_loop_protected.tx - hits_loop_protected.vx) * hits_loop_protected.tpx
+        + (hits_loop_protected.ty - hits_loop_protected.vy) * hits_loop_protected.tpy
+        # + (hits_loop_protected.tz - hits_loop_protected.vz) * hits_loop_protected.tpz
+    )
 
     if mode == "noise" or mode == "remove":
         hits_loop_protected = hits_loop_protected.groupby("particle_id").apply(
@@ -137,7 +137,7 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
 
         pseudo_particles = pd.DataFrame()
         pseudo_particles["particle_id"] = np.arange(
-            f_pseudo.start_pid, f_pseudo.current_pid + 1, dtype=np.uint64
+            f_pseudo.start_pid, f_pseudo.current_pid, dtype=np.uint64
         )
 
         vertex_info = (
@@ -149,13 +149,25 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
             .nth(0)
         )
 
-        pseudo_particles = pseudo_particles.merge(vertex_info, on="particle_id").rename(
-            columns={"tx": "vx", "ty": "vy", "tz": "vz", "tt": "vt"}
-        )
+        for c in ["x", "y", "z", "t"]:
+            v = "v" + c
+            t = "t" + c
+            pseudo_particles[v] = pseudo_particles.particle_id.map(
+                dict(zip(vertex_info.particle_id, vertex_info[t]))
+            )
+
+        # print("vertex info shape", vertex_info.shape)
+        # print(vertex_info.head(3))
+        #
+        # pseudo_particles = pseudo_particles.merge(vertex_info, on="particle_id", how='left').rename(
+        #     columns={"tx": "vx", "ty": "vy", "tz": "vz", "tt": "vt"}
+        # )
+        #
+        # print("after merge",pseudo_particles.shape)
 
         for col in [
-            c for c in particles.columns if c not in ["particle_id"]
-        ]:  # , "vx", "vy", "vz"] ]:
+            c for c in particles.columns if c not in ["particle_id", "vx", "vy", "vz"]
+        ]:
             pseudo_particles[col] = np.zeros(len(pseudo_particles))
 
         pseudo_particles = pseudo_particles.astype(particles.dtypes)
@@ -163,7 +175,7 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
         particles = pd.concat((particles, pseudo_particles), ignore_index=True)
 
     # Drop columns that we created
-    hits_loop_protected.drop(columns=["vx", "vy", "dr_dt"], inplace=True)
+    hits_loop_protected.drop(columns=["vx", "vy", "vz", "dr_dt"], inplace=True)
 
     simhits = pd.concat((hits_no_particle, hits_loop_protected)).reset_index(drop=True)
 

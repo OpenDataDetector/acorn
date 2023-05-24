@@ -160,7 +160,8 @@ class ActsReader(EventReader):
         if not all(intersection_mask):
             logging.info("Missing particle IDs, assign particle_id=0")
             truth.loc[~intersection_mask, "particle_id"] = 0
-            assert len(particles) + 1 == len(np.unique(truth.particle_id))
+
+        assert len(particles) + int(0 in truth.particle_id.array) == len(truth.particle_id.unique())
 
         # Load & Process data
         truth = self._make_truth(event, truth)
