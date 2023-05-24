@@ -42,7 +42,19 @@ class PseudoFunctor:
         self.max_pid = np.iinfo(np.uint64).max
 
     def __call__(self, df):
-        a = df.dr_dt.to_numpy() < 0
+        # To only cut in at the sign change of dR/dt +1 -> -1 (at the edge of the detector), but not when a particle goes through the origin (-1 -> +1):
+        # Assume dR/dt for 7 hit particle
+        # +1|---  --
+        #   |
+        # -1|   --
+        #
+        # dR/dt < 0:    [ F   F   F   T   T   F   F ](F)
+        # dR/dt > 0:     (T)[ T   T   T   F   F   T   T ]
+        #                             ^
+        #                    Here we want to cut
+        #
+
+        a = df.dr_dt.to_numpy() > 0
         a = np.concatenate(
             (
                 [a[0]],
@@ -50,7 +62,7 @@ class PseudoFunctor:
             )
         )
 
-        b = df.dr_dt.to_numpy() > 0
+        b = df.dr_dt.to_numpy() < 0
         b = np.concatenate(
             (
                 b,
@@ -58,7 +70,10 @@ class PseudoFunctor:
             )
         )
 
-        # we want to get (false, false) AND (true, true)
+        # With this wie get only (true, true)
+        # c = np.logical_not(np.logical_and(a, b))
+
+        # If we also want to cut at the origin, we need to get (false, false) AND (true, true)
         c = np.logical_not(np.logical_xor(a, b))
 
         (idxs,) = np.nonzero(c)
@@ -87,11 +102,17 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
     hits_no_particle = simhits[simhits.particle_id == 0]
     hits_loop_protected = simhits[simhits.particle_id != 0]
 
+    # Add vertex info
+    hits_loop_protected = hits_loop_protected.merge(
+        particles[["particle_id", "vx", "vy"]],
+        on="particle_id",
+        how="left",
+    )
+
     # Actually, dr/dt is (x * v_x + y * v_y) / r, but we only care about the sign here, so we omit all constants
-    # TODO Take vertex position into account and do not assume (0,0)
     hits_loop_protected["dr_dt"] = (
-        hits_loop_protected["tx"] * hits_loop_protected["tpx"]
-        + hits_loop_protected["ty"] * hits_loop_protected["tpy"]
+        (hits_loop_protected["tx"] - hits_loop_protected["vx"]) * hits_loop_protected["tpx"]
+        + (hits_loop_protected["ty"] - hits_loop_protected["vy"]) * hits_loop_protected["tpy"]
     )
 
     if mode == "noise" or mode == "remove":
@@ -105,26 +126,27 @@ def loop_protection(simhits: pd.DataFrame, particles: pd.DataFrame, mode="noise"
 
     if mode == "pseudo":
         f_pseudo = PseudoFunctor(simhits)
-        hits_loop_protected = hits_loop_protected.groupby("particle_id").apply(f_pseudo)
+        hits_loop_protected = hits_loop_protected.groupby("particle_id").apply(f_pseudo).reset_index(drop=True)
 
         pseudo_particles = pd.DataFrame()
         pseudo_particles["particle_id"] = np.arange(
-            f_pseudo.start_pid, f_pseudo.current_pid + 1
+            f_pseudo.start_pid, f_pseudo.current_pid + 1, dtype=np.uint64
         )
 
-        cols = list(particles.columns)
-        cols.remove("particle_id")
+        # vertex_info = hits_loop_protected.loc[ hits_loop_protected.particle_id.isin(pseudo_particles.particle_id), ["particle_id", "tx", "ty", "tz", "tt"] ].groupby("particle_id").nth(0)
+        #
+        # pseudo_particles = pseudo_particles.merge(vertex_info, on="particle_id").rename(columns={"tx": "vx", "ty": "vy", "tz": "vz", "tt": "vt"})
 
-        for col in [c for c in particles.columns if c != "particle_id"]:
+        for col in [c for c in particles.columns if c not in ["particle_id"] ]: #, "vx", "vy", "vz"] ]:
             pseudo_particles[col] = np.zeros(len(pseudo_particles))
 
         pseudo_particles = pseudo_particles.astype(particles.dtypes)
 
         particles = pd.concat((particles, pseudo_particles), ignore_index=True)
 
-    simhits = (
-        pd.concat((hits_no_particle, hits_loop_protected)).reset_index(drop=True)
-        # .drop(columns="dr_dt")
-    )
+    # Drop columns that we created
+    hits_loop_protected.drop(columns=["vx", "vy", "dr_dt"], inplace=True)
+
+    simhits = pd.concat((hits_no_particle, hits_loop_protected)).reset_index(drop=True)
 
     return simhits, particles
