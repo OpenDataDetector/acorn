@@ -129,8 +129,11 @@ class ActsReader(EventReader):
             and self.config["hit_index_based_track_building"] == True
         )
 
-        if self.custom_track_building:
-            logging.warning("Use custom track building based on 'hit_index'")
+        if not self.custom_track_building:
+            logging.warning(
+                "Use radius-based track building. To use more robust hit-index "
+                "based track building, set `hit_index_based_track_building: True`"
+            )
 
     def _build_single_csv(self, event, output_dir=None):
         event_id = event["event_id"]
