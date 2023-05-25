@@ -35,10 +35,10 @@ class NoiseFunctor:
 
 # Function applied to groups in the case of pseudo particles
 class PseudoFunctor:
-    def __init__(self, simhits):
+    def __init__(self, particles, simhits):
         self.particle_id_loc = simhits.columns.get_loc("particle_id")
 
-        self.start_pid = max(simhits.particle_id) + 1
+        self.start_pid = max(particles.particle_id) + 1
         self.current_pid = self.start_pid
         self.max_pid = np.iinfo(np.uint64).max
 
@@ -162,7 +162,7 @@ def loop_protection(
             hits_loop_protected.drop(index, axis="index", inplace=True)
 
     if mode == "pseudo":
-        f_pseudo = PseudoFunctor(simhits)
+        f_pseudo = PseudoFunctor(particles, simhits)
         hits_loop_protected = hits_loop_protected.groupby(
             "particle_id", group_keys=False, sort=False
         ).apply(f_pseudo)

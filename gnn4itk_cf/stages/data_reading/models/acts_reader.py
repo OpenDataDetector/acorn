@@ -135,6 +135,11 @@ class ActsReader(EventReader):
                 "based track building, set `hit_index_based_track_building: True`"
             )
 
+        self.dtypes_dict = {
+            "geometry_id": np.uint64,
+            "particle_id": np.uint64,
+        }
+
     def _build_single_csv(self, event, output_dir=None):
         event_id = event["event_id"]
         particles_file_exists = os.path.exists(
@@ -150,7 +155,7 @@ class ActsReader(EventReader):
             return
 
         # Load truth
-        truth = pd.read_csv(event[self.simhit_stem]).rename(
+        truth = pd.read_csv(event[self.simhit_stem], dtype=self.dtypes_dict).rename(
             columns={"index": "hit_index"}
         )
 
@@ -164,7 +169,7 @@ class ActsReader(EventReader):
             )
 
         # Load particles
-        particles = pd.read_csv(event[self.particles_stem])
+        particles = pd.read_csv(event[self.particles_stem], dtype=self.dtypes_dict)
 
         # Do loop protection condionally
         if "loop_protection" in self.config:
@@ -186,11 +191,12 @@ class ActsReader(EventReader):
             logging.info("Missing particle IDs, assign particle_id=0")
             truth.loc[~intersection_mask, "particle_id"] = 0
 
-        if len(particles) + int(0 in truth.particle_id.array) != len(truth.particle_id.unique()):
-            logging.warning(f"Inconsistency for {event_id}: {len(particles) + int(0 in truth.particle_id.array)} particles, but {len(truth.particle_id.unique())} particle-IDs in hits")
-        #assert len(particles) + int(0 in truth.particle_id.array) == len(
-        #    truth.particle_id.unique()
-        #)
+        if len(particles) + int(0 in truth.particle_id.array) != len(
+            truth.particle_id.unique()
+        ):
+            logging.warning(
+                f"Inconsistency for {event_id}: {len(particles) + int(0 in truth.particle_id.array)} particles, but {len(truth.particle_id.unique())} particle-IDs in hits"
+            )
 
         # Load & Process data
         truth = self._make_truth(event, truth)
@@ -199,6 +205,7 @@ class ActsReader(EventReader):
         # Check for NaN
         assert not pd.isnull(particles).any().any()
         assert not pd.isnull(truth).any().any()
+        assert len(particles) == len(particles.particle_id.unique())
 
         # Save to CSV
         truth.to_csv(
