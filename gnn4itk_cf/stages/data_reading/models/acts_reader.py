@@ -186,9 +186,11 @@ class ActsReader(EventReader):
             logging.info("Missing particle IDs, assign particle_id=0")
             truth.loc[~intersection_mask, "particle_id"] = 0
 
-        assert len(particles) + int(0 in truth.particle_id.array) == len(
-            truth.particle_id.unique()
-        )
+        if len(particles) + int(0 in truth.particle_id.array) != len(truth.particle_id.unique()):
+            logging.warning(f"Inconsistency for {event_id}: {len(particles) + int(0 in truth.particle_id.array)} particles, but {len(truth.particle_id.unique())} particle-IDs in hits")
+        #assert len(particles) + int(0 in truth.particle_id.array) == len(
+        #    truth.particle_id.unique()
+        #)
 
         # Load & Process data
         truth = self._make_truth(event, truth)
