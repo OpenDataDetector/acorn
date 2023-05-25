@@ -70,6 +70,7 @@ class TrackBuildingStage:
         """
 
         # if stage == "fit":
+        stage="test"
         for data_name, data_num in zip(["trainset", "valset", "testset"], self.hparams["data_split"]):
             if data_num > 0:
                 dataset = self.dataset_class(input_dir, data_name, data_num, stage, self.hparams)

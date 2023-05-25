@@ -71,7 +71,7 @@ class HeteroEdgeEncoder(torch.nn.Module):
             for region0, region1 in combinations_with_replacement(region_ids, r=2):
                 encoders[(region0['name'], 'to', region1['name']) ] = encoders[(region1['name'], 'to', region0['name'])] = encoder
         else:
-            for region0, region1 in combinations_with_replacement(self.hparams['region_ids'], r=2):
+            for region0, region1 in combinations_with_replacement(region_ids, r=2):
                 encoder = make_mlp(
                     input_dim,
                     [hparams["hidden"]] * hparams["nb_edge_layer"],
@@ -81,6 +81,10 @@ class HeteroEdgeEncoder(torch.nn.Module):
                     hidden_activation=hparams["hidden_activation"],
                 )
                 encoders[ get_string_edge_type(region0['name'], 'to', region1['name']) ] = encoders[ get_string_edge_type(region1['name'], 'to', region0['name']) ] = encoder
+            if self.hparams.get('simplified_edge_conv'):
+                for region0, region1 in product(region_ids, region_ids):
+                    if region0['name'] == region1['name']: continue
+                    encoders[get_string_edge_type(region0['name'], 'to', region1['name'])] = encoders[get_string_edge_type(region0['name'], 'to', region0['name'])]
         self.encoders=nn.ModuleDict(encoders)
 
     def forward(self, x_dict, edge_index_dict, edge_dict={}, *args, **kwargs):
@@ -96,6 +100,8 @@ class HeteroEdgeEncoder(torch.nn.Module):
                     x_in,
                     edge_dict[edge_type]
                 ], dim=-1)
-            network = partial(checkpoint, self.encoders[ get_string_edge_type(*edge_type) ],  use_reentrant=False) if self.hparams.get('checkpoint') else self.encoders[get_string_edge_type(*edge_type)]
+            network = self.encoders[get_string_edge_type(*edge_type)]
+            if self.hparams['checkpoint']:
+                network = partial(checkpoint, self.encoders[ get_string_edge_type(*edge_type) ],  use_reentrant=False)
             edge_dict[edge_type] = network(x_in)
         return edge_dict

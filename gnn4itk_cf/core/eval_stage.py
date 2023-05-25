@@ -75,7 +75,7 @@ def evaluate(config_file, checkpoint_path=None):
         checkpoint_config = torch.load(checkpoint_path, map_location=torch.device("cpu"))["hyper_parameters"]
         config = {**checkpoint_config, **config}
 
-    stage_module.evaluate(config)
+    stage_module.evaluate(config, checkpoint_path)
 
 if __name__ == "__main__":
     main()

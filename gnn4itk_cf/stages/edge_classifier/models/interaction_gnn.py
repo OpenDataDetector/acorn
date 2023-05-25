@@ -428,7 +428,6 @@ class HeteroInteractionGNN(InteractionGNN):
         self.edge_networks = self.make_updater(EdgeUpdater, HeteroEdgeConv)
         self.output_edge_classifier = self.make_coding_module(HeteroEdgeDecoder)
 
-
     def setup(self, stage="fit"):
         """
         The setup logic of the stage.
@@ -463,7 +462,7 @@ class HeteroInteractionGNN(InteractionGNN):
         if self.hparams.get('simplified_edge_conv'):
             for region0, region1 in product(hparams['region_ids'], hparams['region_ids']):
                 if region0['name'] == region1['name']: continue
-                convs[region0['name'], 'to', region1['name']] = convs[(region0['name'], 'to', region0['name'])]
+                convs[(region0['name'], 'to', region1['name'])] = convs[(region0['name'], 'to', region0['name'])]
         return conv_class(convs, aggr=hparams.get('modulewise_aggregation', 'sum'))
 
     def make_updater(self, msg_passing_class, conv_class, params={}):
@@ -481,7 +480,6 @@ class HeteroInteractionGNN(InteractionGNN):
                 module_convs.append(conv)
         
         return module_convs
-
 
     def forward(self, batch, **kwargs):
         x_dict = batch.input_node_features_dict
@@ -526,9 +524,6 @@ class HeteroInteractionGNN(InteractionGNN):
         
         return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach(), 'batch': batch}
     
-    # def validation_epoch_end(self, outputs):
-
-    #     return
 
 
 

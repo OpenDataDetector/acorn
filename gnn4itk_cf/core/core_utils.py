@@ -93,9 +93,10 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
 
     filename_suffix = str(logger.experiment.id) if (hasattr(logger, "experiment") and logger.experiment.id is not None) else ""
     checkpoint_module = ModelCheckpoint
+    filename = "best-" + filename_suffix + "-{" + metric_to_monitor + ":5f}"
     checkpoint_callback = checkpoint_module(
         dirpath=os.path.join(config['stage_dir'], "artifacts"),
-        filename=f"best-{filename_suffix}",
+        filename=filename,
         monitor=metric_to_monitor, 
         mode=metric_mode, 
         save_top_k=-1, 

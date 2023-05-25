@@ -28,11 +28,11 @@ from tqdm import tqdm
 from atlasify import atlasify
 import matplotlib.pyplot as plt
 from sklearn.metrics import roc_curve, auc
-import pdb
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers, plot_eff_pur_region, get_condition_lambda
+from gnn4itk_cf.stages.graph_construction.models.utils import graph_intersection
 
 # TODO: What is this for??
 torch.multiprocessing.set_sharing_strategy('file_system')
@@ -178,47 +178,23 @@ class EdgeClassifierStage(LightningModule):
     def shared_evaluation(self, batch, batch_idx):
         
         output = self(batch)
-        loss = self.loss_function(output, batch)   
+        loss = self.loss_function(output, batch)
+        batch.output = output.detach() 
 
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
         
-        return {"loss": loss.detach(), "all_truth": all_truth, "target_truth": target_truth, "output": output.detach()}
-
-    def on_validation_epoch_start(self, *args, **kwargs):
-        self.val_loss = []
+        return {"loss": loss.detach(), "all_truth": all_truth, "target_truth": target_truth, "output": output.detach(), 'batch': batch}
 
     def validation_step(self, batch, batch_idx):
         
         output_dict = self.shared_evaluation(batch, batch_idx)
         self.log_metrics( output_dict['output'], output_dict['all_truth'], output_dict['target_truth'], output_dict['loss'] )
-        self.val_loss.append(output_dict['loss'].detach())
-        self.log("val_loss", output_dict['loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
-
-        # return output_dict
-        
+        self.log("val_loss", output_dict['loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)        
 
     def test_step(self, batch, batch_idx):
 
         return self.shared_evaluation(batch, batch_idx)
-
-    # def on_train_epoch_start(self, *args, **kwargs):
-    #     print("Start training epoch")
-
-    # def on_validation_epoch_end(self):
-
-    #     val_losses = self.val_loss
-    #     val_loss = sum(val_losses) / len(val_losses)
-    #     self.log('val_loss', val_loss.detach().cpu().item(), on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
-    #     del self.val_loss
-
-        # if len(outputs) > 0:
-        #     loss = torch.stack([x["loss"] for x in outputs]).mean()
-        #     output = torch.cat([x["output"] for x in outputs])
-        #     all_truth = torch.cat([x["all_truth"] for x in outputs])
-        #     target_truth = torch.cat([x["target_truth"] for x in outputs])
-
-        #     self.log_metrics(output, all_truth, target_truth, loss)
 
     def log_metrics(self, output, all_truth, target_truth, loss):
 
@@ -234,11 +210,13 @@ class EdgeClassifierStage(LightningModule):
         target_auc = roc_auc_score(
             target_truth.bool().cpu().detach(), torch.sigmoid(output).cpu().detach()
         )
+        true_and_fake_positive = edge_positive - (preds & (~ target_truth) & all_truth).sum().float()
 
         # Eff, pur, auc
         target_eff = target_true_positive / target_true
         target_pur = target_true_positive / edge_positive
         total_pur = all_true_positive / edge_positive
+        purity = target_true_positive / true_and_fake_positive
         current_lr = self.optimizers().param_groups[0]["lr"]
 
         self.log_dict(
@@ -247,6 +225,7 @@ class EdgeClassifierStage(LightningModule):
                 "eff": target_eff,
                 "target_pur": target_pur,
                 "total_pur": total_pur,
+                "pur": purity,
                 "auc": target_auc,
             },  # type: ignore
             sync_dist=True,
@@ -257,8 +236,6 @@ class EdgeClassifierStage(LightningModule):
 
         return preds
 
-    # def on_train_start(self):
-    #     self.optimizers().param_groups = self.optimizers()._optimizer.param_groups
     def on_train_start(self):
         self.trainer.strategy.optimizers = [self.trainer.lr_scheduler_configs[0].scheduler.optimizer]
 
@@ -313,30 +290,46 @@ class EdgeClassifierStage(LightningModule):
         if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
             return
         eval_dict = self.shared_evaluation(batch, batch_idx)
-        output = eval_dict['loss']    
+        output = eval_dict['output']
         batch = eval_dict['batch']
         self.save_edge_scores(batch, output, dataset)
 
-    def save_edge_scores(self, event, output, dataset):
+    # def on_predict_batch_end(self, outputs: dict, batch, batch_idx, dataloader_idx=0):
+    #     if outputs is None: return
+    #     event = outputs['batch']
+    #     event.scores = torch.sigmoid(outputs['output'])
+    #     datatype = self.datasets[dataloader_idx].data_name
+    #     event.truth_map = graph_intersection(event.edge_index, event.track_edges, return_y_pred=False, return_y_truth=False, return_truth_to_pred=True)
+    #     event.config.append(self.hparams)
+    #     os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
+    #     torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id}.pyg"))
+    #     del outputs, event
+    #     return
 
+
+    def save_edge_scores(self, event, output, dataset):
         event.scores = torch.sigmoid(output)
         event = dataset.unscale_features(event)
 
         event.config.append(self.hparams)
+        event.truth_map = graph_intersection(event.edge_index, event.track_edges, return_y_pred=False, return_y_truth=False, return_truth_to_pred=True)
 
         datatype = dataset.data_name    
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
         torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id}.pyg"))
 
     @classmethod
-    def evaluate(cls, config):
+    def evaluate(cls, config, checkpoint=None):
         """ 
         The gateway for the evaluation stage. This class method is called from the eval_stage.py script.
         """
 
         # Load data from testset directory
         graph_constructor = cls(config)
-        graph_constructor.setup(stage="test")
+        if checkpoint is not None:
+            print(f'Restoring model from {checkpoint}')
+            graph_constructor = cls.load_from_checkpoint(checkpoint, hparams=config).to(device)
+        graph_constructor.setup(stage="predict" if graph_constructor.hparams.get('reprocess_classifier') else "test")
 
         all_plots = config["plots"]
         
@@ -351,11 +344,19 @@ class EdgeClassifierStage(LightningModule):
         """
         Plot the graph construction efficiency vs. pT of the edge.
         """
-        all_y_truth, all_pt  = [], []
+        print("Plotting efficiency against pT")
+        true_positive, target_pt  = [], []
+        pred = []
+        graph_truth = []
 
         for event in tqdm(self.testset):
-            if isinstance(event, HeteroData): event = event.to_homogeneous()
-
+            event = event.to(device)
+            if config.get('reprocess_classifier'):
+                with torch.no_grad():
+                    eval_dict = self.shared_evaluation(event, 0)
+                event = eval_dict['batch']
+                event.scores = torch.sigmoid(eval_dict['output'])
+            
             # Need to apply score cut and remap the truth_map 
             if "score_cut" in config:
                 self.apply_score_cut(event, config["score_cut"])
@@ -363,14 +364,25 @@ class EdgeClassifierStage(LightningModule):
                 self.apply_target_conditions(event, config["target_tracks"])
             else:
                 event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
-            all_y_truth.append(event.truth_map[event.target_mask] >= 0)
-            all_pt.append(event.pt[event.target_mask])
-
-        all_pt = torch.cat(all_pt).cpu().numpy()
-        all_y_truth = torch.cat(all_y_truth).cpu().numpy()
-        mean_graph_size = np.mean([(event.scores > config["score_cut"]).sum() for event in self.testset])
-        mean_efficiency = all_y_truth.sum() / len(all_pt)
-        mean_purity = all_y_truth.sum() / mean_graph_size
+            
+            # get all target true positives
+            true_positive.append((event.truth_map[event.target_mask] > -1).cpu())
+            # get all target pt. Length = number of target true
+            target_pt.append(event.pt[event.target_mask].cpu())
+            # get all edges passing edge cut
+            pred.append((event.scores >= config["score_cut"]).cpu())
+            # get all target edges in input graphs
+            graph_truth.append((event.graph_truth_map[event.target_mask] > -1))
+            
+        target_pt = torch.cat(target_pt).cpu().numpy()
+        true_positive = torch.cat(true_positive).cpu().numpy()
+        graph_truth = torch.cat(graph_truth).cpu().numpy()
+        n_graphs = len(pred)
+        pred = torch.cat(pred).cpu().numpy()
+        mean_graph_size = pred.sum() / n_graphs
+        target_efficiency = true_positive.sum() / len(target_pt)
+        target_purity = true_positive.sum() / pred.sum()
+        graph_construction_efficiency = graph_truth.mean()
 
         # Get the edgewise efficiency
         # Build a histogram of true pTs, and a histogram of true-positive pTs
@@ -379,8 +391,8 @@ class EdgeClassifierStage(LightningModule):
             pt_min, pt_max = pt_min * 1000, pt_max * 1000
         pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
 
-        true_pt_hist, true_bins = np.histogram(all_pt, bins = pt_bins)
-        true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins = pt_bins)
+        true_pt_hist, true_bins = np.histogram(target_pt, bins = pt_bins)
+        true_pos_pt_hist, _ = np.histogram(target_pt[true_positive], bins = pt_bins)
 
         # Divide the two histograms to get the edgewise efficiency
         eff, err = get_ratio(true_pos_pt_hist,  true_pt_hist)
@@ -398,22 +410,30 @@ class EdgeClassifierStage(LightningModule):
         # Save the plot
         atlasify("Internal", 
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$" + "\n"
+         r"$p_T > 1$ GeV, $ | \eta | < 4$" + "\n"
          r"Edge score cut: " + str(config["score_cut"]) + "\n"
-         f"Mean graph size: {mean_graph_size:.0f}" + "\n"
-         f"Signal Efficiency: {mean_efficiency:.3f}" + "\n"
-         f"Total Purity: {mean_purity:.4f}" + "\n"
+         f"Mean graph size: {mean_graph_size:.0f}, Graph Construction Efficiency: {graph_construction_efficiency:.3f}" + "\n"
+         f"Signal Efficiency: {target_efficiency:.3f}" + "\n"
+         f"Signal Purity: {target_purity:.4f}" + "\n"
         )
+        plt.tight_layout()
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
+        print(f'Finish plotting. Find the plot at {os.path.join(config["stage_dir"], "edgewise_efficiency.png")}')
 
     def graph_roc_curve(self, plot_config, config):
         """
         Plot the ROC curve for the graph construction efficiency.
         """
+        print("Plotting the ROC curve")
         all_y_truth, all_scores  = [], []
 
         for event in tqdm(self.testset):
-            if isinstance(event, HeteroData): event = event.to_homogeneous()
+            event = event.to(device)
+            if self.hparams.get('reprocess_classifier'):
+                with torch.no_grad():
+                    eval_dict = self.shared_evaluation(event, 0)
+                event = eval_dict['batch']
+                event.scores = torch.sigmoid(eval_dict['output'])
                 
             # Need to apply score cut and remap the truth_map 
             if "weights" in event.keys:
@@ -446,15 +466,21 @@ class EdgeClassifierStage(LightningModule):
         atlasify("Internal", 
          f"{plot_config['title']} \n"
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
+         r"$p_T > 1$GeV, $|\eta| < 4$")
         fig.savefig(os.path.join(config["stage_dir"], "roc_curve.png"))
+        print(f'Finish plotting. Find the ROC curve at {os.path.join(config["stage_dir"], "roc_curve.png")}')
 
     def graph_region_efficiency_purity(self, plot_config, config):
+        print("Plotting efficiency and purity by region")
         edge_truth, edge_regions, edge_positive  = [], [], []
         node_r, node_z, node_regions = [], [], []
 
         for event in tqdm(self.testset):
-            if isinstance(event, HeteroData): event = event.to_homogeneous()
+            with torch.no_grad():
+                eval_dict = self.shared_evaluation(event.to(device), 0)
+            event = eval_dict['batch']
+            event.scores = torch.sigmoid(eval_dict['output'])
+
             edge_truth.append(event.y)
             edge_regions.append(event.x_region[event.edge_index[0]]) # Assign region depending on first node in edge
             edge_positive.append(event.scores > config["edge_cut"])
@@ -473,6 +499,7 @@ class EdgeClassifierStage(LightningModule):
 
         fig, ax = plot_eff_pur_region(edge_truth, edge_positive, edge_regions, node_r, node_z, node_regions, plot_config)
         fig.savefig(os.path.join(config["stage_dir"], "region_eff_pur.png"))
+        print(f'Finish plotting. Find the plot at {os.path.join(config["stage_dir"], "region_eff_pur.png")}')
 
 
     def apply_score_cut(self, event, score_cut):
@@ -480,29 +507,17 @@ class EdgeClassifierStage(LightningModule):
         Apply a score cut to the event. This is used for the evaluation stage.
         """
         passing_edges_mask = event.scores >= score_cut
-        remap_from_mask(event, passing_edges_mask)
-
-    # def apply_target_conditions(self, event, target_tracks):
-    #     """
-    #     Apply the target conditions to the event. This is used for the evaluation stage.
-    #     Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
-    #     """
-    #     passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
-
-    #     for key, values in target_tracks.items():
-    #         if isinstance(values, list):
-    #             passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
-    #         else:
-    #             passing_tracks = passing_tracks * (event[key] == values)
-
-    #     event.target_mask = passing_tracks
+    
+        event.graph_truth_map = graph_intersection(event.edge_index, event.track_edges, return_y_pred=False, return_y_truth=False, return_truth_to_pred=True)
+        event.truth_map = graph_intersection(event.edge_index[:, passing_edges_mask], event.track_edges, return_y_pred=False, return_truth_to_pred=True)
+        # remap_from_mask(event, passing_edges_mask)
 
     def apply_target_conditions(self, event, target_tracks):
         """
         Apply the target conditions to the event. This is used for the evaluation stage.
         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
         """
-        passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+        passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool).to(device)
 
         for condition_key, condition_val in target_tracks.items():
             condition_lambda = get_condition_lambda(condition_key, condition_val)
@@ -534,6 +549,8 @@ class GraphDataset(Dataset):
 
         event_path = self.input_paths[idx]
         event = torch.load(event_path, map_location=torch.device("cpu"))
+        if self.stage=='test':
+            return event
         event = self.preprocess_event(event)
 
         # return (event, event_path) if self.stage == "predict" else event
@@ -543,14 +560,14 @@ class GraphDataset(Dataset):
         """
         Process event before it is used in training and validation loops
         """
-        
+        # print(event)
+        if self.hparams.get('undirected'):
+            event = self.to_undirected(event)
         event = self.apply_hard_cuts(event)
         event = self.construct_weighting(event)
         event = self.handle_edge_list(event)
         event = self.add_edge_features(event)
         event = self.scale_features(event)
-        if self.hparams.get('undirected'):
-            event = self.to_undirected(event)
         return event
         
     def apply_hard_cuts(self, event):
@@ -603,13 +620,24 @@ class GraphDataset(Dataset):
         # Flip event.edge_index and concat together
         event.edge_index = torch.cat([event.edge_index, event.edge_index.flip(0)], dim=1)
         # event.edge_index, unique_edge_indices = torch.unique(event.edge_index, dim=1, return_inverse=True)
+        num_track_edges = event.track_edges.shape[1]
+        event.track_edges = torch.cat([event.track_edges, event.track_edges.flip(0)], dim=1)
 
         # Concat all edge-like features together
         for key in event.keys:
+            if key=='truth_map': continue
             if isinstance(event[key], torch.Tensor) and ((event[key].shape[0] == num_edges)):
                 event[key] = torch.cat([event[key], event[key]], dim=0)
                 # event[key] = torch.zeros_like(event.edge_index[0], dtype=event[key].dtype).scatter(0, unique_edge_indices, event[key])
             
+            # Concat track-like features for evaluation
+            elif isinstance(event[key], torch.Tensor) and ((event[key].shape[0] == num_track_edges)):
+                event[key] = torch.cat([event[key], event[key]], dim=0)    
+
+        # handle truth_map separately
+        truth_map = event.truth_map.clone()
+        truth_map[truth_map >=0 ] = truth_map[truth_map >= 0] + num_edges
+        event.truth_map = torch.cat([event.truth_map, truth_map], dim=0)
         return event
 
     def add_edge_features(self, event):
