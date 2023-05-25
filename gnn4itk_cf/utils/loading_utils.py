@@ -195,9 +195,14 @@ def get_weight_mask(event, weight_conditions):
         assert condition_key in event.keys, f"Condition key {condition_key} not found in event keys {event.keys}"
         condition_lambda = get_condition_lambda(condition_key, condition_val)
         value_mask = condition_lambda(event)
-        graph_mask = graph_mask * map_tensor_handler(value_mask, output_type="edge-like",
-                                                     num_nodes=event.num_nodes,
-                                                     edge_index=event.edge_index,
-                                                     truth_map=event.truth_map)
+        tmp = graph_mask * map_tensor_handler(value_mask, output_type="edge-like",
+                                              num_nodes=event.num_nodes,
+                                              edge_index=event.edge_index,
+                                              truth_map=event.truth_map)
+
+        if len(tmp.shape) > 1:
+            return torch.zeros_like(event.y)
+
+        graph_mask = tmp
 
     return graph_mask

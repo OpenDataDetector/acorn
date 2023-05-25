@@ -200,6 +200,7 @@ class EdgeClassifierStage(LightningModule):
 
         # Signal true & signal tp
         target_true = target_truth.sum().float()
+        all_true = all_truth.sum().float()
         target_true_positive = (target_truth.bool() & preds).sum().float()
         all_true_positive = (all_truth.bool() & preds).sum().float()
         target_auc = roc_auc_score(
@@ -209,6 +210,7 @@ class EdgeClassifierStage(LightningModule):
         # Eff, pur, auc
         target_eff = target_true_positive / target_true
         target_pur = target_true_positive / edge_positive
+        total_eff = all_true_positive / all_true
         total_pur = all_true_positive / edge_positive
         current_lr = self.optimizers().param_groups[0]["lr"]
 
@@ -217,6 +219,7 @@ class EdgeClassifierStage(LightningModule):
                 "val_loss": loss,
                 "current_lr": current_lr,
                 "eff": target_eff,
+                "total_eff": total_eff,
                 "target_pur": target_pur,
                 "total_pur": total_pur,
                 "auc": target_auc,
@@ -448,22 +451,20 @@ class EdgeClassifierStage(LightningModule):
         edge_truth, edge_regions, edge_positive = [], [], []
         node_r, node_z, node_regions = [], [], []
 
+        use_target = plot_config["target"] if "target" in plot_config else True
+
         for event in tqdm(self.testset):
-            if "weights" in event.keys:
-                target_y = event.weights.bool() & event.y.bool()
-            else:
-                target_y = event.y.bool()
+            is_target = (event.weights.bool() if ("weights" in event.keys and use_target) else torch.ones_like(event.y).bool()).numpy()
 
-            assert len(target_y) == len(event.edge_index[0])
-            assert len(target_y) == len(event.scores)
+            region_key = "x_region"  if "x_region" in event else "region"
 
-            edge_truth.append(target_y)
-            edge_regions.append(event.x_region[event.edge_index[0]] if "x_region" in event else event.region[event.edge_index[0]]) # Assign region depending on first node in edge
-            edge_positive.append(event.scores >= config["score_cut"])
+            edge_truth.append(event.y.bool()[is_target])
+            edge_regions.append(event[region_key][event.edge_index[0]][is_target]) # Assign region depending on first node in edge
+            edge_positive.append(event.scores[is_target] >= config["score_cut"])
 
             node_r.append(event.x_r if "x_region" in event else event.r)
             node_z.append(event.x_z if "x_region" in event else event.z)
-            node_regions.append(event.x_region if "x_region" in event else event.region)
+            node_regions.append(event[region_key])
 
         edge_truth = torch.cat(edge_truth).cpu().numpy()
         edge_regions = torch.cat(edge_regions).cpu().numpy()
