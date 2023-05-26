@@ -73,6 +73,10 @@ class FSInteractionGNN(EdgeClassifierStage):
         )
 
     def configure_sharded_model(self) -> None:
+        # modules are sharded across processes
+        # as soon as they are wrapped with `wrap`
+        # During the forward pass, weights get synced across processes
+        # and de-allocated once computation is complete, saving memory
         pass
 
     def message_step(self, x, start, end, e):
