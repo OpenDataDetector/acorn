@@ -302,12 +302,12 @@ class EdgeClassifierStage(LightningModule):
         Plot the graph construction efficiency vs. pT of the edge.
         """
         all_y_truth, all_pt = [], []
+        score_cut = config["score_cut"]
 
         for event in tqdm(self.testset):
 
             # Need to apply score cut and remap the truth_map
-            if "score_cut" in config:
-                self.apply_score_cut(event, config["score_cut"])
+            self.apply_score_cut(event, score_cut)
 
             if "target_tracks" in config:
                 self.apply_target_conditions(event, config["target_tracks"])
@@ -319,7 +319,7 @@ class EdgeClassifierStage(LightningModule):
 
         all_pt = torch.cat(all_pt).cpu().numpy()
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
-        mean_graph_size = np.mean([(event.scores > config["score_cut"]).sum() for event in self.testset])
+        mean_graph_size = np.mean([(event.scores > score_cut).sum() for event in self.testset])
         mean_efficiency = all_y_truth.sum() / len(all_pt)
         mean_purity = all_y_truth.sum() / mean_graph_size
 
@@ -349,11 +349,12 @@ class EdgeClassifierStage(LightningModule):
         # Save the plot
         atlasify("Internal",
                  r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-                 r"$p_T > 1$GeV, $|\eta < 4$\n")
-                 r"Edge score cut: " + str(config["score_cut"]) + "\n"
-                 f"Mean graph size: {mean_graph_size:.0f}" + "\n"
-                 f"Signal Efficiency: {mean_efficiency:.3f}" + "\n"
-                 f"Total Purity: {mean_purity:.4f}" + "\n"
+                 r"$p_T > 1$GeV, $|\eta| < 4$\n"
+                 f"Edge score cut: {score_cut}\n"
+                 f"Mean graph size: {mean_graph_size:.0f}\n"
+                 f"Signal Efficiency: {mean_efficiency:.3f}\n"
+                 f"Total Purity: {mean_purity:.4f}\n"
+        )
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_roc_curve(self, plot_config, config):
