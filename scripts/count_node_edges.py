@@ -79,7 +79,7 @@ def get_graph_size(input_dir: str, outname: str,
         n_nodes.append(dd['x'].shape[0])
         n_edges.append(num_edges_after)
 
-        if args.action != 'build':
+        if stage_name != 'build':
             n_tot_truth_edges += dd['y'].sum()
 
     print(f"On average, {int(tot_edges/num_files):,d} edges per event, and {int(tot_edges_after_cut/num_files):,} "
@@ -94,15 +94,30 @@ def get_graph_size(input_dir: str, outname: str,
     joint_kws = dict(gridsize=50)
     pp = sns.jointplot(x=n_nodes, y=n_edges, kind='hex', color='#4CB391', joint_kws=joint_kws)
     pp.set_axis_labels('number of nodes', 'number of edges')
-    pp.ax_joint.text(np.min(n_nodes) * 1.05, np.max(n_edges) * 0.95,
-                     "edge purity: {0:.2f}$\pm${1:.2f} %".format(*ratio_error(n_tot_truth_edges, n_tot_edges, True)), fontsize=14)
-    pp.ax_joint.text(np.min(n_nodes) * 1.05, np.max(n_edges) * 0.90, f"{stage_name}", fontsize=14)
+
+    text_loc_x = np.min(n_nodes) * 1.05
+    text_loc_y = np.max(n_edges) * 0.95
+    text_delta_y = np.max(n_edges) * 0.05
+    text_line_counter = 0
+
+    def add_text(text):
+        nonlocal text_line_counter
+        pp.ax_joint.text(text_loc_x, text_loc_y - text_delta_y * text_line_counter,
+                         text, fontsize=14)
+        text_line_counter += 1
+
+    add_text("edge purity: {0:.2f}$\pm${1:.2f} %".format(
+        *ratio_error(n_tot_truth_edges, n_tot_edges, True)))
+    add_text(f"{stage_name}")
+    add_text("{:,} nodes per event".format(int(np.mean(n_nodes))))
+    add_text("{:,} edges per event".format(int(np.mean(n_edges))))
+
     if score_cut > 0:
-        pp.ax_joint.text(np.min(n_nodes) * 1.05, np.max(n_edges) * 0.85,
-                         "Full edge eff: {0:.2f}$\pm${1:.2f} ".format(*ratio_error(n_tot_truth_edges, tot_truth))
-                         + f" with score > {score_cut:.2f}", fontsize=14)
+        add_text("Full edge eff: {0:.2f}$\pm${1:.2f} ".format(*ratio_error(n_tot_truth_edges, tot_truth))
+                 + f" with score > {score_cut:.2f}")
 
     pp.savefig(f"{outname}_{stage_name}.pdf")
+    pp.savefig(f"{outname}_{stage_name}.png")
 
 
 if __name__ == "__main__":
