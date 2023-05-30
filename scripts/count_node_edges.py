@@ -43,10 +43,12 @@ def get_graph_size(input_dir: str, outname: str,
                    edge_name: str = "edge_index",
                    score_name: str = "scores",
                    stage_name: str = "Filtering",
+                   undirected: bool = False,
                    **kwargs):
     all_files = list(Path(input_dir).rglob("*.pyg"))
     all_files.sort()
     num_files = len(all_files)
+    direct_name = "directed" if not undirected else "undirected"
 
     print("Total {} files and {} used".format(num_files, args.max_evts))
     if max_evts > 0 and max_evts < num_files:
@@ -63,20 +65,25 @@ def get_graph_size(input_dir: str, outname: str,
 
     for filename in all_files:
         dd = torch.load(filename, map_location='cpu')
+        edges, true_label, nodes = dd[edge_name], dd['y'], dd['x']
 
-        tot_edges += dd[edge_name].shape[1]
-        tot_truth += dd['y'].sum()
+        if undirected:
+            edges = torch.cat([edges, edges.flip(0)], dim=1)
+            edges, _ = torch.unique(edges, dim=1, return_inverse=True)
+
+        tot_edges += edges.shape[1]
+        tot_truth += true_label.sum()
 
         if score_cut >= 0 and hasattr(dd, score_name):
             passed_cut = dd[score_name] >= score_cut
-            dd[edge_name] = dd[edge_name][:, passed_cut]
-            dd['y'] = dd['y'][passed_cut]
+            edges = edges[:, passed_cut]
+            true_label = true_label[passed_cut]
 
 
         num_edges_after = dd[edge_name].shape[1]
         tot_edges_after_cut += num_edges_after
 
-        n_nodes.append(dd['x'].shape[0])
+        n_nodes.append(nodes.shape[0])
         n_edges.append(num_edges_after)
 
         if stage_name != 'build':
@@ -108,7 +115,7 @@ def get_graph_size(input_dir: str, outname: str,
 
     add_text("edge purity: {0:.2f}$\pm${1:.2f} %".format(
         *ratio_error(n_tot_truth_edges, n_tot_edges, True)))
-    add_text(f"{stage_name}")
+    add_text(f"{stage_name}, {direct_name} edges")
     add_text("{:,} nodes per event".format(int(np.mean(n_nodes))))
     add_text("{:,} edges per event".format(int(np.mean(n_edges))))
 
@@ -116,8 +123,9 @@ def get_graph_size(input_dir: str, outname: str,
         add_text("Full edge eff: {0:.2f}$\pm${1:.2f} ".format(*ratio_error(n_tot_truth_edges, tot_truth))
                  + f" with score > {score_cut:.2f}")
 
-    pp.savefig(f"{outname}_{stage_name}.pdf")
-    pp.savefig(f"{outname}_{stage_name}.png")
+
+    pp.savefig(f"{outname}_{stage_name}_{direct_name}.pdf")
+    pp.savefig(f"{outname}_{stage_name}_{direct_name}.png")
 
 
 if __name__ == "__main__":
@@ -131,6 +139,7 @@ if __name__ == "__main__":
             choices=['build', 'embedding', 'filtering', 'custom', "GNN"], default='custom')
     add_arg("--max-evts", help='maximum number of events', default=-1, type=int)
     add_arg("--score-cut", help="score cut", default=-1, type=float)
+    add_arg("--undirected", help="undirected graph", action='store_true')
     args = parser.parse_args()
 
     get_graph_size(**args.__dict__)
