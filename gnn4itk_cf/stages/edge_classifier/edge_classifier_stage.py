@@ -319,7 +319,7 @@ class EdgeClassifierStage(LightningModule):
         score_cut = config["score_cut"]
 
         for event in tqdm(self.testset):
-            # Need to apply score cut and remap the truth_map 
+            # Need to apply score cut and remap the truth_map
             if "score_cut" in config:
                 self.apply_score_cut(event, config["score_cut"])
             if "target_tracks" in config:
@@ -591,7 +591,9 @@ class GraphDataset(Dataset):
             event.weights = torch.zeros_like(event.edge_index[0], dtype=event.weights.dtype).scatter(0, unique_edge_indices, event.weights)
 
     def add_edge_features(self, event):
-        handle_edge_features(event, self.hparams["edge_features"])
+        if "edge_features" in self.hparams.keys() and self.hparams["edge_features"]:
+            assert isinstance(self.hparams["edge_features"], list), "Edge features must be a list of strings"
+            handle_edge_features(event, self.hparams["edge_features"])
 
     def scale_features(self, event):
         """
@@ -621,7 +623,7 @@ class GraphDataset(Dataset):
         """
         passing_edges_mask = event.scores >= score_cut
         num_edges = event.edge_index.shape[1]
-        print(num_edges, passing_edges_mask.sum())
+        # print(num_edges, passing_edges_mask.sum())
         for key in event.keys:
             if isinstance(event[key], torch.Tensor) and event[key].shape and (event[key].shape[0] == num_edges or event[key].shape[-1] == num_edges):
                 event[key] = event[key][..., passing_edges_mask]

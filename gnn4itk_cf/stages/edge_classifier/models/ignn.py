@@ -169,10 +169,10 @@ class DirectionalGNN(EdgeClassifierStage):
         # Encode the graph features into the hidden space
         x.requires_grad = True
 
-        x0 = checkpoint(self.node_encoder, x)
-        e0 = checkpoint(self.edge_encoder, torch.cat([x[start], x[end]], dim=1))
-        x = x0
-        e = e0
+        x = checkpoint(self.node_encoder, x)
+        e = checkpoint(self.edge_encoder, torch.cat([x[start], x[end]], dim=1))
+        x0 = x
+        e0 = e
 
         # Loop over iterations of edge and node networks
         for i in range(self.hparams["n_graph_iters"]):
@@ -183,5 +183,5 @@ class DirectionalGNN(EdgeClassifierStage):
         return self.output_step(e)
 
     def setup_aggregation(self):
-        self.network_input_size = 3 * (self.hparams["hidden"])
+        self.network_input_size = 4 * (self.hparams["hidden"])
         self.aggregation = aggr.MaxAggregation()
