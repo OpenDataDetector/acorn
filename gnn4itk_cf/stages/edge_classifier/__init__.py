@@ -13,6 +13,7 @@
 # limitations under the License.
 
 from .models.interaction_gnn import InteractionGNN, InteractionGNN2
+from .models.ignn import DirectionalGNN
 from .models.filter import Filter
 from .models.filter2 import Filter2
 
@@ -21,4 +22,5 @@ __all__ = [
     'InteractionGNN2',
     'Filter',
     'Filter2',
-    ]
+    'DirectionalGNN',
+]
