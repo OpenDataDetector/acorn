@@ -22,6 +22,7 @@ def make_mlp(
     output_activation=None,
     layer_norm=False,
     batch_norm=False,
+    affine_param=False,
 ):
     """Construct an MLP with specified fully-connected layers."""
     hidden_activation = getattr(nn, hidden_activation)
@@ -34,7 +35,7 @@ def make_mlp(
     for i in range(n_layers - 1):
         layers.append(nn.Linear(sizes[i], sizes[i + 1]))
         if layer_norm:
-            layers.append(nn.LayerNorm(sizes[i + 1], elementwise_affine=True))
+            layers.append(nn.LayerNorm(sizes[i + 1], elementwise_affine=affine_param))
         if batch_norm:
             layers.append(nn.BatchNorm1d(sizes[i + 1], track_running_stats=False, affine=False))
         layers.append(hidden_activation())

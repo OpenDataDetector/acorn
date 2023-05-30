@@ -191,6 +191,7 @@ class InteractionGNNCell(nn.Module):
             layer_norm=hparams["layernorm"],
             output_activation="Tanh",
             hidden_activation=hparams["hidden_activation"],
+            affine_param=True,
         )
 
         # The node network computes new node features
@@ -200,6 +201,7 @@ class InteractionGNNCell(nn.Module):
             layer_norm=hparams["layernorm"],
             output_activation=hparams["hidden_activation"],
             hidden_activation=hparams["hidden_activation"],
+            affine_param=True,
         )
         
         self.hparams = hparams
@@ -243,6 +245,7 @@ class HierarchicalGNNCell(nn.Module):
             layer_norm=hparams["layernorm"],
             output_activation="Tanh",
             hidden_activation=hparams["hidden_activation"],
+            affine_param=True,
         )
 
         self.node_network = make_mlp(
@@ -251,6 +254,7 @@ class HierarchicalGNNCell(nn.Module):
             layer_norm=hparams["layernorm"],
             output_activation=hparams["hidden_activation"],
             hidden_activation=hparams["hidden_activation"],
+            affine_param=True,
         )
         
         self.supernode_network = make_mlp(
@@ -259,6 +263,7 @@ class HierarchicalGNNCell(nn.Module):
             layer_norm=hparams["layernorm"],
             output_activation=hparams["hidden_activation"],
             hidden_activation=hparams["hidden_activation"],
+            affine_param=True,
         )
         
         self.superedge_network = make_mlp(
@@ -267,6 +272,7 @@ class HierarchicalGNNCell(nn.Module):
             layer_norm=hparams["layernorm"],
             output_activation="Tanh",
             hidden_activation=hparams["hidden_activation"],
+            affine_param=True,
         )
         
         self.hparams = hparams

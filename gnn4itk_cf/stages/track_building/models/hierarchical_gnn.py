@@ -38,6 +38,7 @@ class InteractionGNNBlock(nn.Module):
             output_activation=hparams["hidden_activation"],
             hidden_activation=hparams["hidden_activation"],
             layer_norm=hparams["layernorm"],
+            affine_param=True,
         )
 
         # The edge network computes new edge features from connected nodes
@@ -47,6 +48,7 @@ class InteractionGNNBlock(nn.Module):
             layer_norm=hparams["layernorm"],
             output_activation=hparams["hidden_activation"],
             hidden_activation=hparams["hidden_activation"],
+            affine_param=True,
         )
 
         # Initialize GNN blocks
@@ -71,7 +73,9 @@ class InteractionGNNBlock(nn.Module):
             layer_norm=hparams["layernorm"],
             output_activation= None,
             hidden_activation=hparams["hidden_output_activation"],
+            affine_param=True,
         )
+    
         
         self.hparams = hparams
         
@@ -109,6 +113,7 @@ class HierarchicalGNNBlock(nn.Module):
             output_activation=hparams["hidden_activation"],
             hidden_activation=hparams["hidden_activation"],
             layer_norm=hparams["layernorm"],
+            affine_param=True,
         )
 
         # The edge network computes new edge features from connected nodes
@@ -118,6 +123,7 @@ class HierarchicalGNNBlock(nn.Module):
             layer_norm=hparams["layernorm"],
             output_activation=hparams["hidden_activation"],
             hidden_activation=hparams["hidden_activation"],
+            affine_param=True,
         )
 
         # Initialize GNN blocks
@@ -278,6 +284,7 @@ class HierarchicalGNN(BipartiteClassificationBase):
             layer_norm=hparams["layernorm"],
             output_activation= None,
             hidden_activation=hparams["hidden_output_activation"],
+            affine_param=True,
         )
         
         
