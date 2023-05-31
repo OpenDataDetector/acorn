@@ -132,7 +132,7 @@ class EdgeClassifierStage(LightningModule):
         return datasets
 
     def configure_optimizers(self):
-        optimizer, scheduler = get_optimizers(self.parameters(), self.hparams)
+        optimizer, scheduler = get_optimizers(self.trainer.model.parameters(), self.hparams)
         return optimizer, scheduler
 
     def training_step(self, batch, batch_idx):
@@ -277,7 +277,8 @@ class EdgeClassifierStage(LightningModule):
 
     def remove_duplicate_edges(self, event):
         """
-        Remove duplicate edges, since we only need an undirected graph. Randomly flip the remaining edges to remove
+        Remove duplicate edges, since we only need an undirected graph.
+        Randomly flip the remaining edges to remove
         any training biases downstream
         """
 
@@ -490,8 +491,8 @@ class GraphDataset(Dataset):
     The custom default GNN dataset to load graphs off the disk
     """
 
-    def __init__(self, input_dir, data_name=None,
-                 num_events=None, stage="fit", hparams=None,
+    def __init__(self, input_dir, data_name,
+                 num_events, stage, hparams,
                  transform=None, pre_transform=None, pre_filter=None
                  ):
         super().__init__(input_dir, transform, pre_transform, pre_filter)
@@ -504,7 +505,7 @@ class GraphDataset(Dataset):
 
 
         self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
-        self.input_paths.sort() # We sort here for reproducibility
+        self.input_paths.sort()  # We sort here for reproducibility
         # data processing
         self.max_num_edges = hparams.get("max_num_edges", 8_000_000) if hparams else 8_000_000
         self.remove_large_graphs_for_training = hparams.get("remove_large_graphs_for_training", False) if hparams else False
@@ -520,8 +521,15 @@ class GraphDataset(Dataset):
                 valid_idx = idx
                 break
         return valid_idx
+
     def len(self):
         return len(self.input_paths)
+
+    def has_hparam(self, param_name):
+        return (self.hparams is not None
+                and param_name in self.hparams
+                and self.hparams[param_name] is not None)
+
 
     def get(self, idx):
 
@@ -533,10 +541,6 @@ class GraphDataset(Dataset):
             return self.get(self.valid_evt_idx)
 
         return event
-
-        # return event
-        # x = torch.stack([event[feature] for feature in self.hparams["node_features"]], dim=-1).float()
-        # return Data(x=x, edge_index=event.edge_index, y=event.y, weights=event.weights)
 
     def preprocess_event(self, event):
         """
@@ -575,11 +579,11 @@ class GraphDataset(Dataset):
 
     def handle_edge_list(self, event):
 
-        if "input_cut" in self.hparams.keys() and self.hparams["input_cut"] and "scores" in event.keys:
+        if self.has_hparam("input_cut") and "scores" in event.keys:
             # Apply a score cut to the event
             self.apply_score_cut(event, self.hparams["input_cut"])
 
-        if "undirected" in self.hparams.keys() and self.hparams["undirected"]:
+        if self.has_hparam("undirected") and self.hparams["undirected"]:
             # Flip event.edge_index and concat together
             event.edge_index = torch.cat([event.edge_index, event.edge_index.flip(0)], dim=1)
             event.y = torch.cat([event.y, event.y], dim=0)
