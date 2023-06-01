@@ -54,6 +54,7 @@ def get_graph_size(input_dir: str, outname: str,
     if max_evts > 0 and max_evts < num_files:
         all_files = all_files[:args.max_evts]
 
+    num_evts = len(all_files)
     n_nodes = []
     n_edges = []
     n_tot_truth_edges = 0
@@ -89,7 +90,8 @@ def get_graph_size(input_dir: str, outname: str,
         if stage_name != 'build':
             n_tot_truth_edges += dd['y'].sum()
 
-    print(f"On average, {int(tot_edges/num_files):,d} edges per event, and {int(tot_edges_after_cut/num_files):,} "
+    print(f"On average, {int(tot_edges/num_evts):,d} edges per event, "
+          f"and {int(tot_edges_after_cut/num_evts):,} "
           f"pass the score cut of {score_cut}. The efficiency is "
           "{0:.2f} +/- {1:.2f}%".format(*ratio_error(tot_edges_after_cut, tot_edges, True)))
 
