@@ -66,8 +66,8 @@ class PermutationInvariantFilter(EdgeClassifierStage):
         start, end = batch.edge_index
         encoded = self.encoder(x)
 
-        summed_encoded_edge_info = (encoded[start] + encoded[end]) / 2
-        summed_edge_info = (x[start] + x[end]) / 2
+        summed_encoded_edge_info = (encoded[end] - encoded[start]) / 2
+        summed_edge_info = (x[end] - x[start]) / 2
         summed_info = torch.cat([summed_edge_info, summed_encoded_edge_info], dim=-1)
         return self.decoder(summed_info).squeeze(-1)
 
@@ -97,7 +97,7 @@ class PermutationInvariantFilter(EdgeClassifierStage):
         Samples all the true signal edges, and a number of fake edges equal to the number of true signal edges times the ratio.
         Then combines those edges and shuffles them.
         """
-        sample_signal_true = torch.where(batch.y.bool() & (batch.weights>0))[0]
+        sample_signal_true = torch.where(batch.y.bool() & (batch.weights > 0))[0]
         num_signal_true = sample_signal_true.shape[0]
         sample_negatives = self.get_negatives(batch, num_signal_true, ratio)
 
@@ -140,19 +140,21 @@ class PermutationInvariantFilter(EdgeClassifierStage):
                 else:
                     raise e
 
-        raise RuntimeError("Splitting into 128 parts was not enough")
+        raise RuntimeError(f"Splitting into 128 parts was not enough for "
+                           f"{batch.edge_index.shape[1]} edges")
 
     def split_batch(self, batch, n):
-        warnings.warn(f"Splitting batch due to memory error in {n} parts")
-        if hasattr(torch.cuda, "empty_cache"):
-            torch.cuda.empty_cache()
+        if hasattr(self, "cached_n") and n > self.cached_n:
+            warnings.warn(f"Splitting {batch.edge_index.shape[1]} edges and {batch.x.shape[0]} "
+                          f"nodes to {n} parts.")
+            if hasattr(torch.cuda, "empty_cache"):
+                torch.cuda.empty_cache()
 
         outputs = []
         for edge_index in torch.tensor_split(batch.edge_index, n, dim=1):
             subbatch = batch.clone()
-            subbatch.edge_index = edge_index.clone()
+            subbatch.edge_index = edge_index
             outputs.append(self(subbatch))
-            del subbatch
 
         return torch.cat(outputs)
 
