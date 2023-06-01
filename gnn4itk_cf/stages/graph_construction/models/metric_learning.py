@@ -19,7 +19,8 @@ import logging
 from ..graph_construction_stage import GraphConstructionStage
 
 from pytorch_lightning import LightningModule
-from torch_geometric.data import DataLoader, Dataset
+from torch_geometric.loader import DataLoader
+from torch_geometric.data import Dataset
 import torch
 import torch.nn.functional as F
 
@@ -205,9 +206,17 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.loss_function(batch, embedding, weights)
 
-        self.log("train_loss", loss, batch_size=1)
+        self.log("train/loss", loss, batch_size=1)
+        self.log_metrics(batch, loss, batch.edge_index, true_edges, batch.y, weights, "train")
 
         return loss
+
+    def on_train_epoch_end(self):
+        sch = self.lr_schedulers()
+        if isinstance(sch, torch.optim.lr_scheduler.ReduceLROnPlateau):
+            sch.step(self.trainer.callback_metrics[self.hparams["metric_to_monitor"]])
+        else:
+            sch.step()
 
     def get_training_edges(self, batch):
 
@@ -343,7 +352,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.weighted_hinge_loss(batch.y, d, weights)
 
-        if hasattr(self, "trainer") and self.trainer.state.stage in ["train", "validate"]:
+        if self.trainer.state.stage in ["train", "validate"]:
             self.log_metrics(batch, loss, batch.edge_index, true_edges, batch.y, weights)
 
         return {
@@ -353,7 +362,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             "truth_graph": true_edges,
         }
 
-    def log_metrics(self, batch, loss, pred_edges, true_edges, truth, weights):
+    def log_metrics(self, batch, loss, pred_edges, true_edges, truth, weights, stage="val"):
 
         signal_true_edges = build_signal_edges(batch, self.hparams["weighting"], true_edges)
         true_pred_edges = pred_edges[:, truth == 1]
@@ -366,10 +375,19 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         f1 = 2 * (signal_eff * signal_pur) / (signal_eff + signal_pur)
 
         current_lr = self.optimizers().param_groups[0]["lr"]
-        self.log_dict(
-            {"val_loss": loss, "lr": current_lr, "total_eff": total_eff, "total_pur": total_pur, "signal_eff": signal_eff, "signal_pur": signal_pur, "f1": f1},
-            batch_size=1
-        )
+        common_options = {
+            "on_step": True,
+            "on_epoch": False,
+            "logger": True,
+            "batch_size": 1
+        }
+        self.log(f"{stage}/loss", loss, prog_bar=False, **common_options)
+        self.log(f"{stage}/lr", current_lr, prog_bar=False, **common_options)
+        self.log(f"{stage}/total_eff", total_eff, prog_bar=False, **common_options)
+        self.log(f"{stage}/total_pur", total_pur, prog_bar=False, **common_options)
+        self.log(f"{stage}/signal_eff", signal_eff, prog_bar=False, **common_options)
+        self.log(f"{stage}/signal_pur", signal_pur, prog_bar=True, **common_options)
+        self.log(f"{stage}/f1", f1, prog_bar=True, **common_options)
 
     def validation_step(self, batch, batch_idx):
         """
@@ -410,9 +428,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         optimizer,
         optimizer_idx,
         optimizer_closure=None,
-        on_tpu=False,
-        using_native_amp=False,
-        using_lbfgs=False,
+        **kwargs
     ):
         """
         Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
