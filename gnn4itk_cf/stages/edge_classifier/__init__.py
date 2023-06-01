@@ -16,6 +16,7 @@ from .models.interaction_gnn import InteractionGNN, InteractionGNN2
 from .models.ignn import DirectionalGNN
 from .models.filter import Filter
 from .models.filter2 import Filter2
+from .models.filter3 import PermutationInvariantFilter
 
 __all__ = [
     'InteractionGNN',
@@ -23,4 +24,5 @@ __all__ = [
     'Filter',
     'Filter2',
     'DirectionalGNN',
+    'PermutationInvariantFilter',
 ]
