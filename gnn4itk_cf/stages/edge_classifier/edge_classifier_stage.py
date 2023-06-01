@@ -123,13 +123,15 @@ class EdgeClassifierStage(LightningModule):
         )
 
     def predict_dataloader(self):
-
         self.datasets = []
+        dataloaders = []
         for data_name, data_num in zip(["trainset", "valset", "testset"], self.hparams["data_split"]):
             if data_num > 0:
                 dataset = self.dataset_class(self.hparams["input_dir"], data_name, data_num, "predict", self.hparams)
-                datasets.append(dataset)
-        return datasets
+                self.datasets.append(dataset)
+
+                dataloaders.append(DataLoader(dataset, batch_size=1, num_workers=4))
+        return dataloaders
 
     def configure_optimizers(self):
         optimizer, scheduler = get_optimizers(self.trainer.model.parameters(), self.hparams)
@@ -256,9 +258,13 @@ class EdgeClassifierStage(LightningModule):
         2. Add the scored edges to the graph, as `scores` attribute
         3. Append the stage config to the `config` attribute of the graph
         """
+        dataset = self.datasets[dataloader_idx]
+        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
+            return
 
-        output = self(batch)
-        dataset = self.predict_dataloader()[dataloader_idx]
+        output = self(batch) if not hasattr(self, "memory_robust_eval") \
+            else self.memory_robust_eval(batch)
+
         self.save_edge_scores(batch, output, dataset)
 
     def save_edge_scores(self, event, output, dataset):
