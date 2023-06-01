@@ -21,11 +21,13 @@ from ..graph_construction_stage import GraphConstructionStage
 from pytorch_lightning import LightningModule
 from torch_geometric.data import DataLoader, Dataset
 import torch
+import torch.nn.functional as F
 
 # Local imports
 from .utils import make_mlp, build_edges, graph_intersection
 from ..utils import build_signal_edges  # handle_weighting
 from gnn4itk_cf.utils import load_datafiles_in_dir, handle_hard_node_cuts, handle_weighting
+from gnn4itk_cf.utils.ml_utils import get_optimizers
 
 class MetricLearning(GraphConstructionStage, LightningModule):
     def __init__(self, hparams):
@@ -92,26 +94,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         return dataloaders
 
     def configure_optimizers(self):
-        optimizer = [
-            torch.optim.AdamW(
-                self.parameters(),
-                lr=(self.hparams["lr"]),
-                betas=(0.9, 0.999),
-                eps=1e-08,
-                amsgrad=True,
-            )
-        ]
-        scheduler = [
-            {
-                "scheduler": torch.optim.lr_scheduler.StepLR(
-                    optimizer[0],
-                    step_size=self.hparams["patience"],
-                    gamma=self.hparams["factor"],
-                ),
-                "interval": "epoch",
-                "frequency": 1,
-            }
-        ]
+        optimizer, scheduler = get_optimizers(self.trainer.model.parameters(), self.hparams)
         return optimizer, scheduler
 
     def get_input_data(self, batch):
@@ -413,7 +396,6 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         except Exception as e:
             raise e
-            warnings.warn("Failed to define figures of merit, due to logger unavailable")
 
     def test_step(self, batch, batch_idx):
         """
