@@ -82,13 +82,14 @@ def get_optimizers(parameters, hparams):
             {
                 "scheduler": torch.optim.lr_scheduler.ReduceLROnPlateau(
                     optimizer[0],
-                    mode="min",
+                    mode="max",
                     factor=hparams["factor"],
                     patience=hparams["patience"],
                     verbose=True,
                 ),
                 "interval": "epoch",
                 "frequency": 1,
+                "monitor": "auc"
             }
         ]
     elif hparams["scheduler"] == "CosineAnnealingWarmRestarts":
