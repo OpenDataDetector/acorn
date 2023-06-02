@@ -211,12 +211,11 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         return loss
 
-    def on_train_epoch_end(self):
-        sch = self.lr_schedulers()
-        if isinstance(sch, torch.optim.lr_scheduler.ReduceLROnPlateau):
-            sch.step(self.trainer.callback_metrics[self.hparams["metric_to_monitor"]])
+    def lr_scheduler_step(self, scheduler, metric):
+        if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+            scheduler.step(self.trainer.callback_metrics[self.hparams["metric_to_monitor"]])
         else:
-            sch.step()
+            scheduler.step()
 
     def get_training_edges(self, batch):
 
