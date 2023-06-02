@@ -64,49 +64,40 @@ def get_optimizers(parameters, hparams):
             amsgrad=True,
         )
     ]
+    scheduler = None if "scheduler" not in hparams or hparams["scheduler"] is None \
+        else hparams["scheduler"]
 
-    if "scheduler" not in hparams or hparams["scheduler"] is None or hparams["scheduler"] == "StepLR":
-        scheduler = [
-            {
+    if scheduler is not None:
+        if scheduler == "StepLR":
+            scheduler = [{
                 "scheduler": torch.optim.lr_scheduler.StepLR(
                     optimizer[0],
                     step_size=hparams["patience"],
-                    gamma=hparams["factor"],
-                ),
+                    gamma=hparams["factor"],),
                 "interval": "epoch",
-                "frequency": 1,
-            }
-        ]
-    elif hparams["scheduler"] == "ReduceLROnPlateau":
-        scheduler = [
-            {
+                "frequency": 1}]
+        elif scheduler == "ReduceLROnPlateau":
+            scheduler = [{
                 "scheduler": torch.optim.lr_scheduler.ReduceLROnPlateau(
                     optimizer[0],
                     mode=hparams["metric_mode"],
                     factor=hparams["factor"],
                     patience=hparams["patience"],
-                    verbose=True,
-                ),
+                    verbose=True,),
                 "interval": "epoch",
                 "frequency": 1,
-                "monitor": hparams["metric_to_monitor"]
-            }
-        ]
-    elif hparams["scheduler"] == "CosineAnnealingWarmRestarts":
-        scheduler = [
-            {
+                "monitor": hparams["metric_to_monitor"]}]
+        elif scheduler == "CosineAnnealingWarmRestarts":
+            scheduler = [{
                 "scheduler": torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(
                     optimizer[0],
                     T_0=hparams["patience"],
                     T_mult=2,
                     eta_min=1e-8,
-                    last_epoch=-1,
-                ),
+                    last_epoch=-1,),
                 "interval": "epoch",
-                "frequency": 1,
-            }
-        ]
-    else:
-        raise ValueError(f"Unknown scheduler: {hparams['scheduler']}")
+                "frequency": 1}]
+        else:
+            raise ValueError(f"Unknown scheduler: {hparams['scheduler']}")
 
     return optimizer, scheduler
