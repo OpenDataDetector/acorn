@@ -61,6 +61,11 @@ class EdgeClassifierStage(LightningModule):
             self.load_data(stage, self.hparams["input_dir"])
             self.test_data(stage)
         elif stage == "test":
+            # If a shared config file is used for train,infer,eval the input
+            # cut will be applied to the infered data of this stage, which can
+            # lead to wrong plots.
+            if "input_cut" in self.hparams:
+                del self.hparams["input_cut"]
             self.load_data(stage, self.hparams["stage_dir"])
 
         try:
