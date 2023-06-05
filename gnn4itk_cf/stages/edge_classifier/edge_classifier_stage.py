@@ -391,27 +391,33 @@ class EdgeClassifierStage(LightningModule):
                 self.pur_dict = {}
                 self.score_cuts = np.linspace(0,0.99,20)
 
+                self.bins = np.linspace(0,1,20)
+                self.counts = np.zeros(len(self.bins)-1)
+
                 for cut in self.score_cuts:
                     self.eff_dict[cut] = []
                     self.pur_dict[cut] = []
 
             def add_event(self, event, target_mask):
-
-                true_mask = (event.y.bool() & target_mask).numpy()
-                n_true = float(sum(true_mask))
-
+                y = (event.y & target_mask).numpy()
                 scores = event.scores.numpy()
+
+                self.counts += np.histogram(scores, bins=self.bins)[0]
+
+                n_true = sum(y)
 
                 for cut in self.score_cuts:
                     positive = (scores > cut)
 
-                    n_true_positive = float(sum(positive & true_mask))
-                    n_positive = float(sum(positive))
+                    n_true_positive = sum(np.logical_and(positive, y))
+                    n_positive = sum(positive)
 
                     self.eff_dict[cut].append(n_true_positive / n_true if n_true > 0 else 0.0)
                     self.pur_dict[cut].append(n_true_positive / n_positive if n_positive > 0 else 0.0)
 
             def plot(self, ax):
+                self.counts /= sum(self.counts)
+
                 for d, c, l in [(self.eff_dict, "tab:blue", "eff"), (self.pur_dict, "tab:orange", "pur")]:
                     vals = np.array([ np.mean(l) for _, l in d.items() ])
                     errs = np.array([ np.std(l) for _, l in d.items() ])
@@ -419,19 +425,30 @@ class EdgeClassifierStage(LightningModule):
                     ax.plot(self.score_cuts, vals, label=l, color=c)
                     ax.fill_between(self.score_cuts, np.maximum(0, vals-errs), np.minimum(1, vals+errs), color=c, alpha=0.2)
 
+                if "edge_cut" in config:
+                    ax.vlines(config["edge_cut"], ymin=ax.get_ylim()[0], ymax=ax.get_ylim()[1], color='black', ls=":")
+
                 ax.set_xlabel("score cut")
                 ax.set_ylabel("eff/pur")
                 ax.legend()
+
+                ax.stairs(self.counts, self.bins, alpha=0.5, color='grey', zorder=-3)
+
                 return ax
 
 
         all_plotter, target_plotter = Plotter(), Plotter()
 
         for event in tqdm(self.testset):
-            all_mask = torch.ones_like(event.y).bool()
-            target_mask = event.weights.bool()
+            if "target_tracks" in config:
+                self.apply_target_conditions(event, config["target_tracks"])
+            else:
+                event.target_mask = torch.ones(event.truth_map.shape[0], dtype=torch.bool)
 
-            all_plotter.add_event(event, all_mask)
+            target_mask = torch.zeros_like(event.y, dtype=torch.bool)
+            target_mask[ event.truth_map[event.target_mask] ] = True
+
+            all_plotter.add_event(event, torch.ones_like(event.y, dtype=torch.bool))
             target_plotter.add_event(event, target_mask)
 
         fig, axes = plt.subplots(1,2)
