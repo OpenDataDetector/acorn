@@ -132,7 +132,7 @@ class EdgeClassifierStage(LightningModule):
 
     def training_step(self, batch, batch_idx):
 
-        output = self(batch)
+        output = self.forward_batch(batch)
         loss = self.loss_function(output, batch)
 
         self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
@@ -165,7 +165,7 @@ class EdgeClassifierStage(LightningModule):
 
     def shared_evaluation(self, batch, batch_idx):
 
-        output = self(batch)
+        output = self.forward_batch(batch)
         loss = self.loss_function(output, batch)
 
         all_truth = batch.y.bool()
@@ -256,7 +256,7 @@ class EdgeClassifierStage(LightningModule):
         dataset = self.datasets[dataloader_idx]
         if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
             return
-        output = self(batch)
+        output = self.forward_batch(batch)
         self.save_edge_scores(batch, output, dataset)
 
     def save_edge_scores(self, event, output, dataset):

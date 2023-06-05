@@ -52,7 +52,7 @@ class LegacyInteractionGNN(EdgeClassifierStage):
         # exit()
 
 
-    def forward(self, batch):
+    def forward_batch(self, batch):
         x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
         edge_index = batch.edge_index
 
@@ -63,6 +63,9 @@ class LegacyInteractionGNN(EdgeClassifierStage):
         # print("\nEDGES", edge_index[:, :3], flush=True)
         return self.legacy_impl(x, edge_index)
 
+
+    def forward(self, x, edge_index):
+        return self.legacy_impl(x, edge_index)
 
 
     def validation_epoch_end(self, outputs):

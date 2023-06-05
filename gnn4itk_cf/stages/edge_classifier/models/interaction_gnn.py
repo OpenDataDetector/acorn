@@ -124,10 +124,15 @@ class InteractionGNN(EdgeClassifierStage):
 
         return classifier_output
 
-    def forward(self, batch, **kwargs):
+
+    def forward_batch(self, batch, **kwargs):
 
         x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
-        start, end = batch.edge_index
+        return self(x, batch.edge_index)
+
+
+    def forward(self, x, edge_index):
+        start, end = edge_index
         if "undirected" in self.hparams and self.hparams["undirected"]:
             start, end = torch.cat([start, end]), torch.cat([end, start])
 
@@ -141,6 +146,7 @@ class InteractionGNN(EdgeClassifierStage):
             x, e = checkpoint(self.message_step, x, start, end, e)
 
         return self.output_step(x, start, end, e)
+
 
     def setup_aggregation(self):
 
@@ -284,7 +290,7 @@ class InteractionGNN2(EdgeClassifierStage):
         # hyperparams
         # self.hparams = hparams
 
-    def forward(self, batch):
+    def forward_batch(self, batch):
 
         x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
         if "edge_features" in self.hparams and len(self.hparams) != 0:
