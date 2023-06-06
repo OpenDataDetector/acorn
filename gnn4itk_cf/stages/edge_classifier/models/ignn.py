@@ -163,8 +163,6 @@ class DirectionalGNN(EdgeClassifierStage):
 
         x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
         start, end = batch.edge_index
-        if "undirected" in self.hparams and self.hparams["undirected"]:
-            start, end = torch.cat([start, end]), torch.cat([end, start])
 
         # Encode the graph features into the hidden space
         x.requires_grad = True
