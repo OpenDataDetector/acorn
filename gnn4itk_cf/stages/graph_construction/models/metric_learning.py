@@ -372,7 +372,8 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             "on_step": True,
             "on_epoch": False,
             "logger": True,
-            "batch_size": 1
+            "batch_size": 1,
+            "sync_dist": True,
         }
         self.log(f"{stage}/loss", loss, prog_bar=False, **common_options)
         self.log(f"{stage}/lr", current_lr, prog_bar=False, **common_options)

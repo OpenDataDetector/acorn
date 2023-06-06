@@ -142,9 +142,13 @@ class EdgeClassifierStage(LightningModule):
         output = self(batch)
         loss = self.loss_function(output, batch)
 
-        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
+        # log the metrics
+        all_truth = batch.y.bool()
+        target_truth = (batch.weights > 0) & all_truth
+        self.log_metrics(output, all_truth, target_truth, loss, "train")
 
         return loss
+
 
     def loss_function(self, output, batch):
         """
@@ -176,7 +180,10 @@ class EdgeClassifierStage(LightningModule):
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
 
+        if self.trainer.state.stage in ["train", "validate"]:
+            self.log_metrics(output, all_truth, target_truth, loss, self.trainer.state.stage)
         return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output}
+
 
     def validation_step(self, batch, batch_idx):
 
@@ -186,17 +193,8 @@ class EdgeClassifierStage(LightningModule):
 
         return self.shared_evaluation(batch, batch_idx)
 
-    def validation_epoch_end(self, outputs):
 
-        if len(outputs) > 0:
-            loss = torch.stack([x["loss"] for x in outputs]).mean()
-            output = torch.cat([x["output"] for x in outputs])
-            all_truth = torch.cat([x["all_truth"] for x in outputs])
-            target_truth = torch.cat([x["target_truth"] for x in outputs])
-
-            self.log_metrics(output, all_truth, target_truth, loss)
-
-    def log_metrics(self, output, all_truth, target_truth, loss):
+    def log_metrics(self, output, all_truth, target_truth, loss, stage="val"):
 
         preds = torch.sigmoid(output) > self.hparams["edge_cut"]
 
@@ -216,27 +214,25 @@ class EdgeClassifierStage(LightningModule):
         target_pur = target_true_positive / edge_positive
         total_pur = all_true_positive / edge_positive
         current_lr = self.optimizers().param_groups[0]["lr"]
-
-        self.log_dict(
-            {
-                "val_loss": loss,
-                "current_lr": current_lr,
-                "eff": target_eff,
-                "target_pur": target_pur,
-                "total_pur": total_pur,
-                "auc": target_auc,
-            },  # type: ignore
-            sync_dist=True,
-            batch_size=1,
-        )
-
-        return preds
+        common_options = {
+            "on_step": True,
+            "on_epoch": False,
+            "logger": True,
+            "batch_size": 1,
+            "sync_dist": True,
+        }
+        self.log(f"{stage}/lr", current_lr, **common_options, prog_bar=False)
+        self.log(f"{stage}/loss", loss, **common_options, prog_bar=False)
+        self.log(f"{stage}/eff", target_eff, **common_options, prog_bar=True)
+        self.log(f"{stage}/target_purity", target_pur, **common_options, prog_bar=True)
+        self.log(f"{stage}/total_purity", total_pur, **common_options, prog_bar=False)
+        self.log(f"{stage}/auc", target_auc, **common_options, prog_bar=False)
 
     def on_train_start(self):
         if "deepspeed" not in self.hparams.get("strategy", ""):
             self.optimizers().param_groups = self.optimizers()._optimizer.param_groups
 
-    def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_idx, optimizer_closure=None, on_tpu=False, using_native_amp=False, using_lbfgs=False):
+    def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_idx, optimizer_closure=None, **kwargs):
         """
         Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
         """
