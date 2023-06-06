@@ -13,9 +13,6 @@
 # limitations under the License.
 
 import os
-from typing import List
-from torch.utils.data import random_split
-import torch
 import pandas as pd
 
 from ..data_reading_stage import EventReader
@@ -32,12 +29,13 @@ class AthenaReader(EventReader):
         input_dir = self.config["input_dir"]
         self.raw_events = self.get_file_names(input_dir, filename_terms=["clusters", "particles", "spacepoints"])
 
-        # Very opinionated: We split the data by 80/10/10: train/val/test
-        torch.manual_seed(42)  # We want the same split every time for convenience
-        self.trainset, self.valset, self.testset = random_split(self.raw_events,
-                                                                [int(len(self.raw_events) * 0.8),
-                                                                 int(len(self.raw_events) * 0.1),
-                                                                 int(len(self.raw_events) * 0.1)])
+        # We split the data by 80/10/10: train/val/test
+        tot_events = len(self.raw_events)
+        print("Total number of events: ", tot_events)
+        self.trainset, self.valset, self.testset = self.raw_events[:int(tot_events * 0.8)], \
+            self.raw_events[int(tot_events * 0.8):int(tot_events * 0.9)], \
+            self.raw_events[int(tot_events * 0.9):]
+
         self.module_lookup = self.get_module_lookup()
 
     def get_module_lookup(self):
