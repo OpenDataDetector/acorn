@@ -55,14 +55,11 @@ def get_graph_size(input_dir: str, outname: str,
         all_files = all_files[:args.max_evts]
 
     num_evts = len(all_files)
-    n_nodes = []
-    n_edges = []
-    n_tot_truth_edges = 0
-    n_tot_edges = 0
 
-    tot_edges = 0
-    tot_edges_after_cut = 0
-    tot_truth = 0
+    n_nodes = []
+    n_edges, n_edges_after = [], []
+    n_true_edges, n_true_edges_after = [], []
+    n_positive_edges, n_positive_edges_after = [], []
 
     for filename in all_files:
         dd = torch.load(filename, map_location='cpu')
@@ -72,32 +69,48 @@ def get_graph_size(input_dir: str, outname: str,
             edges = torch.cat([edges, edges.flip(0)], dim=1)
             edges, _ = torch.unique(edges, dim=1, return_inverse=True)
 
-        tot_edges += edges.shape[1]
-        tot_truth += true_label.sum()
+        n_nodes.append(nodes.shape[0])
+        n_edges.append(edges.shape[1])
+
+        n_true_edges.append(true_label.sum())
+        positive_edges = edges[:, true_label]
+        n_positive_edges.append(positive_edges.shape[1])
 
         if score_cut >= 0 and hasattr(dd, score_name):
             passed_cut = dd[score_name] >= score_cut
-            edges = edges[:, passed_cut]
-            true_label = true_label[passed_cut]
+            n_edges_after.append(edges[:, passed_cut].shape[1])
+            n_true_edges_after.append(true_label[passed_cut].sum())
+            n_positive_edges_after.append(positive_edges[:, passed_cut].shape[1])
+            n_edges_after.append(passed_cut.sum())
 
+    n_nodes = np.array(n_nodes, dtype=np.int32)
+    n_edges = np.array(n_edges, dtype=np.int32)
+    n_true_edges = np.array(n_true_edges, dtype=np.int32)
+    n_positive_edges = np.array(n_positive_edges, dtype=np.int32)
 
-        num_edges_after = dd[edge_name].shape[1]
-        tot_edges_after_cut += num_edges_after
+    if score_cut < 0:
+        n_edges_after = n_edges
+        n_true_edges_after = n_true_edges
+        n_positive_edges_after = n_positive_edges
+    else:
+        n_edges_after = np.array(n_edges_after, dtype=np.int32)
+        n_true_edges_after = np.array(n_true_edges_after, dtype=np.int32)
+        n_positive_edges_after = np.array(n_positive_edges_after, dtype=np.int32)
 
-        n_nodes.append(nodes.shape[0])
-        n_edges.append(num_edges_after)
+    mean_nodes = int(np.mean(n_nodes))
+    mean_edges = int(np.mean(n_edges))
+    mean_edges_after = int(np.mean(n_edges_after))
+    tot_edges = np.sum(n_edges)
+    tot_edges_after_cut = np.sum(n_edges_after)
+    tot_positive_edges = np.sum(n_positive_edges)
+    tot_positive_edges_after = np.sum(n_positive_edges_after)
+    tot_true_edges = np.sum(n_true_edges)
+    tot_true_edges_after = np.sum(n_true_edges_after)
 
-        if stage_name != 'build':
-            n_tot_truth_edges += dd['y'].sum()
-
-    print(f"On average, {int(tot_edges/num_evts):,d} edges per event, "
-          f"and {int(tot_edges_after_cut/num_evts):,} "
+    print(f"On average, {mean_edges:,d} edges per event, "
+          f"and {mean_edges_after:,d} "
           f"pass the score cut of {score_cut}. The efficiency is "
           "{0:.2f} +/- {1:.2f}%".format(*ratio_error(tot_edges_after_cut, tot_edges, True)))
-
-    n_nodes = np.array(n_nodes)
-    n_edges = np.array(n_edges)
-    n_tot_edges = np.sum(n_edges)
 
     _, ax = plt.subplots(1, 1, figsize=(6, 4), constrained_layout=True)
     joint_kws = dict(gridsize=50)
@@ -115,16 +128,13 @@ def get_graph_size(input_dir: str, outname: str,
                          text, fontsize=14)
         text_line_counter += 1
 
-    add_text("edge purity: {0:.2f}$\pm${1:.2f} %".format(
-        *ratio_error(n_tot_truth_edges, n_tot_edges, True)))
     add_text(f"{stage_name}, {direct_name} edges")
-    add_text("{:,} nodes per event".format(int(np.mean(n_nodes))))
-    add_text("{:,} edges per event".format(int(np.mean(n_edges))))
-
-    if score_cut > 0:
-        add_text("Full edge eff: {0:.2f}$\pm${1:.2f} ".format(*ratio_error(n_tot_truth_edges, tot_truth))
-                 + f" with score > {score_cut:.2f}")
-
+    add_text("{:,} nodes per event".format(mean_nodes))
+    add_text("{:,} edges per event".format(mean_edges))
+    add_text("Edge eff: {0:.2f}$\pm${1:.2f} %".format(
+        *ratio_error(tot_positive_edges, tot_true_edges, True)))
+    add_text("Edge purity: {0:.2f}$\pm${1:.2f} %".format(
+        *ratio_error(tot_positive_edges, tot_edges, True)))
 
     pp.savefig(f"{outname}_{stage_name}_{direct_name}.pdf")
     pp.savefig(f"{outname}_{stage_name}_{direct_name}.png")
