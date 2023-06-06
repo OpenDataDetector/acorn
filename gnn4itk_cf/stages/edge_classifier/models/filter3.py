@@ -78,7 +78,10 @@ class PermutationInvariantFilter(EdgeClassifierStage):
         output = self.memory_robust_eval(batch)
         loss = self.loss_function(output, batch)
 
-        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
+        # log the metrics
+        all_truth = batch.y.bool()
+        target_truth = (batch.weights > 0) & all_truth
+        self.log_metrics(output, all_truth, target_truth, loss, "train")
 
         return loss
 
