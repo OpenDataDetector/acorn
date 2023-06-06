@@ -75,6 +75,8 @@ def lightning_infer(config, stage_module, checkpoint_path=None):
     print(f"Loading checkpoint: {checkpoint_path}")
 
     stage_module = stage_module.load_from_checkpoint(checkpoint_path)
+    # update hparams except hard_cuts
+    stage_module._hparams.pop("hard_cuts")
     stage_module._hparams = {**stage_module._hparams, **config}
 
     # setup stage
