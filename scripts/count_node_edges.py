@@ -9,6 +9,7 @@ import os
 import torch
 import math
 from pathlib import Path
+from typing import List
 
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -36,6 +37,39 @@ def ratio_error(a, b, in_percentage=False):
         ratio *= 100
     error = ratio * math.sqrt((a + b) / (a * b))
     return ratio, error
+
+def plot_graph_size(n_nodes: List[int], n_edges: List[int],
+                    efficiency: float, purity: float,   # both in percentage
+                    stage_name: str, outname: str, is_directed: bool):
+    direct_name = "directed" if is_directed else "undirected"
+    mean_nodes = int(np.mean(n_nodes))
+    mean_edges = int(np.mean(n_edges))
+
+    _, ax = plt.subplots(1, 1, figsize=(6, 4), constrained_layout=True)
+    joint_kws = dict(gridsize=50)
+    pp = sns.jointplot(x=n_nodes, y=n_edges, kind='hex', color='#4CB391', joint_kws=joint_kws)
+    pp.set_axis_labels('number of nodes', 'number of edges')
+
+    text_loc_x = np.min(n_nodes) * 1.05
+    text_loc_y = np.max(n_edges) * 0.95
+    text_delta_y = np.max(n_edges) * 0.05
+    text_line_counter = 0
+
+    def add_text(text):
+        nonlocal text_line_counter
+        pp.ax_joint.text(text_loc_x, text_loc_y - text_delta_y * text_line_counter,
+                         text, fontsize=14)
+        text_line_counter += 1
+
+    add_text(f"{stage_name}, {direct_name} edges")
+    add_text("{:,} nodes per event".format(mean_nodes))
+    add_text("{:,} edges per event".format(mean_edges))
+    add_text("Edge eff: {0:.2f}%".format(efficiency))
+    add_text("Edge purity: {0:.2f}%".format(purity))
+
+    pp.savefig(f"{outname}_{stage_name}_{direct_name}.pdf")
+    pp.savefig(f"{outname}_{stage_name}_{direct_name}.png")
+
 
 def get_graph_size(input_dir: str, outname: str,
                    max_evts: int = -1,
@@ -80,7 +114,7 @@ def get_graph_size(input_dir: str, outname: str,
             passed_cut = dd[score_name] >= score_cut
             n_edges_after.append(edges[:, passed_cut].shape[1])
             n_true_edges_after.append(true_label[passed_cut].sum())
-            n_positive_edges_after.append(positive_edges[:, passed_cut].shape[1])
+            n_positive_edges_after.append(edges[:, passed_cut & true_label].shape[1])
             n_edges_after.append(passed_cut.sum())
 
     n_nodes = np.array(n_nodes, dtype=np.int32)
@@ -112,32 +146,14 @@ def get_graph_size(input_dir: str, outname: str,
           f"pass the score cut of {score_cut}. The efficiency is "
           "{0:.2f} +/- {1:.2f}%".format(*ratio_error(tot_edges_after_cut, tot_edges, True)))
 
-    _, ax = plt.subplots(1, 1, figsize=(6, 4), constrained_layout=True)
-    joint_kws = dict(gridsize=50)
-    pp = sns.jointplot(x=n_nodes, y=n_edges, kind='hex', color='#4CB391', joint_kws=joint_kws)
-    pp.set_axis_labels('number of nodes', 'number of edges')
-
-    text_loc_x = np.min(n_nodes) * 1.05
-    text_loc_y = np.max(n_edges) * 0.95
-    text_delta_y = np.max(n_edges) * 0.05
-    text_line_counter = 0
-
-    def add_text(text):
-        nonlocal text_line_counter
-        pp.ax_joint.text(text_loc_x, text_loc_y - text_delta_y * text_line_counter,
-                         text, fontsize=14)
-        text_line_counter += 1
-
-    add_text(f"{stage_name}, {direct_name} edges")
-    add_text("{:,} nodes per event".format(mean_nodes))
-    add_text("{:,} edges per event".format(mean_edges))
-    add_text("Edge eff: {0:.2f}$\pm${1:.2f} %".format(
-        *ratio_error(tot_positive_edges, tot_true_edges, True)))
-    add_text("Edge purity: {0:.2f}$\pm${1:.2f} %".format(
-        *ratio_error(tot_positive_edges, tot_edges, True)))
-
-    pp.savefig(f"{outname}_{stage_name}_{direct_name}.pdf")
-    pp.savefig(f"{outname}_{stage_name}_{direct_name}.png")
+    efficiency = tot_positive_edges / tot_true_edges * 100
+    purity = tot_positive_edges / tot_edges * 100
+    plot_graph_size(n_nodes, n_edges, efficiency, purity, stage_name, outname, not undirected)
+    if score_cut >= 0:
+        efficiency = tot_positive_edges_after / tot_true_edges * 100
+        purity = tot_positive_edges_after / tot_edges_after_cut * 100
+        outname = f"{outname}_{score_cut:.2f}"
+        plot_graph_size(n_nodes, n_edges_after, efficiency, purity, stage_name, outname, not undirected)
 
 
 if __name__ == "__main__":
