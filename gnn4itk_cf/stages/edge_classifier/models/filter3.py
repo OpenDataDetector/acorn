@@ -82,18 +82,8 @@ class PermutationInvariantFilter(EdgeClassifierStage):
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
         self.log_metrics(output, all_truth, target_truth, loss, "train")
-
         return loss
 
-    def shared_evaluation(self, batch, batch_idx):
-
-        output = self.memory_robust_eval(batch)
-        loss = self.loss_function(output, batch)
-
-        all_truth = batch.y.bool()
-        target_truth = (batch.weights > 0) & all_truth
-
-        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output}
 
     def subsample(self, batch, ratio):
         """
