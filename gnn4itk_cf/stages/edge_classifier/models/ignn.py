@@ -22,6 +22,19 @@ from ..edge_classifier_stage import EdgeClassifierStage
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+# This is a hack to make the module work with checkpointing
+# Taken from https://discuss.pytorch.org/t/checkpoint-with-no-grad-requiring-inputs-problem/19117/10
+
+class ModuleWrapperIgnores2ndArg(nn.Module):
+    def __init__(self, module):
+        super().__init__()
+        self.module = module
+
+    def forward(self, x, dummy_arg=None):
+        assert dummy_arg is not None
+        x = self.module(x)
+        return x
+
 class DirectionalGNN(EdgeClassifierStage):
 
     """
@@ -60,6 +73,8 @@ class DirectionalGNN(EdgeClassifierStage):
             layer_norm=hparams["layernorm"],
             batch_norm=hparams["batchnorm"],
         )
+        self.dummy_tensor = torch.ones(1, dtype=torch.float32, requires_grad=True)
+        self.node_encoder_wrapper = ModuleWrapperIgnores2ndArg(self.node_encoder)
 
         # The edge network computes new edge features from connected nodes
         self.edge_encoder = make_mlp(
@@ -164,10 +179,13 @@ class DirectionalGNN(EdgeClassifierStage):
         x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
         start, end = batch.edge_index
 
-        # Encode the graph features into the hidden space
-        x.requires_grad = True
+        # the following is needed for checkpointing
+        # but it creates an overhead.
+        # ```x.requires_grad = True```
+        # then I create a dummy layer that contains an operator that requires grad
+        # but is not used in the computation.
 
-        x = checkpoint(self.node_encoder, x)
+        x = checkpoint(self.node_encoder_wrapper, x, self.dummy_tensor)
         e = checkpoint(self.edge_encoder, torch.cat([x[start], x[end]], dim=1))
         x0 = x
         e0 = e
@@ -176,6 +194,7 @@ class DirectionalGNN(EdgeClassifierStage):
         for i in range(self.hparams["n_graph_iters"]):
             x = torch.concat([x0, x], dim=-1)
             e = torch.concat([e0, e], dim=-1)
+            # x, e = self.message_step(x, start, end, e, i)
             x, e = checkpoint(self.message_step, x, start, end, e, i)
 
         return self.output_step(e)
