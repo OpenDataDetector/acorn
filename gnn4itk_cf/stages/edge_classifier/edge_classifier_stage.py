@@ -174,7 +174,7 @@ class EdgeClassifierStage(LightningModule):
 
     def shared_evaluation(self, batch, batch_idx):
         # with torch.autocast(device_type=self.device_type, dtype=self._dtype):
-        output = self(batch)
+        output = self.memory_robust_eval(batch) if hasattr(self, "memory_robust_eval") else self(batch)
         loss = self.loss_function(output, batch)
 
         all_truth = batch.y.bool()
@@ -182,7 +182,8 @@ class EdgeClassifierStage(LightningModule):
 
         if self.trainer.state.stage in ["train", "validate"]:
             self.log_metrics(output, all_truth, target_truth, loss, self.trainer.state.stage)
-        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output}
+
+        return {"loss": loss}
 
 
     def validation_step(self, batch, batch_idx):
