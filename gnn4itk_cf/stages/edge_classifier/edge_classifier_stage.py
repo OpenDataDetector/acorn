@@ -369,8 +369,7 @@ class EdgeClassifierStage(LightningModule):
                  f"Edge score cut: {score_cut}\n"
                  f"Mean graph size: {mean_graph_size:.0f}\n"
                  f"Signal Efficiency: {mean_efficiency:.3f}\n"
-                 f"Total Purity: {mean_purity:.4f}\n"
-        )
+                 f"Total Purity: {mean_purity:.4f}\n")
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_roc_curve(self, plot_config, config):
@@ -446,35 +445,8 @@ class EdgeClassifierStage(LightningModule):
         E.g. If the filter classification has been run, then the GNN will only be run on the edges that pass the filter.
         """
 
-        # passing_edges_mask = event.scores >= score_cut
-        # remap_from_mask(event, passing_edges_mask)
-
         passing_edges_mask = event.scores >= score_cut
-
         remap_from_mask(event, passing_edges_mask)
-        num_edges = event.edge_index.shape[1]
-
-        # for key in event.keys:
-        #     # If the key is a tensor with the same number of edges as the event, or a matrix with the same number of edges as the second dimension, then apply the mask
-        #     if isinstance(event[key], torch.Tensor) and ((event[key].shape[0] == num_edges) or (len(event[key].shape) == 2 and event[key].shape[1] == num_edges)):
-        #         event[key] = event[key][..., passing_edges_mask]
-
-
-
-    # def apply_target_conditions(self, event, target_tracks):
-    #     """
-    #     Apply the target conditions to the event. This is used for the evaluation stage.
-    #     Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
-    #     """
-    #     passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
-
-    #     for key, values in target_tracks.items():
-    #         if isinstance(values, list):
-    #             passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
-    #         else:
-    #             passing_tracks = passing_tracks * (event[key] == values)
-
-    #     event.target_mask = passing_tracks
 
     def apply_target_conditions(self, event, target_tracks):
         """
@@ -632,7 +604,8 @@ class GraphDataset(Dataset):
         num_edges = event.edge_index.shape[1]
         # print(num_edges, passing_edges_mask.sum())
         for key in event.keys:
-            if isinstance(event[key], torch.Tensor) and event[key].shape and (event[key].shape[0] == num_edges or event[key].shape[-1] == num_edges):
+            if isinstance(event[key], torch.Tensor) and event[key].shape \
+               and (event[key].shape[0] == num_edges or event[key].shape[-1] == num_edges):
                 event[key] = event[key][..., passing_edges_mask]
 
         remap_from_mask(event, passing_edges_mask)

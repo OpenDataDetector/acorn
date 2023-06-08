@@ -9,8 +9,12 @@ def edge_perf(filename: str, score_name: str,
               outname: Optional[str] = None
               ):
     dd = torch.load(filename, map_location='cpu')
+    weights = dd['weights']
     score, truth = dd[score_name], dd[truth_name]
     plot_metrics(score, truth, outname=outname)
+
+    target_score, target_truth = score[weights > 0], truth[weights > 0]
+    plot_metrics(target_score, target_truth, outname=outname + "-target")
 
 
 if __name__ == "__main__":

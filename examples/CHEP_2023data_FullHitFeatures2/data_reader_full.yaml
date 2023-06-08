@@ -4,7 +4,7 @@ model: AthenaReader
 input_dir: /global/home/users/xju/projects/ITk/BugFixed2023DataFullEvents/athena_events/data
 stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023DataFullEvents/feature_store_fullfeatures/
 module_lookup_path: /global/home/users/xju/projects/ITk/BugFixed2023Data/Modules_geo.txt
-max_workers: 32
+max_workers: 4
 
 # Feature Configurations
 feature_sets:

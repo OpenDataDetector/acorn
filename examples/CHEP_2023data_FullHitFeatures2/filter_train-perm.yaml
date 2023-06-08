@@ -1,0 +1,56 @@
+stage: edge_classifier
+model: PermutationInvariantFilter
+input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/metric_learning_withNoise_v3/
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering_PermuInv_v3/
+project: FullFeatures_Data_Filter_Long # Used in logging
+gpus: [0]
+nodes: 1
+
+# Dataset parameters
+data_split: [160, 20, 20]
+remove_large_graphs_for_training: False
+
+# Truth and weighting parameters. Syntax is...
+# Single value: track[key] == value
+# List of 2 floats: value1 <= track[key] <= value2
+# List with a string as the first value: First value defines the boolean test, the second value is a list or value. Boolean tests are: (in, not_in, is, is_not, within, not_within)
+# All other tracks follow the default: If a true edge, weight=0. If a fake edge, weight=1.
+weighting:
+  - weight: 1.
+    conditions:
+      y: False
+  - weight: 0.
+    conditions:
+      y: True
+  - weight: 10.
+    conditions:
+      y: True
+      pt: [900., .inf]
+      nhits: [3., .inf]
+
+# A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
+# By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
+hard_cuts:
+
+
+# Model parameters
+undirected: False
+edge_cut: 0.5
+node_features: [r,    phi,  z, count_1, charge_count_1, loc_eta_1, loc_phi_1, localDir0_1, localDir1_1, localDir2_1, glob_eta_1, glob_phi_1, eta_angle_1, phi_angle_1, count_2, charge_count_2, loc_eta_2, loc_phi_2, localDir0_2, localDir1_2, localDir2_2, glob_eta_2, glob_phi_2, eta_angle_2, phi_angle_2]
+node_scales:   [1000, 3.14, 3000, 2, 12, 1, 3.14, 1, 1, 1, 1, 3.14, 3, 1, 2, 12, 1, 3.14, 1, 1, 1, 1, 3.14, 3, 1]
+hidden: 1024
+nb_layer: 4
+layernorm: True
+batchnorm: False
+hidden_activation: ReLU
+
+# Training parameters
+warmup: 5
+ratio: 20
+scheduler: ReduceLROnPlateau
+lr: 0.005
+factor: 0.95
+patience: 20
+max_epochs: 1000
+metric_to_monitor: train/auc
+metric_mode: max
