@@ -132,16 +132,16 @@ def get_stage_module(config, stage_module_class, checkpoint_path=None):
     default_root_dir = get_default_root_dir()
     # First check if we need to load a checkpoint
     if checkpoint_path is not None:
-        stage_module, config = load_module(checkpoint_path, stage_module_class)
+        stage_module, _ = load_module(checkpoint_path, stage_module_class)
     elif default_root_dir is not None and find_latest_checkpoint(default_root_dir, "*.ckpt"):
         checkpoint_path = find_latest_checkpoint(default_root_dir, "*.ckpt")
-        stage_module, config = load_module(checkpoint_path, stage_module_class)
+        stage_module, _ = load_module(checkpoint_path, stage_module_class)
     else:
         stage_module = stage_module_class(config)
     return stage_module, config, default_root_dir
 
 def load_module(checkpoint_path, stage_module_class):
     checkpoint = torch.load(checkpoint_path, map_location=torch.device("cpu"))
-    config = checkpoint["hyper_parameters"]
+    # config = checkpoint["hyper_parameters"]
     stage_module = stage_module_class.load_from_checkpoint(checkpoint_path=checkpoint_path)
-    return stage_module, config
+    return stage_module, None
