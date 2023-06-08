@@ -9,7 +9,6 @@ import os
 import torch
 import math
 from pathlib import Path
-from typing import List
 
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -38,9 +37,10 @@ def ratio_error(a, b, in_percentage=False):
     error = ratio * math.sqrt((a + b) / (a * b))
     return ratio, error
 
-def plot_graph_size(n_nodes: List[int], n_edges: List[int],
+def plot_graph_size(n_nodes: np.ndarray, n_edges: np.ndarray,
                     efficiency: float, purity: float,   # both in percentage
-                    stage_name: str, outname: str, is_directed: bool):
+                    stage_name: str, outname: str,
+                    is_directed: bool, score_cut: float = -1):
     direct_name = "directed" if is_directed else "undirected"
     mean_nodes = int(np.mean(n_nodes))
     mean_edges = int(np.mean(n_edges))
@@ -66,6 +66,9 @@ def plot_graph_size(n_nodes: List[int], n_edges: List[int],
     add_text("{:,} edges per event".format(mean_edges))
     add_text("Edge eff: {0:.2f}%".format(efficiency))
     add_text("Edge purity: {0:.2f}%".format(purity))
+    if score_cut > 0:
+        add_text(f"Score cut: {score_cut:.2f}")
+        outname = f"{outname}_{score_cut:.2f}"
 
     pp.savefig(f"{outname}_{stage_name}_{direct_name}.pdf")
     pp.savefig(f"{outname}_{stage_name}_{direct_name}.png")
@@ -82,13 +85,10 @@ def get_graph_size(input_dir: str, outname: str,
     all_files = list(Path(input_dir).rglob("*.pyg"))
     all_files.sort()
     num_files = len(all_files)
-    direct_name = "directed" if not undirected else "undirected"
 
     print("Total {} files and {} used".format(num_files, args.max_evts))
     if max_evts > 0 and max_evts < num_files:
         all_files = all_files[:args.max_evts]
-
-    num_evts = len(all_files)
 
     n_nodes = []
     n_edges, n_edges_after = [], []
@@ -115,7 +115,6 @@ def get_graph_size(input_dir: str, outname: str,
             n_edges_after.append(edges[:, passed_cut].shape[1])
             n_true_edges_after.append(true_label[passed_cut].sum())
             n_positive_edges_after.append(edges[:, passed_cut & true_label].shape[1])
-            n_edges_after.append(passed_cut.sum())
 
     n_nodes = np.array(n_nodes, dtype=np.int32)
     n_edges = np.array(n_edges, dtype=np.int32)
@@ -131,7 +130,6 @@ def get_graph_size(input_dir: str, outname: str,
         n_true_edges_after = np.array(n_true_edges_after, dtype=np.int32)
         n_positive_edges_after = np.array(n_positive_edges_after, dtype=np.int32)
 
-    mean_nodes = int(np.mean(n_nodes))
     mean_edges = int(np.mean(n_edges))
     mean_edges_after = int(np.mean(n_edges_after))
     tot_edges = np.sum(n_edges)
@@ -139,7 +137,6 @@ def get_graph_size(input_dir: str, outname: str,
     tot_positive_edges = np.sum(n_positive_edges)
     tot_positive_edges_after = np.sum(n_positive_edges_after)
     tot_true_edges = np.sum(n_true_edges)
-    tot_true_edges_after = np.sum(n_true_edges_after)
 
     print(f"On average, {mean_edges:,d} edges per event, "
           f"and {mean_edges_after:,d} "
@@ -152,8 +149,7 @@ def get_graph_size(input_dir: str, outname: str,
     if score_cut >= 0:
         efficiency = tot_positive_edges_after / tot_true_edges * 100
         purity = tot_positive_edges_after / tot_edges_after_cut * 100
-        outname = f"{outname}_{score_cut:.2f}"
-        plot_graph_size(n_nodes, n_edges_after, efficiency, purity, stage_name, outname, not undirected)
+        plot_graph_size(n_nodes, n_edges_after, efficiency, purity, stage_name, outname, not undirected, score_cut)
 
 
 if __name__ == "__main__":
