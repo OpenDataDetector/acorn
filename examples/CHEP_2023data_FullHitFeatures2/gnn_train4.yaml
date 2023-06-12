@@ -2,10 +2,10 @@ stage: edge_classifier
 model: DirectionalGNN
 
 input_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/filtering_PermuInv_v3/
-stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/directionalGNN_v1/
+stage_dir: /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/directionalGNN_v3/
 
 project: FullFeatures_Data_GNN
-gpus: [0, 1]
+gpus: [0]
 nodes: 1
 # strategy: "deepspeed_stage_2_offload"
 precision: 32
@@ -15,13 +15,18 @@ data_split: [160, 20, 20]
 remove_large_graphs_for_training: False
 
 weighting:
+  - weight: 1.
+    conditions:
+      y: False
+  - weight: 0.5
+    conditions:
+      y: True
   - weight: 2.
     conditions:
       y: True
-      pt: [900, .inf]
-      nhits: [3, .inf]
-      primary: True
-      pdgId: [not_in, [11, -11]]
+      pt: [900., .inf]
+      nhits: [3., .inf]
+
 
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
@@ -31,8 +36,10 @@ hard_cuts:
 input_cut: 0.5
 edge_cut: 0.5
 undirected: False
-node_features: [r, phi, z]
-node_scales:   [1000, 3.14, 3000]
+# node_features: [r, phi, z]
+# node_scales:   [1000, 3.14, 3000]
+node_features: [r,    phi,  z, count_1, charge_count_1, loc_eta_1, loc_phi_1, localDir0_1, localDir1_1, localDir2_1, glob_eta_1, glob_phi_1, eta_angle_1, phi_angle_1, count_2, charge_count_2, loc_eta_2, loc_phi_2, localDir0_2, localDir1_2, localDir2_2, glob_eta_2, glob_phi_2, eta_angle_2, phi_angle_2]
+node_scales:   [1000, 3.14, 3000, 2, 12, 1, 3.14, 1, 1, 1, 1, 3.14, 3, 1, 2, 12, 1, 3.14, 1, 1, 1, 1, 3.14, 3, 1]
 hidden: 256
 n_graph_iters: 8
 nb_node_layer: 2
