@@ -102,6 +102,7 @@ def get_graph_size(input_dir: str, outname: str,
         if undirected:
             edges = torch.cat([edges, edges.flip(0)], dim=1)
             edges, _ = torch.unique(edges, dim=1, return_inverse=True)
+            true_label = torch.cat([true_label, true_label], dim=0)
 
         n_nodes.append(nodes.shape[0])
         n_edges.append(edges.shape[1])
