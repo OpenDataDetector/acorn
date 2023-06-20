@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -54,10 +54,8 @@ def train(config_file, checkpoint=None, checkpoint_resume_dir=None):
     # load config
     with open(config_file, "r") as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
-    
-    assert (checkpoint is None or checkpoint_resume_dir is None), "checkpoint and checkpoint_resume_dir cannot both be specified"
 
-    print(config) 
+    print(config)
     # load stage
     stage = config["stage"]
     model = config["model"]

@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -70,7 +70,7 @@ class EdgeClassifierStage(LightningModule):
             self.logger.experiment.define_metric("auc" , summary="max")
         except Exception:
             warnings.warn("Failed to define figures of merit, due to logger unavailable")
-            
+
     def load_data(self, stage, input_dir):
         """
         Load in the data for training, validation and testing.
@@ -122,7 +122,7 @@ class EdgeClassifierStage(LightningModule):
         for i, (data_name, data_num) in enumerate(zip(["trainset", "valset", "testset"], self.hparams["data_split"])):
             if data_num > 0:
                 dataset = self.dataset_class(self.hparams["input_dir"], data_name, data_num, "predict", self.hparams)
-                self.datasets.append(dataset) 
+                self.datasets.append(dataset)
                 num_workers = 16 if ("num_workers" not in self.hparams or self.hparams["num_workers"] is None) else self.hparams["num_workers"][i]
                 dataloaders.append(DataLoader(dataset, batch_size=1, num_workers=num_workers))
         return dataloaders
@@ -143,9 +143,9 @@ class EdgeClassifierStage(LightningModule):
             pg['lr'] = max(pg['lr'], self.hparams.get('min_lr', 0.00005))
 
     def training_step(self, batch, batch_idx):
-        
+
         output = self(batch)
-        loss = self.loss_function(output, batch)     
+        loss = self.loss_function(output, batch)
 
         self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
 
@@ -155,15 +155,15 @@ class EdgeClassifierStage(LightningModule):
         """
         Applies the loss function to the output of the model and the truth labels.
         To balance the positive and negative contribution, simply take the means of each separately.
-        Any further fine tuning to the balance of true target, true background and fake can be handled 
+        Any further fine tuning to the balance of true target, true background and fake can be handled
         with the `weighting` config option.
         """
 
         assert hasattr(batch, "y"), "The batch does not have a truth label. Please ensure the batch has a `y` attribute."
         assert hasattr(batch, "weights"), "The batch does not have a weighting label. Please ensure the batch weighting is handled in preprocessing."
-        
-        negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0) 
-        
+
+        negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
+
         negative_loss = F.binary_cross_entropy_with_logits(
             output[negative_mask], torch.zeros_like(output[negative_mask]), weight=batch.weights[negative_mask].abs()
         )
@@ -176,7 +176,7 @@ class EdgeClassifierStage(LightningModule):
         return positive_loss + negative_loss
 
     def shared_evaluation(self, batch, batch_idx):
-        
+
         output = self(batch)
         loss = self.loss_function(output, batch)
         batch.output = output.detach() 
@@ -314,7 +314,7 @@ class EdgeClassifierStage(LightningModule):
         event.config.append(self.hparams)
         event.truth_map = graph_intersection(event.edge_index, event.track_edges, return_y_pred=False, return_y_truth=False, return_truth_to_pred=True)
 
-        datatype = dataset.data_name    
+        datatype = dataset.data_name
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
         torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id}.pyg"))
 
@@ -332,7 +332,7 @@ class EdgeClassifierStage(LightningModule):
         graph_constructor.setup(stage="predict" if graph_constructor.hparams.get('reprocess_classifier') else "test")
 
         all_plots = config["plots"]
-        
+
         # TODO: Handle the list of plots properly
         for plot_function, plot_config in all_plots.items():
             if hasattr(graph_constructor, plot_function):
@@ -391,11 +391,11 @@ class EdgeClassifierStage(LightningModule):
             pt_min, pt_max = pt_min * 1000, pt_max * 1000
         pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
 
-        true_pt_hist, true_bins = np.histogram(target_pt, bins = pt_bins)
-        true_pos_pt_hist, _ = np.histogram(target_pt[true_positive], bins = pt_bins)
+        true_pt_hist, true_bins = np.histogram(all_pt, bins=pt_bins)
+        true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins=pt_bins)
 
         # Divide the two histograms to get the edgewise efficiency
-        eff, err = get_ratio(true_pos_pt_hist,  true_pt_hist)
+        eff, err = get_ratio(true_pos_pt_hist, true_pt_hist)
         xvals = (true_bins[1:] + true_bins[:-1]) / 2
         xerrs = (true_bins[1:] - true_bins[:-1]) / 2
 
@@ -482,7 +482,7 @@ class EdgeClassifierStage(LightningModule):
             event.scores = torch.sigmoid(eval_dict['output'])
 
             edge_truth.append(event.y)
-            edge_regions.append(event.x_region[event.edge_index[0]]) # Assign region depending on first node in edge
+            edge_regions.append(event.x_region[event.edge_index[0]])  # Assign region depending on first node in edge
             edge_positive.append(event.scores > config["edge_cut"])
 
             node_r.append(event.x_r)
@@ -531,17 +531,18 @@ class GraphDataset(Dataset):
     """
 
     def __init__(self, input_dir, data_name = None, num_events = None, stage="fit", hparams={}, transform=None, pre_transform=None, pre_filter=None):
+    def __init__(self, input_dir, data_name=None, num_events=None, stage="fit", hparams=None, transform=None, pre_transform=None, pre_filter=None):
         super().__init__(input_dir, transform, pre_transform, pre_filter)
-        
+
         self.input_dir = input_dir
         self.data_name = data_name
         self.hparams = hparams
         self.num_events = num_events
         self.stage = stage
-        
+
         self.input_paths = load_datafiles_in_dir(self.input_dir, self.data_name, self.num_events)
-        self.input_paths.sort() # We sort here for reproducibility
-        
+        self.input_paths.sort()  # We sort here for reproducibility
+
     def len(self):
         return len(self.input_paths)
 
@@ -572,11 +573,11 @@ class GraphDataset(Dataset):
         
     def apply_hard_cuts(self, event):
         """
-        Apply hard cuts to the event. This is implemented by 
+        Apply hard cuts to the event. This is implemented by
         1. Finding which true edges are from tracks that pass the hard cut.
         2. Pruning the input graph to only include nodes that are connected to these edges.
         """
-        
+
         if self.hparams is not None and "hard_cuts" in self.hparams.keys() and self.hparams["hard_cuts"]:
             assert isinstance(self.hparams["hard_cuts"], dict), "Hard cuts must be a dictionary"
             handle_hard_cuts(event, self.hparams["hard_cuts"])
@@ -587,7 +588,7 @@ class GraphDataset(Dataset):
         """
         Construct the weighting for the event
         """
-        
+
         assert event.y.shape[0] == event.edge_index.shape[1], f"Input graph has {event.edge_index.shape[1]} edges, but {event.y.shape[0]} truth labels"
 
         if self.hparams is not None and "weighting" in self.hparams.keys():
@@ -650,7 +651,7 @@ class GraphDataset(Dataset):
         """
         Handle feature scaling for the event
         """
-        
+
         if self.hparams is not None and "node_scales" in self.hparams.keys() and "node_features" in self.hparams.keys():
             assert isinstance(self.hparams["node_scales"], list), "Feature scaling must be a list of ints or floats"
             for i, feature in enumerate(self.hparams["node_features"]):
@@ -663,7 +664,7 @@ class GraphDataset(Dataset):
         """
         Unscale features when doing prediction
         """
-        
+
         if self.hparams is not None and "node_scales" in self.hparams.keys() and "node_features" in self.hparams.keys():
             assert isinstance(self.hparams["node_scales"], list), "Feature scaling must be a list of ints or floats"
             for i, feature in enumerate(self.hparams["node_features"]):
