@@ -29,7 +29,7 @@ weighting:
       pt: [1000, .inf]
       nhits: [3, .inf]
       primary: True
-      pdgId: [not_in, [11, -11]] #pdg: particle data group. This cuts out particles with is -11 to 11 i.e. quarks +electrons
+      pdgId: [not_in, [11, -11]] #This means particles -11 to 11 aren't trained on (quarks+electrons)
 
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
