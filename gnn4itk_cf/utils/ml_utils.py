@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -103,30 +103,3 @@ def get_optimizers(parameters, hparams):
         raise ValueError(f"Unknown scheduler: {hparams['scheduler']}")
 
     return optimizer, scheduler
-
-
-from pytorch_lightning.callbacks.model_checkpoint import ModelCheckpoint
-import pytorch_lightning as pl
-from pytorch_lightning.utilities.rank_zero import rank_zero_info
-
-class CustomModelCheckpoint(ModelCheckpoint):
-    def __init__(self, dirpath= None, filename = None, monitor = None, verbose: bool = False, save_last= None, save_top_k: int = 1, save_weights_only: bool = False, mode: str = "min", auto_insert_metric_name: bool = True, every_n_train_steps = None, train_time_interval= None, every_n_epochs = None, save_on_train_epoch_end= None):
-        rank_zero_info("Using Cusom Checkpoint Callback")
-        super().__init__(dirpath, filename, monitor, verbose, save_last, save_top_k, save_weights_only, mode, auto_insert_metric_name, every_n_train_steps, train_time_interval, every_n_epochs, save_on_train_epoch_end)
-
-    def on_validation_end(self, trainer: "pl.Trainer", pl_module: "pl.LightningModule") -> None:
-        # """Save a checkpoint at the end of the validation stage."""
-        # rank_zero_info("Validation ends")
-        # rank_zero_info(f"skip saving checkpoint: {self._should_skip_saving_checkpoint(trainer)}")
-        # rank_zero_info(f"_should_save_on_train_epoch_end: {self._should_save_on_train_epoch_end(trainer)}")
-        if not self._should_skip_saving_checkpoint(trainer) and not self._should_save_on_train_epoch_end(trainer):
-            rank_zero_info("Saving checkpoint")
-            monitor_candidates = self._monitor_candidates(trainer)
-            if self._every_n_epochs >= 1 and (trainer.current_epoch + 1) % self._every_n_epochs == 0:
-                rank_zero_info("Saving top k checkpoint")
-                self._save_topk_checkpoint(trainer, monitor_candidates)
-                rank_zero_info("Finished saving top k checkpoint")
-            rank_zero_info('Saving last epoch')
-            self._save_last_checkpoint(trainer, monitor_candidates)
-            rank_zero_info("Finish saving last epoch")
-
