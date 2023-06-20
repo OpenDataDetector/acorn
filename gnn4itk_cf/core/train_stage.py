@@ -23,6 +23,7 @@ This script:
 import os
 import yaml
 import click
+from pprint import pprint
 
 from pytorch_lightning import LightningModule
 import torch 
@@ -57,7 +58,7 @@ def train(config_file, checkpoint=None, checkpoint_resume_dir=None):
     
     assert (checkpoint is None or checkpoint_resume_dir is None), "checkpoint and checkpoint_resume_dir cannot both be specified"
 
-    print(config) 
+    pprint(config) 
     # load stage
     stage = config["stage"]
     model = config["model"]

@@ -22,8 +22,8 @@ from torch_geometric.nn import aggr
 from gnn4itk_cf.utils import make_mlp
 from ..edge_classifier_stage import EdgeClassifierStage
 from .gnn_submodule.encoder import HeteroEdgeEncoder, HeteroNodeEncoder
-from .gnn_submodule.updater import HeteroNodeConv, HeteroEdgeConv, NodeUpdater, EdgeUpdater
-from .gnn_submodule.decoder import HeteroEdgeDecoder
+from .gnn_submodule.updater import HeteroNodeConv, HeteroEdgeConv, NodeUpdater, EdgeUpdater, DirectedNodeUpdater
+from .gnn_submodule.decoder import HeteroEdgeDecoder, HeteroNodeDecoder
 from itertools import product, combinations_with_replacement
 
 
@@ -416,38 +416,9 @@ class InteractionGNN2(EdgeClassifierStage):
         return torch.cat([x, y], dim=-1) 
 
 
-class HeteroInteractionGNN(InteractionGNN):
+class HeteroMixin:
     def __init__(self, hparams):
-        super().__init__(hparams)
-
-        self.setup_aggregation()
-
-        self.node_encoder = self.make_coding_module(HeteroNodeEncoder)
-        self.edge_encoder = self.make_coding_module(HeteroEdgeEncoder)
-        self.node_networks = self.make_updater(NodeUpdater, HeteroNodeConv)
-        self.edge_networks = self.make_updater(EdgeUpdater, HeteroEdgeConv)
-        self.output_edge_classifier = self.make_coding_module(HeteroEdgeDecoder)
-
-    def setup(self, stage="fit"):
-        """
-        The setup logic of the stage.
-        1. Setup the data for training, validation and testing.
-        2. Run tests to ensure data is of the right format and loaded correctly.
-        3. Construct the truth and weighting labels for the model training
-        """
-
-        if stage in ["fit", "predict"]:
-            self.load_data(stage, self.hparams["input_dir"])
-            # self.test_data(stage)
-        elif stage == "test":
-            self.load_data(stage, self.hparams["stage_dir"])
-
-        try:
-            print("Defining figures of merit")
-            self.logger.experiment.define_metric("val_loss" , summary="min")
-            self.logger.experiment.define_metric("auc" , summary="max")
-        except Exception:
-            warnings.warn("Failed to define figures of merit, due to logger unavailable")
+        self.hparams = hparams
 
     def make_coding_module(self, module, params={}):
         hparams = self.hparams.copy()
@@ -481,6 +452,44 @@ class HeteroInteractionGNN(InteractionGNN):
         
         return module_convs
 
+class HeteroInteractionGNN(InteractionGNN, HeteroMixin):
+    def __init__(self, hparams):
+        super().__init__(hparams)
+
+        self.setup_aggregation()
+        node_updater = eval(self.hparams.get('node_updater', 'NodeUpdater'))
+        self.node_encoder = self.make_coding_module(HeteroNodeEncoder)
+        self.edge_encoder = self.make_coding_module(HeteroEdgeEncoder)
+        self.node_networks = self.make_updater(node_updater, HeteroNodeConv)
+        self.edge_networks = self.make_updater(EdgeUpdater, HeteroEdgeConv)
+        self.output_edge_classifier = self.make_coding_module(HeteroEdgeDecoder)
+
+    def setup(self, stage="fit"):
+        """
+        The setup logic of the stage.
+        1. Setup the data for training, validation and testing.
+        2. Run tests to ensure data is of the right format and loaded correctly.
+        3. Construct the truth and weighting labels for the model training
+        """
+        preprocess=True
+        input_dir = "input_dir"
+        if stage in ["fit", "predict"]:
+            self.load_data(stage, self.hparams[input_dir], preprocess)
+            # self.test_data(stage)
+        elif stage == "test":
+            if not self.hparams.get("reprocess_classifier"):
+                print("Reading data from stage_dir without preprocessing")
+                input_dir = "stage_dir"
+                preprocess=False
+            self.load_data(stage, self.hparams[input_dir], preprocess)
+
+        try:
+            print("Defining figures of merit")
+            self.logger.experiment.define_metric("val_loss" , summary="min")
+            self.logger.experiment.define_metric("auc" , summary="max")
+        except Exception:
+            warnings.warn("Failed to define figures of merit, due to logger unavailable")
+
     def forward(self, batch, **kwargs):
         x_dict = batch.input_node_features_dict
         edge_index_dict= batch.edge_index_dict
@@ -499,7 +508,7 @@ class HeteroInteractionGNN(InteractionGNN):
             if self.hparams.get('concat_edge'):
                 edge_dict = {name: torch.cat([edge_dict[name], e], dim=-1) for name, e in edge_input_dict.items()}
             edge_dict = edge_updater(x_dict, edge_index_dict, edge_dict)
-        return self.output_edge_classifier(x_dict, edge_index_dict, edge_dict)
+        return self.output_edge_classifier(x_dict, edge_index_dict, edge_dict), x_dict
 
     def training_step(self, batch, batch_idx):
         
@@ -511,7 +520,7 @@ class HeteroInteractionGNN(InteractionGNN):
 
     def shared_evaluation(self, batch, batch_idx):
 
-        output_dict = self(batch)
+        output_dict, _ = self(batch)
         for k, v in output_dict.items():
             batch[k]['output'] = v
         batch = batch.to_homogeneous()
@@ -524,9 +533,54 @@ class HeteroInteractionGNN(InteractionGNN):
         
         return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach(), 'batch': batch}
     
+class HeteroInteractionGNNNodeClassifier(HeteroInteractionGNN):
 
+    def __init__(self, hparams):
+        super().__init__(hparams)
+        self.output_node_classifier = self.make_coding_module(HeteroNodeDecoder)
+    
+    def forward(self, batch, **kwargs):
+        edge_dict, x_dict = super()(batch, **kwargs)
+        x_dict = self.output_node_classifier(x_dict)
+        return edge_dict, x_dict
 
+    def shared_evaluation(self, batch, batch_idx):
+        edge_dict, x_dict = self(batch)
+        for k, v in edge_dict.items():
+            batch[k]['output'] = v
+        for k, v in x_dict.items():
+            batch[k]['node_output'] = v
+        batch = batch.to_homogeneous()
 
+        output = batch.output
+        edge_loss = self.loss_function(output, batch)
+
+        node_loss = torch.nn.functional.binary_cross_entropy_with_logits(batch.node_output, batch.y_node)
+
+        total_loss = edge_loss + node_loss * self.hparams.get("node_weight", 1)
+
+        all_truth = batch.y.bool()
+        target_truth = (batch.weights > 0) & all_truth
+        
+        return {"total_loss": total_loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach(), 'batch': batch, "node_loss": node_loss, "loss": edge_loss}
+
+    def training_step(self, batch, batch_idx):
+        
+        eval_dict = self.shared_evaluation(batch, batch_idx)['loss']
+
+        self.log("train_loss", eval_dict['loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+        self.log("train_total_loss", eval_dict['total_loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+        self.log("train_node_loss", eval_dict['node_loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+
+        return eval_dict['total_loss']
+
+    def validation_step(self, batch, batch_idx):
+        
+        output_dict = self.shared_evaluation(batch, batch_idx)
+        self.log_metrics( output_dict['output'], output_dict['all_truth'], output_dict['target_truth'], output_dict['loss'] )
+        self.log("val_loss", output_dict['loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+        self.log("val_total_loss", output_dict['total_loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+        self.log("val_node_loss", output_dict['node_loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
 
 
 

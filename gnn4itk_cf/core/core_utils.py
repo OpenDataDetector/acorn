@@ -24,7 +24,7 @@ from pytorch_lightning.callbacks import ModelCheckpoint
 
 from gnn4itk_cf import stages
 from gnn4itk_cf.stages import *
-from pytorch_lightning.strategies import DDPStrategy
+from pytorch_lightning.strategies.ddp import DDPStrategy
 from pytorch_lightning.loggers import CSVLogger
 import pdb
 
@@ -75,6 +75,7 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
     metric_to_monitor = config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
     metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
     print(f'Default root dir: {default_root_dir}')
+    resume="allow"
 
     job_id = (
         os.environ["SLURM_JOB_ID"]
@@ -82,11 +83,20 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
         else None
     )
     if isinstance(default_root_dir, str):
-        job_id = default_root_dir.rstrip('/').split('/')[-1]
-        print(f"job_id: {job_id}")
+        default_root_dir_id = default_root_dir.rstrip('/').split('/')[-1]
+        if default_root_dir_id != job_id:
+            job_id=default_root_dir_id
+            resume='must'
+    print(f"JOB_ID: {job_id}")
         
     logger = (
-        WandbLogger(project=config["project"], save_dir=config["stage_dir"], id=job_id, group=config.get('group'))
+        WandbLogger(project=config["project"], 
+                    save_dir=config["stage_dir"], 
+                    name=job_id, 
+                    id=job_id, 
+                    group=config.get('group'),
+                    resume=resume
+                    )
         if wandb is not None and config.get('log_wandb', True)
         else CSVLogger(save_dir=config["stage_dir"])
     )
@@ -118,7 +128,7 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
         logger=logger,
         strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
         default_root_dir=default_root_dir,
-        precision=16
+        precision='16-mixed'
     )
 
 def get_stage_module(config, stage_module_class, checkpoint_path=None, checkpoint_resume_dir=None):

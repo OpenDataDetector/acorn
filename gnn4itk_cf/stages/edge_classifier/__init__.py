@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from .models.interaction_gnn import InteractionGNN, InteractionGNN2, HeteroInteractionGNN
+from .models.interaction_gnn import InteractionGNN, InteractionGNN2, HeteroInteractionGNN, HeteroInteractionGNNNodeClassifier
 from .models.filter import Filter
 from .models.filter2 import Filter2
 
@@ -20,6 +20,7 @@ __all__ = [
     'InteractionGNN',
     'InteractionGNN2',
     'HeteroInteractionGNN',
+    'HeteroInteractionGNNNodeClassifier',
     'Filter',
     'Filter2',
     ]

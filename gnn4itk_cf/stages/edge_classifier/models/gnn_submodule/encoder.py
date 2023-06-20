@@ -31,6 +31,8 @@ class HeteroNodeEncoder(torch.nn.Module):
             hidden_activation=hparams["hidden_activation"],
             layer_norm=hparams["layernorm"],
             batch_norm=hparams["batchnorm"],
+            input_dropout=hparams.get('input_dropout', 0.),
+            hidden_dropout=hparams.get('hidden_dropout', 0.)
         )
         for region_id in self.hparams['region_ids']:
             name = region_id['name']
@@ -44,6 +46,8 @@ class HeteroNodeEncoder(torch.nn.Module):
                     hidden_activation=hparams["hidden_activation"],
                     layer_norm=hparams["layernorm"],
                     batch_norm=hparams["batchnorm"],
+                    input_dropout=hparams.get('input_dropout', 0.),
+                    hidden_dropout=hparams.get('hidden_dropout', 0.)
                 )
         
     def forward(self, x_dict):     
@@ -67,6 +71,7 @@ class HeteroEdgeEncoder(torch.nn.Module):
                 batch_norm=hparams["batchnorm"],
                 output_activation=hparams["output_activation"],
                 hidden_activation=hparams["hidden_activation"],
+                hidden_dropout=hparams.get('hidden_dropout', 0.)
             )
             for region0, region1 in combinations_with_replacement(region_ids, r=2):
                 encoders[(region0['name'], 'to', region1['name']) ] = encoders[(region1['name'], 'to', region0['name'])] = encoder
@@ -79,6 +84,7 @@ class HeteroEdgeEncoder(torch.nn.Module):
                     batch_norm=hparams["batchnorm"],
                     output_activation=hparams["output_activation"],
                     hidden_activation=hparams["hidden_activation"],
+                    hidden_dropout=hparams.get('hidden_dropout', 0)
                 )
                 encoders[ get_string_edge_type(region0['name'], 'to', region1['name']) ] = encoders[ get_string_edge_type(region1['name'], 'to', region0['name']) ] = encoder
             if self.hparams.get('simplified_edge_conv'):
@@ -90,6 +96,7 @@ class HeteroEdgeEncoder(torch.nn.Module):
     def forward(self, x_dict, edge_index_dict, edge_dict={}, *args, **kwargs):
         edge_dict = {}
         for edge_type, edge_index in edge_index_dict.items():
+            if edge_index.shape[1]==0: continue
             src, _, dst = edge_type
             x_in = torch.cat([
                 x_dict[src][edge_index[0]],

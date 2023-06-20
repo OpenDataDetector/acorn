@@ -32,6 +32,8 @@ import logging
 from pytorch_lightning import Trainer
 from pytorch_lightning.callbacks import ModelCheckpoint
 from pytorch_lightning import LightningModule
+from pytorch_lightning.strategies.ddp import DDPStrategy
+import torch
 
 from .core_utils import str_to_class, find_latest_checkpoint
 
@@ -83,9 +85,13 @@ def lightning_infer(config, stage_module, checkpoint_path=None):
     # setup stage
     stage_module.setup(stage="predict")
 
+    accelerator = "gpu" if torch.cuda.is_available() else "auto"
+    devices = config["gpus"] if "gpus" in config else "auto"
     trainer = Trainer(
-        devices=config["gpus"],
+        accelerator=accelerator,
+        devices=devices,
         num_nodes=config["nodes"],
+        strategy=DDPStrategy(find_unused_parameters=False, static_graph=True)
     )
 
     trainer.predict(stage_module)

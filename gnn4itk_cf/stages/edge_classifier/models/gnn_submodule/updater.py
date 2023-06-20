@@ -62,6 +62,7 @@ class EdgeUpdater(torch.nn.Module):
             batch_norm=hparams["batchnorm"],
             output_activation=hparams["output_activation"],
             hidden_activation=hparams["hidden_activation"],
+            hidden_dropout=hparams.get('hidden_dropout', 0)
         )
     
     def forward(self, x, edge_index, edge, *args, **kwargs):
@@ -93,6 +94,7 @@ class HeteroEdgeConv(HeteroConv):
 
         out_dict = {}
         for edge_type, edge_index in edge_index_dict.items():
+            if edge_index.shape[1]==0: continue
             src, rel, dst = edge_type
             str_edge_type = '__'.join(edge_type)
             if str_edge_type not in self.convs:
@@ -155,6 +157,7 @@ class NodeUpdater(MessagePassing):
             batch_norm=hparams["batchnorm"],
             output_activation=hparams["output_activation"],
             hidden_activation=hparams["hidden_activation"],
+            hidden_dropout=hparams.get('hidden_dropout', 0)
         )
 
     def message(self, edge, src_edge):
@@ -209,6 +212,34 @@ class NodeUpdater(MessagePassing):
         except ValueError:
             raise ValueError("Unknown aggregation type. Did you know that the latest version of GNN4ITk accepts any list of aggregations? E.g. [sum, mean], [max, min, std], etc.")
 
+class DirectedNodeUpdater(NodeUpdater):
+
+    def setup_aggregation(self):
+
+        if "aggregation" not in self.hparams:
+            self.hparams["aggregation"] = ["sum"]
+            self.network_input_size = 2*(self.hparams["hidden"])
+        elif isinstance(self.hparams["aggregation"], str):
+            self.hparams["aggregation"] = [self.hparams["aggregation"]]
+            self.network_input_size = 2*(self.hparams["hidden"])
+        elif isinstance(self.hparams["aggregation"], list):
+            self.network_input_size = (1 + len(self.hparams["aggregation"]))*(self.hparams["hidden"])
+        else:
+            raise ValueError("Unknown aggregation type")
+        
+        try:
+            self.aggregation = aggr.MultiAggregation(self.hparams["aggregation"], mode="cat")
+        except ValueError:
+            raise ValueError("Unknown aggregation type. Did you know that the latest version of GNN4ITk accepts any list of aggregations? E.g. [sum, mean], [max, min, std], etc.")
+
+    def aggregate(self, out, x, edge_index):
+
+        src, dst = edge_index
+        _, edge = out
+        
+        dst_message = self.aggregation(edge, dst, dim_size=x.shape[0])
+
+        return dst_message
 
 class HeteroNodeConv(HeteroConv):
     def __init__(self, convs, aggr = "sum"):
@@ -242,8 +273,8 @@ class HeteroNodeConv(HeteroConv):
         """
         out_dict = defaultdict(list)
         for edge_type, edge_index in edge_index_dict.items():
+            if edge_index.shape[1]==0: continue
             src, rel, dst = edge_type
-
             str_edge_type = '__'.join(edge_type)
             if str_edge_type not in self.convs:
                 continue
@@ -271,9 +302,9 @@ class HeteroNodeConv(HeteroConv):
 
             conv = self.convs[str_edge_type]
             x_in = (x_dict[src], x_dict[dst])
-            src_edge_index = edge_index_dict[(dst, rel, src)]
+            src_edge_index = edge_index_dict.get((dst, rel, src))
             edge=edge_dict[edge_type]
-            src_edge = edge_dict[(dst, rel, src)]
+            src_edge = edge_dict.get((dst, rel, src))
 
             out = conv(x_in, edge_index, edge, src_edge_index=src_edge_index, src_edge=src_edge, *args, **kwargs)
 
