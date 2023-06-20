@@ -75,7 +75,7 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
     metric_to_monitor = config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
     metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
     print(f'Default root dir: {default_root_dir}')
-    resume="allow"
+    resume='allow'
 
     job_id = (
         os.environ["SLURM_JOB_ID"]
@@ -84,19 +84,13 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
     )
     if isinstance(default_root_dir, str):
         default_root_dir_id = default_root_dir.rstrip('/').split('/')[-1]
-        if default_root_dir_id != job_id:
+        if default_root_dir_id!=job_id: 
             job_id=default_root_dir_id
             resume='must'
-    print(f"JOB_ID: {job_id}")
+        print(f"job_id: {job_id}")
         
     logger = (
-        WandbLogger(project=config["project"], 
-                    save_dir=config["stage_dir"], 
-                    name=job_id, 
-                    id=job_id, 
-                    group=config.get('group'),
-                    resume=resume
-                    )
+        WandbLogger(project=config["project"], save_dir=config["stage_dir"], name=job_id, id=job_id, group=config.get('group'), resume=resume)
         if wandb is not None and config.get('log_wandb', True)
         else CSVLogger(save_dir=config["stage_dir"])
     )

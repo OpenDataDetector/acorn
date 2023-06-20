@@ -43,6 +43,7 @@ class TrackBuildingStage:
 
         self.trainset, self.valset, self.testset = None, None, None
         self.dataset_class = GraphDataset
+        self.hparams = hparams
 
     def setup(self, stage="fit"):
         """
@@ -100,8 +101,8 @@ class TrackBuildingStage:
         pass
 
     @classmethod
-    def evaluate(cls, config):
-        """
+    def evaluate(cls, config, checkpoint):
+        """ 
         The gateway for the evaluation stage. This class method is called from the eval_stage.py script.
         """
 
@@ -226,10 +227,10 @@ class GraphDataset(Dataset):
         Process event before it is used in training and validation loops
         """
 
+        self.handle_edge_list(event)
         self.apply_hard_cuts(event)
         self.construct_weighting(event)
-        self.handle_edge_list(event)
-
+                
     def apply_hard_cuts(self, event):
         """
         Apply hard cuts to the event. This is implemented by
@@ -256,6 +257,12 @@ class GraphDataset(Dataset):
 
     def handle_edge_list(self, event):
         """
-        TODO
-        """
-        pass
+        TODO 
+        """ 
+        num_edges = event.edge_index.shape[1]
+        num_track_edges = event.track_edges.shape[1]
+        # calculate distance squared 
+        r2 = event.r ** 2 + event.z ** 2
+        event.edge_mask = r2[event.edge_index[0]] < r2[event.edge_index[1]]
+        event.outward = r2[event.track_edges[0]] < r2[event.track_edges[1]]
+                

@@ -104,6 +104,8 @@ class Walkthrough(TrackBuildingStage):
 
             hit_id = track_df.hit_id
             track_id = track_df.track_id
+            print(track_id.values)
+            print(hit_id.values)
 
             track_id_tensor = torch.ones(len(graph.x), dtype=torch.long) * -1
             track_id_tensor[hit_id.values] = torch.from_numpy(track_id.values)

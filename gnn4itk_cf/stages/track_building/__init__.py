@@ -13,7 +13,9 @@
 # limitations under the License.
 
 from .models.connected_components import ConnectedComponents
+from .models.walkthrough import Walkthrough
 
 __all__ = [
     "ConnectedComponents",
+    "Walkthrough"
 ]
