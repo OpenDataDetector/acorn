@@ -37,7 +37,7 @@ g4i-infer data_reader.yaml
 
 **2.** Then, we build graphs using the python implementation of the Module Map:
 ```bash
-g4i-infer module_map_infer.yaml
+g4i-infer module_map_infer.yaml 
 ```
 
 **2a.** (Optional) We can examine the performance of the Module Map, by printing some efficiency plots:

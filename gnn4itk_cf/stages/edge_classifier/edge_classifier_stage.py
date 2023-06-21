@@ -559,7 +559,7 @@ class GraphDataset(Dataset):
     
     def get_y_node(self, event):
         y_node = torch.zeros(event.z.size(0))
-        y_node[event.track_edge.view(-1)] = 1
+        y_node[event.track_edges.view(-1)] = 1
         event.y_node=y_node
         return event
 

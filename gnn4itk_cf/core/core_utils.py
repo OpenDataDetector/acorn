@@ -70,23 +70,25 @@ def find_latest_checkpoint(checkpoint_base, templates=None):
         checkpoint_paths = checkpoint_paths or [str(path) for path in Path(checkpoint_base).rglob(template)]
     return max(checkpoint_paths, key=os.path.getctime) if checkpoint_paths else None
 
-def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
+def get_trainer(config, default_root_dir):
 
     metric_to_monitor = config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
     metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
-    print(f'Default root dir: {default_root_dir}')
-    resume='allow'
+    print(f'Setting default root dir: {default_root_dir}')
+    resume, job_id='allow', None
 
-    job_id = (
-        os.environ["SLURM_JOB_ID"]
-        if "SLURM_JOB_ID" in os.environ and "SLURM_JOB_QOS" in os.environ and "interactive" not in os.environ["SLURM_JOB_QOS"] and "jupyter" not in os.environ["SLURM_JOB_QOS"]
-        else None
-    )
+    # job_id = (
+    #     os.environ["SLURM_JOB_ID"]
+    #     if "SLURM_JOB_ID" in os.environ and "SLURM_JOB_QOS" in os.environ and "interactive" not in os.environ["SLURM_JOB_QOS"] and "jupyter" not in os.environ["SLURM_JOB_QOS"]
+    #     else None
+    # )
     if isinstance(default_root_dir, str):
-        default_root_dir_id = default_root_dir.rstrip('/').split('/')[-1]
-        if default_root_dir_id!=job_id: 
-            job_id=default_root_dir_id
+        job_id = default_root_dir.rstrip('/').split('/')[-1]
+        if find_latest_checkpoint(default_root_dir) is not None: 
             resume='must'
+        # if default_root_dir_id!=job_id: 
+        #     job_id=default_root_dir_id
+        #     resume='must'
         print(f"job_id: {job_id}")
         
     logger = (
@@ -95,10 +97,9 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
         else CSVLogger(save_dir=config["stage_dir"])
     )
 
-    filename_suffix = str(logger.experiment.id) if (hasattr(logger, "experiment") and logger.experiment.id is not None) else ""
-    checkpoint_module = ModelCheckpoint
+    filename_suffix = str(logger.experiment.id) if (hasattr(logger, "experiment") and hasattr(logger.experiment, "id") and logger.experiment.id is not None) else ""
     filename = "best-" + filename_suffix + "-{" + metric_to_monitor + ":5f}"
-    checkpoint_callback = checkpoint_module(
+    checkpoint_callback = ModelCheckpoint(
         dirpath=os.path.join(config['stage_dir'], "artifacts"),
         filename=filename,
         monitor=metric_to_monitor, 
@@ -109,7 +110,6 @@ def get_trainer(config, default_root_dir, checkpoint_resume_dir=None):
         save_on_train_epoch_end=False
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
-    # print(checkpoint_callback.state_dict())
 
     accelerator = "gpu" if torch.cuda.is_available() else "auto"
     devices = config["gpus"] if "gpus" in config else "auto"
@@ -130,7 +130,6 @@ def get_stage_module(config, stage_module_class, checkpoint_path=None, checkpoin
     if checkpoint_resume_dir is not None and os.path.exists(checkpoint_resume_dir):
         # shutil.copytree(checkpoint_resume_dir, default_root_dir, dirs_exist_ok=True)
         default_root_dir = os.path.join(os.getcwd(), checkpoint_resume_dir)
-        print(f"Setting default root dir to {default_root_dir}")
 
     # First check if we need to load a checkpoint
     if checkpoint_path is not None:

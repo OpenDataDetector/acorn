@@ -539,7 +539,7 @@ class HeteroInteractionGNNNodeClassifier(HeteroInteractionGNN):
         self.output_node_classifier = self.make_coding_module(HeteroNodeDecoder)
     
     def forward(self, batch, **kwargs):
-        edge_dict, x_dict = super()(batch, **kwargs)
+        edge_dict, x_dict = super().forward(batch, **kwargs)
         x_dict = self.output_node_classifier(x_dict)
         return edge_dict, x_dict
 
