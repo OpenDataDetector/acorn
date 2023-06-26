@@ -163,6 +163,7 @@ def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.p
              r"$p_T > 1$GeV, $|\eta < 4$")
 
     # Save the plot
+    plt.tight_layout()
     fig.savefig(save_path)
 
 def get_ratio(x_vals, y_vals):

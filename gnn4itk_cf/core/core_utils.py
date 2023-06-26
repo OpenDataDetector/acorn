@@ -85,11 +85,12 @@ def get_trainer(config, default_root_dir):
     if isinstance(default_root_dir, str):
         job_id = default_root_dir.rstrip('/').split('/')[-1]
         if find_latest_checkpoint(default_root_dir) is not None: 
+            print("found Checkpoint")
             resume='must'
         # if default_root_dir_id!=job_id: 
         #     job_id=default_root_dir_id
         #     resume='must'
-        print(f"job_id: {job_id}")
+    print(f"job_id: {job_id}, resume: {resume}")
         
     logger = (
         WandbLogger(project=config["project"], save_dir=config["stage_dir"], name=job_id, id=job_id, group=config.get('group'), resume=resume)
