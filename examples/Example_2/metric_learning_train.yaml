@@ -1,11 +1,13 @@
 # CommonFramework configuration
 stage: graph_construction
 model: MetricLearning
-input_dir: MY_DATA_DIR/Example_2/feature_store/ # Should contain the files used in training and inference
-stage_dir: MY_DATA_DIR/Example_2/metric_learning/ # A directory to be created that will store logs, artifacts, and output data
-project: CF_Example_2_MetricLearning # Used in logging
+input_dir: /mnt/data0/dittmeier/data/gnn4itk/feature_store/ # Should contain the files used in training and inference
+stage_dir: /mnt/data0/dittmeier/data/gnn4itk/metric_learning/ # A directory to be created that will store logs, artifacts, and output data
+project: CF_LargeSample_MetricLearning # Used in logging
 gpus: 1
 nodes: 1
+
+num_workers: [0,0]
 
 # Dataset parameters
 data_split: [80, 10, 10] # Number of [training, validation, testing] examples
@@ -33,18 +35,18 @@ weighting:
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
 hard_cuts:
-  pt: [1000, .inf]
+#  pt: [1000, .inf]
 
 # Model parameters
 undirected: True
 node_features: [r,    phi,  z]
 node_scales:   [1000, 3.14, 1000]
-emb_hidden: 1024
+emb_hidden: 512 # try to slim down here!
 nb_layer: 4
 emb_dim: 12
 activation: Tanh
 randomisation: 1
-points_per_batch: 50000
+points_per_batch: 5000
 r_train: 0.1
 knn: 50
 knn_val: 1000
