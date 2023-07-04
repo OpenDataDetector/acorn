@@ -43,19 +43,24 @@ class AthenaRootReader(EventReader):
 
         # Make the list of all Athena Event Numbers, and the file names where we can find them
         # by reading only the event_number branch in all the files
-        self.map_evtNum_fNameEntry = {}
+        self.map_evtNum_fNameEntryTree = {}
 
         for f in self.root_files:
             entry=0
             if Path(f).is_file():
-                for event in uproot.iterate( f, filter_name='event_number', library='np', step_size=1):
-                    self.map_evtNum_fNameEntry[ event['event_number'][0] ] = {"fname": f, "entry" : entry}
+
+                tree = uproot.open(str(f)+":"+self.tree_name, filter_name=athena_root_utils.all_branches, library='np')
+
+                for event in tree.iterate(filter_name='event_number', library='np', step_size=1):
+                    self.map_evtNum_fNameEntryTree[ event['event_number'][0] ] = {"fname": f, "entry" : entry, "tree": tree}
                     entry+=1
             else:
                 raise ValueError(f"Cannot open file {fname}")
 
+
+
         # Split the event numbers in data sets of 80/10/10 for train/val/test 
-        mapEvtFEnt=self.map_evtNum_fNameEntry
+        mapEvtFEnt=self.map_evtNum_fNameEntryTree
         nEvts = len(mapEvtFEnt)
         print(f"Total number of events : {nEvts}")
         l80 = int(nEvts*0.8)-1
@@ -117,70 +122,69 @@ class AthenaRootReader(EventReader):
             print(f"File for event number {event} already exists, skipping...")
             return
 
-        # Determine which root file and wich TTree entry to read given the event number to be processed
-        filename = str(self.map_evtNum_fNameEntry[ event ]['fname'])
-        entry    = self.map_evtNum_fNameEntry[event]['entry']
+        # Determine wich TTree entry to read given the event number to be processed
+        filename = str(self.map_evtNum_fNameEntryTree[ event ]['fname'])
+        entry    = self.map_evtNum_fNameEntryTree[event]['entry']
+        tree     = self.map_evtNum_fNameEntryTree[event]['tree']
 
         # From the TTree extract numpy arrays of interesting TBranches, only for the desired event number
-        with uproot.open(filename+":"+self.tree_name, filter_name=athena_root_utils.all_branches, library='np') as tree:
+        self.log.debug(f"Opening file {filename} to read entry {entry} corresponding to event number {event}")
 
-            self.log.debug(f"Opening file {filename} to read entry {entry} corresponding to event number {event}")
+        # Get the dict of np arrays corresponding the the wished TBranches, only for the desired event number
+        part_branches = tree.arrays(athena_root_utils.particle_branch_names,entry_start=entry,entry_stop=(entry+1),library='np')
+        self.log.debug("Particles branches read")
+        sp_branches   = tree.arrays(athena_root_utils.spacepoint_branch_names,entry_start=entry,entry_stop=(entry+1),library='np')
+        self.log.debug("Space points branches read")
+        cl_branches   = tree.arrays(athena_root_utils.cluster_branch_names,entry_start=entry,entry_stop=(entry+1),library='np')
+        self.log.debug("Clusters branches read")
 
-            # Get the dict of np arrays corresponding the the wished TBranches, only for the desired event number
-            part_branches = tree.arrays(athena_root_utils.particle_branch_names,entry_start=entry,entry_stop=(entry+1),library='np')
-            self.log.debug("Particles branches read")
-            sp_branches   = tree.arrays(athena_root_utils.spacepoint_branch_names,entry_start=entry,entry_stop=(entry+1),library='np')
-            self.log.debug("Space points branches read")
-            cl_branches   = tree.arrays(athena_root_utils.cluster_branch_names,entry_start=entry,entry_stop=(entry+1),library='np')
-            self.log.debug("Clusters branches read")
+        # Read particles
+        particles = athena_root_utils.read_particles(part_branches)
+        particles = athena_utils.convert_barcodes(particles)
+        particles = particles.astype({k: v for k, v in PARTICLES_DATATYPES.items() if k in particles.columns})
+        self.log.debug("Particles data frame made")
 
-            # Read particles
-            particles = athena_root_utils.read_particles(part_branches)
-            particles = athena_utils.convert_barcodes(particles)
-            particles = particles.astype({k: v for k, v in PARTICLES_DATATYPES.items() if k in particles.columns})
-            self.log.debug("Particles data frame made")
+        # Read spacepoints
+        spacepoints = athena_root_utils.read_spacepoints(sp_branches)
+        self.log.debug("Space points data frame made")
+        if self.log.getEffectiveLevel()==logging.DEBUG:
+            print("\nSpace points\n")
+            print(spacepoints)
+            print(spacepoints.dtypes)
 
-            # Read spacepoints
-            spacepoints = athena_root_utils.read_spacepoints(sp_branches)
-            self.log.debug("Space points data frame made")
-            if self.log.getEffectiveLevel()==logging.DEBUG:
-                print("\nSpace points\n")
-                print(spacepoints)
-                print(spacepoints.dtypes)
-
-            # Read clusters
-            clusters = athena_root_utils.read_clusters(cl_branches, particles)
-            self.log.debug("Clusters data frame made")
-            if self.log.getEffectiveLevel()==logging.DEBUG:
-                print("\nClusters\n")
-                print(clusters)
-                print(clusters.dtypes)
+        # Read clusters
+        clusters = athena_root_utils.read_clusters(cl_branches, particles)
+        self.log.debug("Clusters data frame made")
+        if self.log.getEffectiveLevel()==logging.DEBUG:
+            print("\nClusters\n")
+            print(clusters)
+            print(clusters.dtypes)
 
 
-            # Get detectable particles
-            detectable_particles = athena_utils.get_detectable_particles(particles, clusters)
-            self.log.debug("Detectable particles data frame made")
+        # Get detectable particles
+        detectable_particles = athena_utils.get_detectable_particles(particles, clusters)
+        self.log.debug("Detectable particles data frame made")
 
-            # Get truth spacepoints
-            truth = athena_utils.get_truth_spacepoints(spacepoints, clusters, SPACEPOINTS_DATATYPES)
-            truth = athena_utils.remove_undetectable_particles(truth, detectable_particles)
-            truth = athena_utils.add_region_labels(truth, self.config["region_labels"])
-            truth = athena_utils.add_module_id(truth, self.module_lookup)
+        # Get truth spacepoints
+        truth = athena_utils.get_truth_spacepoints(spacepoints, clusters, SPACEPOINTS_DATATYPES)
+        truth = athena_utils.remove_undetectable_particles(truth, detectable_particles)
+        truth = athena_utils.add_region_labels(truth, self.config["region_labels"])
+        truth = athena_utils.add_module_id(truth, self.module_lookup)
 
-            # To ease validation when comapring to txt reading, re-order to get same columns ordering
-            truth = truth[ athena_root_utils.truth_col_order ]
-            detectable_particles = detectable_particles[ athena_root_utils.particles_col_order ]
+        # To ease validation when comapring to txt reading, re-order to get same columns ordering
+        truth = truth[ athena_root_utils.truth_col_order ]
+        detectable_particles = detectable_particles[ athena_root_utils.particles_col_order ]
 
-            # Save to CSV
-            truth.to_csv(os.path.join(output_dir, "event{:09}-truth.csv".format(int(event))), index=False)
-            detectable_particles.to_csv(os.path.join(output_dir, "event{:09}-particles.csv".format(int(event))), index=False)
-            self.log.debug(f"truth.csv and particles.csv made for event {event}")
+        # Save to CSV
+        truth.to_csv(os.path.join(output_dir, "event{:09}-truth.csv".format(int(event))), index=False)
+        detectable_particles.to_csv(os.path.join(output_dir, "event{:09}-particles.csv".format(int(event))), index=False)
+        self.log.debug(f"truth.csv and particles.csv made for event {event}")
 
-            if self.log.getEffectiveLevel()==logging.DEBUG:
-                print("\n*** Truth ***\n")
-                print(truth)
-                print(truth.dtypes)
+        if self.log.getEffectiveLevel()==logging.DEBUG:
+            print("\n*** Truth ***\n")
+            print(truth)
+            print(truth.dtypes)
 
-                print("\n*** Particles ***\n")
-                print(detectable_particles)
-                print(detectable_particles.dtypes)
+            print("\n*** Particles ***\n")
+            print(detectable_particles)
+            print(detectable_particles.dtypes)
