@@ -202,7 +202,26 @@ def remap_from_mask(event, edge_mask):
     """ 
     Takes a mask applied to the edge_index tensor, and remaps the truth_map tensor indices to match.
     """
-
+    
+    #print('Inside remap_from_mask()')
+    #print('Event ID#:',event.event_id)
+    #print('Num of Edges:',len(event.y))
+    #print('Num of True Edges:',len(event.y[event.y == True]))
+    #truth_map_to_edges = torch.ones(edge_mask.shape[0], dtype=torch.long) * -1
+    #print('truth_map_to_edges:',truth_map_to_edges)
+    #print('size',len(truth_map_to_edges))
+    #print('Length of torch.arange():',len(torch.arange(event.truth_map.shape[0])[event.truth_map >= 0]))
+    #print('event.truth_map:',event.truth_map)
+    #print('size:',len(event.truth_map))
+    #print('event.truth_map[event.truth_map >= 0]:',event.truth_map[event.truth_map >= 0])
+    #print('size:',len(event.truth_map[event.truth_map >= 0]))
+    #print('STOP')
+    #print('event.truth_map.shape[0]:',event.truth_map.shape[0])
+    #print('torch.arange(event.truth_map.shape[0]):',torch.arange(event.truth_map.shape[0]))
+    #print('torch.arange(event.truth_map.shape[0])[event.truth_map >= 0]):',torch.arange(event.truth_map.shape[0])[event.truth_map >= 0])
+    #print('STOP')
+    #print('Length of truth_map_to_edges[...]:',len(truth_map_to_edges[event.truth_map[event.truth_map >= 0]]))
+    
     truth_map_to_edges = torch.ones(edge_mask.shape[0], dtype=torch.long) * -1
     truth_map_to_edges[event.truth_map[event.truth_map >= 0]] = torch.arange(event.truth_map.shape[0])[event.truth_map >= 0]
     truth_map_to_edges = truth_map_to_edges[edge_mask]

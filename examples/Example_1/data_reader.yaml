@@ -1,9 +1,10 @@
 # CommonFramework configuration
 stage: data_reading
 model: AthenaReader
-input_dir: MY_DATA_DIR/Example_1/athena_100_events
-stage_dir: MY_DATA_DIR/Example_1/feature_store/
-module_lookup_path: MY_DATA_DIR/Example_1/example_1_module_ids.txt
+input_dir: /scratch/bbhj/GNN4ITk/Samples/CommonFramework/ATLASITk/Example_1_athena_100_events/
+stage_dir: /scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1/feature_store/
+module_lookup_path: /scratch/bbhj/GNN4ITk/Maps/CommonFramework/ATLASITk/Example_1_module_ids.txt
+max_workers: 16
 
 # Feature Configurations
 feature_sets:

@@ -47,7 +47,8 @@ class PyModuleMap(GraphConstructionStage):
         """
 
         names = ["mid_1","mid_2","mid_3","occurence","z0max_12","z0min_12","dphimax_12","dphimin_12","phiSlopemax_12","phiSlopemin_12","detamax_12","detamin_12","z0max_23","z0min_23","dphimax_23","dphimin_23","phiSlopemax_23","phiSlopemin_23","detamax_23","detamin_23","diff_dzdr_max","diff_dzdr_min","diff_dydx_max","diff_dydx_min"]
-        self.MM = pd.read_csv(self.hparams["module_map_path"],names=names,header=None, delim_whitespace=True)
+        self.MM = pd.read_csv(self.hparams["module_map_path"],names=names,header=0, sep=' ')
+        #self.MM = pd.read_csv(self.hparams["module_map_path"],names=names,header=None, delim_whitespace=True) # old version, for example #1 module map
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features(self.MM)
         
         if self.gpu_available:
@@ -71,7 +72,6 @@ class PyModuleMap(GraphConstructionStage):
 
             # Get timing
             start_time = time.time()
-
             hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
 
             hits = self.get_hit_features(hits)
@@ -84,16 +84,16 @@ class PyModuleMap(GraphConstructionStage):
             doublet_edges_1 = doublet_edges_1[["hid_1", "hid_2", "mid_1", "mid_2", "mid_3", "x_1", "x_2", "y_1", "y_2", "r_1", "r_2", "z_1", "z_2"]]
             
             # print(f"Time to get doublet edges: {time.time() - start_time}")
-
+            
             doublet_edges_2 = self.get_doublet_edges(hits, merged_hits_2, "mid", "mid_3", first_doublet=False)
             doublet_edges_2 = doublet_edges_2[["hid_1", "hid_2", "mid_1", "mid_2", "mid_3", "x_2", "y_2", "r_2", "z_2"]].rename(columns={"hid_1": "hid_2", "hid_2": "hid_3", "x_2": "x_3", "y_2": "y_3", "r_2": "r_3", "z_2": "z_3"})
             doublet_edges_2 = doublet_edges_2.merge(self.MM_triplet, how="inner", left_on=["mid_1", "mid_2", "mid_3"], right_on=["mid_1", "mid_2", "mid_3"])
             
             # print(f"Time to get doublet edges 2: {time.time() - start_time}")
-
+            
             triplet_edges = doublet_edges_1.merge(doublet_edges_2, how="inner", left_on=["mid_1", "hid_2", "mid_3"], right_on=["mid_1", "hid_2", "mid_3"], suffixes=("_1", "_2"))
             triplet_edges = self.apply_triplet_cuts(triplet_edges)
-
+            
             # print(f"Time to get triplet edges: {time.time() - start_time}")
 
             if self.gpu_available:
@@ -141,7 +141,7 @@ class PyModuleMap(GraphConstructionStage):
 
         # Print memory usage with cudf
         # print(f"Memory usage 1: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
-
+        
         for batch_idx in np.arange(0, merged_hits.shape[0], self.batch_size):
             start_idx, end_idx = batch_idx, batch_idx + self.batch_size
             # subset_edges = hits.merge(merged_hits.iloc[start_idx:end_idx], how="inner", left_on=left_merge, right_on=right_merge, suffixes=suffixes)
@@ -156,11 +156,8 @@ class PyModuleMap(GraphConstructionStage):
             del subset_edges
         
         # print(f"Memory usage 2: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
-
         
-
         return cudf.concat(doublet_edges) if isinstance(doublet_edges[0], cudf.DataFrame) else pd.concat(doublet_edges)
-
 
     @staticmethod
     def get_module_features(MM):

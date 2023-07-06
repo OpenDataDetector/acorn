@@ -135,6 +135,10 @@ class TrackBuildingStage:
                                     matching_style=config["matching_style"],
                                     min_track_length=config["min_track_length"],
                                     min_particle_length=config["min_particle_length"]))
+            #with open("/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_region0/connected_components/track_building_output.txt","a") as f:
+            #    print("==========================================================",file=f)
+            #    print("Event ID#                                                :",event.event_id,file=f)
+            #    print("Region #                                                 :",event.region_id,file=f)
 
         evaluated_events = pd.concat(evaluated_events)
 
@@ -151,20 +155,21 @@ class TrackBuildingStage:
 
         n_dup_reconstructed_particles = len(reconstructed_particles) - n_reconstructed_particles
 
-        logging.info(f"Number of reconstructed particles: {n_reconstructed_particles}")
-        logging.info(f"Number of particles: {n_particles}")
-        logging.info(f"Number of matched tracks: {n_matched_tracks}")
-        logging.info(f"Number of tracks: {n_tracks}")
-        logging.info(f"Number of duplicate reconstructed particles: {n_dup_reconstructed_particles}")   
-
         # Plot the results across pT and eta
         eff = n_reconstructed_particles / n_particles
         fake_rate = 1 - (n_matched_tracks / n_tracks)
         dup_rate = n_dup_reconstructed_particles / n_reconstructed_particles
         
-        logging.info(f"Efficiency: {eff:.3f}")
-        logging.info(f"Fake rate: {fake_rate:.3f}")
-        logging.info(f"Duplication rate: {dup_rate:.3f}")
+        with open("/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_region0/connected_components/track_building_output.txt","a") as f:
+            print("==========================================================",file=f)
+            print("Number of reconstructed particles                        :",n_reconstructed_particles,file=f)
+            print("Number of particles                                      :",n_particles,file=f)
+            print("Number of matched tracks                                 :",n_matched_tracks,file=f)
+            print("Number of tracks                                         :",n_tracks,file=f)
+            print("Number of duplicate reconstructed particles              :",n_dup_reconstructed_particles,file=f)
+            print("Efficiency (n_rec_particles / n_particles)               :",eff,file=f)
+            print("Fake Rate  (1 - (n_matched_tracks / n_tracks))           :",fake_rate,file=f)
+            print("Duplication Rate (n_dup_rec_particles / n_rec_particles) :",dup_rate,file=f)
 
         # First get the list of particles without duplicates
         grouped_reco_particles = particles.groupby('particle_id')["is_reconstructed"].any()

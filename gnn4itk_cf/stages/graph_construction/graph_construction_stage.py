@@ -182,10 +182,7 @@ class GraphConstructionStage:
         ax.set_xscale('log')
 
         # Save the plot
-        atlasify(atlas="Internal", 
-            subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-            r"$p_T > 1$GeV, $|\eta < 4$" + "\n"
-            r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}")
+        atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions" + "\n" + r"$p_T \geq 1$GeV, " + r"$n_{hits} \geq 3$, " + r"$r \leq 260$mm" + "\n" + r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}")
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_region_efficiency_purity(self, plot_config, config):

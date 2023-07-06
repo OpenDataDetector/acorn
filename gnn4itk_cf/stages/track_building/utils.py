@@ -165,7 +165,7 @@ def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.p
 
     atlasify("Internal", 
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
+         r"$p_T > 1$GeV, $n_{hits} \geq 3$, $r \leq 260$mm")
 
     # Save the plot
     fig.savefig(save_path)

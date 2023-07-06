@@ -265,7 +265,7 @@ class EdgeClassifierStage(LightningModule):
 
         datatype = dataset.data_name    
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
-        torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id}.pyg"))
+        torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id[0]}{event.region_id[0]}.pyg"))
 
     @classmethod
     def evaluate(cls, config):
@@ -331,8 +331,8 @@ class EdgeClassifierStage(LightningModule):
 
         # Save the plot
         atlasify("Internal", 
-         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
+         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions " + "\n"
+         r"$p_T > 1$GeV, $n_{hits} \geq 3$, $r \leq 260$mm")
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_roc_curve(self, plot_config, config):
@@ -373,8 +373,8 @@ class EdgeClassifierStage(LightningModule):
         # Save the plot
         atlasify("Internal", 
          f"{plot_config['title']} \n"
-         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
+         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions " + "\n"
+         r"$p_T > 1$GeV, $n_{hits} \geq 3$, $r \leq 260$mm")
         fig.savefig(os.path.join(config["stage_dir"], "roc_curve.png"))
 
     def graph_region_efficiency_purity(self, plot_config, config):
