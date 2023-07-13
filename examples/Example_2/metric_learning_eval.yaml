@@ -13,22 +13,11 @@ target_tracks:
   nhits: [3., .inf]
   primary: True
 
-split: [11, 13, 211] #Particles to single out: the others form one big plot. NOTE: combines particles with anti-particles
-
 # Plotting parameters
 plots:
   graph_construction_efficiency: 
     plot: False  # plot: True allows this plot to be plotted; False will skip it
     title: Metric Learning Edge-wise Efficiency
     pt_units: MeV
-    pt_cut: 30
-  type_graph_construction_efficiency:
-    plot: True
-    title: Metric Learning Edge-wise Efficiency
-    pt_units: MeV
-  type_count_graph_construction_efficiency:
-    plot: False #Problem with ticks on graph
-    title1: Metric Learning Edge-wise Efficiency
-    title2: Particle count
-    pt_units: MeV
+    errorbars: Clopper-Pearson #Options: Clopper-Pearson or Wilson. To use standard errorbars, comment out. 
 
