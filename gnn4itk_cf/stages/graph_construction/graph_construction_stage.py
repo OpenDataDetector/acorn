@@ -40,10 +40,9 @@ import matplotlib.pyplot as plt
 from tqdm import tqdm
 #added by me:
 from particle import Particle
-import scipy.stats
-import math
 
-from gnn4itk_cf.utils import run_data_tests, get_ratio, plot_eff_pur_region
+
+from gnn4itk_cf.utils import run_data_tests, get_ratio, plot_eff_pur_region, clopper_pearson, wilson
 
 class GraphConstructionStage:
     def __init__(self):
@@ -202,12 +201,12 @@ class GraphConstructionStage:
             errlo, errup = [], []
             if plot_config["errorbars"] == "Clopper-Pearson":
                 for i in range (len(true_pt_hist)):
-                    low, upp = self.clopper_pearson(true_pos_pt_hist[i], true_pt_hist[i])
+                    low, upp = clopper_pearson(true_pos_pt_hist[i], true_pt_hist[i])
                     errlo.append(eff[i] - low)
                     errup.append(upp - eff[i])
             elif plot_config["errorbars"] == "Wilson":
                 for i in range(len(true_pt_hist)):
-                    low, upp = self.wilson(eff[i], true_pt_hist[i])
+                    low, upp = wilson(eff[i], true_pt_hist[i])
                     errlo.append(eff[i] - low)
                     errup.append(upp - eff[i])
             else: 
@@ -245,35 +244,6 @@ class GraphConstructionStage:
             f.write(str(config) + '\n')
             f.write(str(plot_config))
                 
-         
-
-
-    def clopper_pearson(self, x, n, alpha = 0.05):
-        """Estimate the confidence interval for a sampled binomial random
-        variable with Clopper-Pearson.
-        `x` = number of successes; `n` = number trials; `alpha` = the confidence level.
-        The function returns a `(low, high)` pair of numbers indicating the interval on the probability.
-        """
-        b = scipy.stats.beta.ppf
-        lo = b(alpha / 2, x, n - x + 1)
-        hi = b(1 - alpha / 2, x + 1, n - x)
-        return 0.0 if math.isnan(lo) else lo, 1.0 if math.isnan(hi) else hi
-
-
-
-    def wilson(self, p, n, z = 1.96):
-        """
-        Wilson confidence interval. 'p' is passed/total; n is total. z is 2sigma, i.e. ~95% confidence interval. 
-        """
-        denominator = 1 + z**2/n
-        centre_adjusted_probability = p + z*z / (2*n)
-        adjusted_standard_deviation = math.sqrt((p*(1 - p) + z*z / (4*n)) / n)
-        
-        lower_bound = (centre_adjusted_probability - z*adjusted_standard_deviation) / denominator
-        upper_bound = (centre_adjusted_probability + z*adjusted_standard_deviation) / denominator
-        return (lower_bound, upper_bound)
-
-
 
     def graph_region_efficiency_purity(self, plot_config, config):
         edge_truth, edge_regions  = [], []

@@ -21,6 +21,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.ticker import AutoMinorLocator
 import itertools
+import scipy.stats
 
 
 # fontsize=16
@@ -73,6 +74,30 @@ def get_ratio(x_vals, y_vals):
     res = [x/y if y!=0 else 0.0 for x,y in zip(x_vals, y_vals)]
     err = [x/y * math.sqrt((x+y)/(x*y)) if y!=0 and x!=0 else 0.0 for x,y in zip(x_vals, y_vals)]
     return res, err
+
+def clopper_pearson(x, n, alpha = 0.05):
+    """Estimate the confidence interval for a sampled binomial random
+    variable with Clopper-Pearson.
+    `x` = number of successes; `n` = number trials; `alpha` = the confidence level.
+    The function returns a `(low, high)` pair of numbers indicating the interval on the probability.
+    """
+    b = scipy.stats.beta.ppf
+    lo = b(alpha / 2, x, n - x + 1)
+    hi = b(1 - alpha / 2, x + 1, n - x)
+    return 0.0 if math.isnan(lo) else lo, 1.0 if math.isnan(hi) else hi
+
+def wilson(p, n, z = 1.96):
+    """
+    Wilson confidence interval. 'p' is passed/total; n is total. z is 2sigma, i.e. ~95% confidence interval. 
+    """
+    denominator = 1 + z**2/n
+    centre_adjusted_probability = p + z*z / (2*n)
+    adjusted_standard_deviation = math.sqrt((p*(1 - p) + z*z / (4*n)) / n)
+    
+    lower_bound = (centre_adjusted_probability - z*adjusted_standard_deviation) / denominator
+    upper_bound = (centre_adjusted_probability + z*adjusted_standard_deviation) / denominator
+    return (lower_bound, upper_bound)
+
 
 
 # def pairwise(iterable):
