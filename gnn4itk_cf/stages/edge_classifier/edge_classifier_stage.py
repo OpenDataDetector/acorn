@@ -461,7 +461,7 @@ class GraphDataset(Dataset):
         self.apply_hard_cuts(event)
         self.construct_weighting(event)
         self.handle_edge_list(event)
-        self.scale_features(event)
+        self.scale_features(event) # scaling must be done before adding features
         self.add_edge_features(event)
         
 
