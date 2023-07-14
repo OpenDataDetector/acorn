@@ -20,7 +20,7 @@ from ..graph_construction_stage import GraphConstructionStage
 from pytorch_lightning import LightningModule
 from torch_geometric.data import DataLoader, Dataset
 import torch
-
+import torch.nn.functional as F
 import logging
 
 # Local imports
@@ -200,6 +200,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             d = torch.cat(d)
 
         return d
+
+    def on_train_start(self):
+        self.trainer.strategy.optimizers = [self.trainer.lr_scheduler_configs[0].scheduler.optimizer]
 
     def training_step(self, batch, batch_idx):
 
@@ -408,11 +411,11 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         epoch,
         batch_idx,
         optimizer,
-        optimizer_idx,
+        # optimizer_idx,
         optimizer_closure=None,
-        on_tpu=False,
-        using_native_amp=False,
-        using_lbfgs=False,
+        # on_tpu=False,
+        # using_native_amp=False,
+        # using_lbfgs=False,
     ):
         """
         Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
@@ -429,7 +432,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
                 pg["lr"] = lr_scale * self.hparams["lr"]
 
         # update params
-        optimizer.step(closure=optimizer_closure)
+        optimizer.step(optimizer_closure)
         optimizer.zero_grad()
 
         logging.info(f"Optimizer step done for batch {batch_idx}")

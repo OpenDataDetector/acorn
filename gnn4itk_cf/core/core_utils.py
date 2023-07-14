@@ -93,7 +93,7 @@ def get_trainer(config, default_root_dir):
     print(f"job_id: {job_id}, resume: {resume}")
         
     logger = (
-        WandbLogger(project=config["project"], save_dir=config["stage_dir"], name=job_id, id=job_id, group=config.get('group'), resume=resume)
+        WandbLogger(project=config["project"], save_dir=config["stage_dir"], name=job_id, id=job_id, group=config.get('group'), resume=resume, settings=wandb.Settings(_service_wait=300))
         if wandb is not None and config.get('log_wandb', True)
         else CSVLogger(save_dir=config["stage_dir"])
     )
@@ -123,7 +123,7 @@ def get_trainer(config, default_root_dir):
         logger=logger,
         strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
         default_root_dir=default_root_dir,
-        precision='16-mixed'
+        precision=config.get('precision', '16-mixed')
     )
 
 def get_stage_module(config, stage_module_class, checkpoint_path=None, checkpoint_resume_dir=None):

@@ -512,11 +512,13 @@ class HeteroInteractionGNN(InteractionGNN, HeteroMixin):
 
     def training_step(self, batch, batch_idx):
         
-        loss = self.shared_evaluation(batch, batch_idx)['loss']
+        output_dict = self.shared_evaluation(batch, batch_idx)
 
-        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+        self.log("train_loss", output_dict["loss"], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+        self.log("train_pos_loss", output_dict["pos_loss"], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+        self.log("train_neg_loss", output_dict["neg_loss"], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
 
-        return loss
+        return output_dict["loss"]
 
     def shared_evaluation(self, batch, batch_idx):
 
@@ -526,12 +528,13 @@ class HeteroInteractionGNN(InteractionGNN, HeteroMixin):
         batch = batch.to_homogeneous()
 
         output = batch.output
-        loss = self.loss_function(output, batch) 
+        loss, pos_loss, neg_loss = self.loss_function(output, batch) 
 
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
         
-        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach(), 'batch': batch}
+        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output.detach(), 'batch': batch,
+                "pos_loss": pos_loss, "neg_loss": neg_loss}
     
 class HeteroInteractionGNNNodeClassifier(HeteroInteractionGNN):
 

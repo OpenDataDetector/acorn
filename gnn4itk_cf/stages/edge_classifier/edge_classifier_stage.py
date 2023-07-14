@@ -145,9 +145,11 @@ class EdgeClassifierStage(LightningModule):
     def training_step(self, batch, batch_idx):
 
         output = self(batch)
-        loss = self.loss_function(output, batch)
+        loss, pos_loss, neg_loss = self.loss_function(output, batch, balance=self.hparams.get('loss_balance', 'equal'))
 
         self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+        self.log("train_pos_loss", pos_loss, on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
+        self.log("train_neg_loss", neg_loss, on_step=False, on_epoch=True, batch_size=1, sync_dist=True)
 
         return loss
 
@@ -155,7 +157,7 @@ class EdgeClassifierStage(LightningModule):
         if self.trainset is not None:
             random.shuffle(self.trainset.input_paths)
 
-    def loss_function(self, output, batch):
+    def loss_function(self, output, batch, balance="equal"):
         """
         Applies the loss function to the output of the model and the truth labels.
         To balance the positive and negative contribution, simply take the means of each separately.
@@ -165,36 +167,46 @@ class EdgeClassifierStage(LightningModule):
 
         assert hasattr(batch, "y"), "The batch does not have a truth label. Please ensure the batch has a `y` attribute."
         assert hasattr(batch, "weights"), "The batch does not have a weighting label. Please ensure the batch weighting is handled in preprocessing."
+        assert balance in ['proportional', 'equal'], "The balance must be proportional or equal"
 
         negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
 
         negative_loss = F.binary_cross_entropy_with_logits(
-            output[negative_mask], torch.zeros_like(output[negative_mask]), weight=batch.weights[negative_mask].abs()
+            output[negative_mask], torch.zeros_like(output[negative_mask]), weight=batch.weights[negative_mask].abs(), reduction='sum'
         )
 
         positive_mask = (batch.y == 1) & (batch.weights > 0)
         positive_loss = F.binary_cross_entropy_with_logits(
-            output[positive_mask], torch.ones_like(output[positive_mask]), weight=batch.weights[positive_mask].abs()
+            output[positive_mask], torch.ones_like(output[positive_mask]), weight=batch.weights[positive_mask].abs(), reduction='sum'
         )
 
-        return positive_loss + negative_loss
+        if balance=="proportional":
+            n = (positive_mask.sum() + negative_mask.sum())
+            return (positive_loss + negative_loss) / n, positive_loss.detach() / n, negative_loss.detach() / n
+        else:
+            n_pos, n_neg = positive_mask.sum(), negative_mask.sum()
+            n = n_pos + n_neg
+            return positive_loss / n_pos + negative_loss / n_neg, positive_loss.detach() / n, negative_loss.detach() / n
 
     def shared_evaluation(self, batch, batch_idx):
 
         output = self(batch)
-        loss = self.loss_function(output, batch)
+        loss, pos_loss, neg_loss = self.loss_function(output, batch, balance=self.hparams.get('loss_balance', 'equal'))
         batch.output = output.detach() 
 
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
         
-        return {"loss": loss.detach(), "all_truth": all_truth, "target_truth": target_truth, "output": output.detach(), 'batch': batch}
+        return {"loss": loss.detach(), "all_truth": all_truth, "target_truth": target_truth, "output": output.detach(), 
+                'batch': batch, "pos_loss": pos_loss, 'neg_loss': neg_loss}
 
     def validation_step(self, batch, batch_idx):
         
         output_dict = self.shared_evaluation(batch, batch_idx)
         self.log_metrics( output_dict['output'], output_dict['all_truth'], output_dict['target_truth'], output_dict['loss'] )
-        self.log("val_loss", output_dict['loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)        
+        self.log("val_loss", output_dict['loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)    
+        self.log("val_pos_loss", output_dict['pos_loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)    
+        self.log("val_neg_loss", output_dict['neg_loss'], on_step=False, on_epoch=True, batch_size=1, sync_dist=True)        
 
     def test_step(self, batch, batch_idx):
 
@@ -254,43 +266,36 @@ class EdgeClassifierStage(LightningModule):
         for pg in optimizer.param_groups:
             pg['lr'] = max(pg['lr'], self.hparams.get('min_lr', 0.00005))
 
-    def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_closure=None):
-        """
-        Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
-        """
-        # if (self.hparams["warmup"] is not None) and (self.trainer.current_epoch < self.hparams["warmup"]):
-        #     lr_scale = min(1.0, float(epoch + 1) / self.hparams["warmup"])
-        #     for pg in optimizer.param_groups:
-        #         pg["lr"] = lr_scale * self.hparams["lr"]
+    # def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_closure=None):
+    #     """
+    #     Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
+    #     """
+
+    #     if batch_idx==0 and self.hparams.get('debug'):
+    #         print('='*20 + 'node encoder param grads')
+    #         for param in self.node_encoder.parameters():
+    #             if not param.get_device() == 0: continue
+    #             print(param.grad.sum() if param.grad is not None else param.grad)
             
-        # for pg in optimizer.param_groups:
-        #     pg['lr'] = max(pg['lr'], self.hparams.get('min_lr', 0.00005))
+    #         print('='*20 +'edge encoder param grads')
+    #         for param in self.edge_encoder.parameters():
+    #             if not param.get_device() == 0: continue
+    #             print(param.grad.sum() if param.grad is not None else param.grad)
 
-        if batch_idx==1 and self.hparams.get('debug'):
-            print('='*20 + 'node encoder param grads')
-            for param in self.node_encoder.parameters():
-                if not param.get_device() == 0: continue
-                print(param.grad.sum() if param.grad is not None else param.grad)
-            
-            print('='*20 +'edge encoder param grads')
-            for param in self.edge_encoder.parameters():
-                if not param.get_device() == 0: continue
-                print(param.grad.sum() if param.grad is not None else param.grad)
+    #         print('='*20 +"node network params grads")
+    #         for param in self.node_networks.parameters():
+    #             if not param.get_device() == 0: continue
+    #             print(param.grad.sum() if param.grad is not None else param.grad)
+    #         print('='*20 +"edge network params grads")
+    #         for param in self.edge_networks.parameters():
+    #             if not param.get_device() == 0: continue
+    #             print(param.grad.sum() if param.grad is not None else param.grad)
+    #         print('='*20 +'edge classifiers param grads')
+    #         for param in self.output_edge_classifier.parameters():
+    #             if not param.get_device() == 0: continue
+    #             print(param.grad.sum() if param.grad is not None else param.grad)
 
-            print('='*20 +"node network params grads")
-            for param in self.node_networks.parameters():
-                if not param.get_device() == 0: continue
-                print(param.grad.sum() if param.grad is not None else param.grad)
-            print('='*20 +"edge network params grads")
-            for param in self.edge_networks.parameters():
-                if not param.get_device() == 0: continue
-                print(param.grad.sum() if param.grad is not None else param.grad)
-            print('='*20 +'edge classifiers param grads')
-            for param in self.output_edge_classifier.parameters():
-                if not param.get_device() == 0: continue
-                print(param.grad.sum() if param.grad is not None else param.grad)
-
-        super().optimizer_step(epoch, batch_idx, optimizer, optimizer_closure)
+    #     super().optimizer_step(epoch, batch_idx, optimizer, optimizer_closure)
 
     def predict_step(self, batch, batch_idx, dataloader_idx=0):
         """
@@ -308,19 +313,6 @@ class EdgeClassifierStage(LightningModule):
         output = eval_dict['output']
         batch = eval_dict['batch']
         self.save_edge_scores(batch, output, dataset)
-
-    # def on_predict_batch_end(self, outputs: dict, batch, batch_idx, dataloader_idx=0):
-    #     if outputs is None: return
-    #     event = outputs['batch']
-    #     event.scores = torch.sigmoid(outputs['output'])
-    #     datatype = self.datasets[dataloader_idx].data_name
-    #     event.truth_map = graph_intersection(event.edge_index, event.track_edges, return_y_pred=False, return_y_truth=False, return_truth_to_pred=True)
-    #     event.config.append(self.hparams)
-    #     os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
-    #     torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id}.pyg"))
-    #     del outputs, event
-    #     return
-
 
     def save_edge_scores(self, event, output, dataset):
         event.scores = torch.sigmoid(output)

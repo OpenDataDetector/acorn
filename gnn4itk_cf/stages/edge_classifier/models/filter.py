@@ -61,22 +61,26 @@ class Filter(EdgeClassifierStage):
                 no_grad_output = self.memory_robust_eval(batch)
                 batch = self.subsample(batch, torch.sigmoid(no_grad_output), self.hparams["ratio"])
 
+            batch.requires_grad_(*self.hparams['node_features'])
+
         output = self.memory_robust_eval(batch)
-        loss = self.loss_function(output, batch)
+        loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
+        self.log("train_pos_loss", pos_loss, on_step=False, on_epoch=True, batch_size=1)
+        self.log("train_neg_loss", neg_loss, on_step=False, on_epoch=True, batch_size=1)
 
         return loss
 
     def shared_evaluation(self, batch, batch_idx):
 
         output = self.memory_robust_eval(batch)
-        loss = self.loss_function(output, batch)
+        loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         all_truth = batch.y.bool()
         target_truth = (batch.weights > 0) & all_truth
 
-        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output}
+        return {"loss": loss, "all_truth": all_truth, "target_truth": target_truth, "output": output, "pos_loss": pos_loss, 'neg_loss': neg_loss}
 
     def subsample(self, batch, scores, ratio):
         """
