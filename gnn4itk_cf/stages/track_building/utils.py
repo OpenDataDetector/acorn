@@ -131,7 +131,7 @@ default_eta_configs = {
     'bins': default_eta_bins,
     'histtype': 'step',
     'lw': 2,
-    'logn': False
+    'log': False
 }
 
 def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.png"):

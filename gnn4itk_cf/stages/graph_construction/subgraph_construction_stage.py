@@ -14,8 +14,8 @@ start_time = time.time() # Timing, not relevant
 
 print_statements = False # If true, will print out information on graph and subgraphs per region
 print_report = False     # If true, will print out report on averages for nodes,edges,true edges,construction efficiency and purity
-save_subgraphs = False    # If true, will save the subgraphs as .pyg files
-num_phi_regions = 2      # Indicates the number of phi regions
+save_subgraphs = True    # If true, will save the subgraphs as .pyg files
+num_phi_regions = 16     # Indicates the number of phi regions
 
 # This is the current breakdown of splitting for train/val/test for Example #1 in the CF
 # If the event# or dataset classification changes, please update
@@ -48,11 +48,7 @@ for graph_num in event_graphs:
             
             graph = torch.load(file_path)
     
-            total_graph_truth_map = graph.truth_map
-            total_graph_track_edges = graph.track_edges
-
             region = (graph.phi >= phi_vals[i]) & (graph.phi < phi_vals[i+1])
-
             region_np = region.numpy()
             region_nodes = []
 
