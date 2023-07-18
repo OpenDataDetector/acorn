@@ -15,11 +15,15 @@ target_tracks:
   pt: [1000., .inf]
   nhits: [3., .inf]
   primary: True
+  pdgId: [not_in, [11, -11]]
+  radius: [0., 260.]
+  #eta_particle: [-4., 4.]
+  #redundant_split_edges: False
 
 # Plotting parameters
 plots:
-  graph_scoring_efficiency: 
-    title: Interaction GNN Edge-wise Efficiency
-    pt_units: MeV
   graph_roc_curve:
     title: Interaction GNN ROC curve
+  graph_scoring_efficiency_purity:
+    title: Interaction GNN Edge-wise Efficiency
+    pt_units: MeV 

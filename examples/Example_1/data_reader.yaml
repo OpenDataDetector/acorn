@@ -2,16 +2,16 @@
 stage: data_reading
 model: AthenaReader
 input_dir: /scratch/bbhj/GNN4ITk/Samples/CommonFramework/ATLASITk/Example_1_athena_100_events/
-stage_dir: /scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1/feature_store/
+stage_dir: /scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new/feature_store/
 module_lookup_path: /scratch/bbhj/GNN4ITk/Maps/CommonFramework/ATLASITk/Example_1_module_ids.txt
-max_workers: 16
+max_workers: 32
 
 # Feature Configurations
 feature_sets:
     hit_features: [hit_id, x, y, z, r, phi, eta, region, module_id,
                 cluster_x_1, cluster_y_1, cluster_z_1, cluster_x_2, cluster_y_2, cluster_z_2, 
                 norm_x_1, norm_y_1, norm_x_2, norm_y_2, norm_z_1, eta_angle_1, phi_angle_1, eta_angle_2, phi_angle_2, norm_z_2]
-    track_features: [particle_id, pt, radius, primary, nhits, pdgId]
+    track_features: [particle_id, pt, radius, primary, nhits, pdgId, eta_particle, redundant_split_edges]
 
 region_labels:
     1: {hardware: PIXEL, barrel_endcap: -2}

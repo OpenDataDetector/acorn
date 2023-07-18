@@ -135,15 +135,11 @@ class TrackBuildingStage:
                                     matching_style=config["matching_style"],
                                     min_track_length=config["min_track_length"],
                                     min_particle_length=config["min_particle_length"]))
-            #with open("/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_region0/connected_components/track_building_output.txt","a") as f:
-            #    print("==========================================================",file=f)
-            #    print("Event ID#                                                :",event.event_id,file=f)
-            #    print("Region #                                                 :",event.region_id,file=f)
 
         evaluated_events = pd.concat(evaluated_events)
 
         particles = evaluated_events[evaluated_events["is_reconstructable"]]
-        reconstructed_particles = particles[particles["is_reconstructed"] & particles["is_matchable"]]    
+        reconstructed_particles = particles[particles["is_reconstructed"]]    
         tracks = evaluated_events[evaluated_events["is_matchable"]]
         matched_tracks = tracks[tracks["is_matched"]]
 
@@ -154,23 +150,28 @@ class TrackBuildingStage:
         n_matched_tracks = len(matched_tracks.drop_duplicates(subset=['event_id', 'track_id']))
 
         n_dup_reconstructed_particles = len(reconstructed_particles) - n_reconstructed_particles
+        
+        print('Config')
+        print('\tMatching Fraction  :',config["matching_fraction"])
+        print('\tMatching Style     :',config["matching_style"])
+        print('\tMin Track Length   :',config["min_track_length"])
+        print('\tMin Particle Length:',config["min_particle_length"])
 
         # Plot the results across pT and eta
         eff = n_reconstructed_particles / n_particles
         fake_rate = 1 - (n_matched_tracks / n_tracks)
-        dup_rate = n_dup_reconstructed_particles / n_reconstructed_particles
-        
-        with open("/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_region0/connected_components/track_building_output.txt","a") as f:
-            print("==========================================================",file=f)
-            print("Number of reconstructed particles                        :",n_reconstructed_particles,file=f)
-            print("Number of particles                                      :",n_particles,file=f)
-            print("Number of matched tracks                                 :",n_matched_tracks,file=f)
-            print("Number of tracks                                         :",n_tracks,file=f)
-            print("Number of duplicate reconstructed particles              :",n_dup_reconstructed_particles,file=f)
-            print("Efficiency (n_rec_particles / n_particles)               :",eff,file=f)
-            print("Fake Rate  (1 - (n_matched_tracks / n_tracks))           :",fake_rate,file=f)
-            print("Duplication Rate (n_dup_rec_particles / n_rec_particles) :",dup_rate,file=f)
+        dup_rate = n_dup_reconstructed_particles / n_reconstructed_particles        
 
+        print('Particle/Track Stats')
+        print("\tNumber of reconstructed particles                        :",n_reconstructed_particles)
+        print("\tNumber of particles                                      :",n_particles)
+        print("\tNumber of matched tracks                                 :",n_matched_tracks)
+        print("\tNumber of tracks                                         :",n_tracks)
+        print("\tNumber of duplicate reconstructed particles              :",n_dup_reconstructed_particles)
+        print("\tEfficiency (n_rec_particles / n_particles)               :",eff)
+        print("\tFake Rate  (1 - (n_matched_tracks / n_tracks))           :",fake_rate)
+        print("\tDuplication Rate (n_dup_rec_particles / n_rec_particles) :",dup_rate)
+        
         # First get the list of particles without duplicates
         grouped_reco_particles = particles.groupby('particle_id')["is_reconstructed"].any()
         # particles["is_reconstructed"] = particles["particle_id"].isin(grouped_reco_particles[grouped_reco_particles].index.values)
@@ -190,8 +191,11 @@ class TrackBuildingStage:
 
         for key, values in target_tracks.items():
             if isinstance(values, list):
-                # passing_tracks = passing_tracks & (values[0] <= event[key]).bool() & (event[key] <= values[1]).bool()
-                passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
+                if values[0] == 'not_in':
+                    for val in values[1]:
+                        passing_tracks = passing_tracks * (event[key].float() != val)
+                else:
+                    passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
             else:
                 passing_tracks = passing_tracks * (event[key] == values)
 

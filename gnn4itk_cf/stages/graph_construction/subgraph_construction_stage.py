@@ -1,8 +1,8 @@
 import torch
-from torch_geometric.utils import subgraph
+import torch_geometric.utils.subgraph as subgraph
 import numpy as np
 import time
-from scipy.sparse import csr_matrix
+from skimage.util import map_array
 
 ## Subgraph Construction ##
 ## Takes already produced graphs from the CommonFramework pipeline ##
@@ -10,28 +10,16 @@ from scipy.sparse import csr_matrix
 ## Collects edges and target track edges between these hits/nodes and saves as a subgraph ##
 ## Goal is to make this fit into the CF pipeline, perhaps directly into graph_construction_stage.py ##
 
-# start_time = time.time() # Timing, not relevant
+start_time = time.time() # Timing, not relevant
 
 print_statements = False # If true, will print out information on graph and subgraphs per region
 print_report = False     # If true, will print out report on averages for nodes,edges,true edges,construction efficiency and purity
-save_subgraphs = True    # If true, will save the subgraphs as .pyg files
-num_phi_regions = 8      # Indicates the number of phi regions
-
-graph_num_nodes = []
-graph_num_edges = []
-graph_num_true_edges = []
-graph_construction_efficiency = []
-graph_construction_purity = []
-subgraph_num_nodes = []
-subgraph_num_edges = []
-subgraph_num_true_edges = []
-subgraph_construction_efficiency = []
-subgraph_construction_purity = []
-sum_graph_construction_efficiency = []
-sum_graph_construction_purity = []
+save_subgraphs = False    # If true, will save the subgraphs as .pyg files
+num_phi_regions = 2      # Indicates the number of phi regions
 
 # This is the current breakdown of splitting for train/val/test for Example #1 in the CF
 # If the event# or dataset classification changes, please update
+# TODO: Make this better so that I am not defining which events are in which region
 event_graphs = np.arange(100,200,1)
 train_graphs = [101,103,104,105,106,107,109,110,111,112,113,115,116,117,118,119,120,121,122,124,127,129,131,132,133,134,135,136,137,138,140,141,142,143,144,145,146,147,148,150,151,152,156,157,158,159,160,161,162,163,165,166,167,168,169,170,171,172,173,174,175,178,179,180,181,182,183,184,185,186,187,188,189,193,194,195,196,197,198,199]
 test_graphs = [100,114,125,128,139,149,155,164,177,192]
@@ -39,66 +27,24 @@ val_graphs = [102,108,123,126,130,153,154,176,190,191]
 
 # This is the set of hit_features and track_features from the full-detector graphs created by the CF
 hit_features = ['hit_id','x','z','r','phi','eta','region','module_id','cluster_x_1','cluster_y_1','cluster_z_1','cluster_x_2','cluster_y_2','cluster_z_2','norm_x_1','norm_y_1','norm_z_1','norm_x_2','norm_y_2','norm_z_2','eta_angle_1','phi_angle_1','eta_angle_2','phi_angle_2']
-track_features = ['pt','nhits','primary','radius','pdgId','particle_id','truth_map']
+track_features = ['pt','nhits','primary','radius','pdgId','particle_id','eta_particle','redundant_split_edges','truth_map']
 # The truth_map is built separatly to handle the new index values of the true edges
 
 for graph_num in event_graphs:
+        print('Starting Event:',graph_num)
         if(graph_num in train_graphs):
-            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1/module_map/trainset/event000000'+str(graph_num)+'.pyg'
+            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new/module_map/trainset/event000000'+str(graph_num)+'0.pyg'
         elif(graph_num in val_graphs):
-            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1/module_map/valset/event000000'+str(graph_num)+'.pyg'
+            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new/module_map/valset/event000000'+str(graph_num)+'0.pyg'
         elif(graph_num in test_graphs):
-            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1/module_map/testset/event000000'+str(graph_num)+'.pyg'    
+            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new/module_map/testset/event000000'+str(graph_num)+'0.pyg'    
         else:
             print('EVENT NUMBER NOT IN ANY DATASET')
+            continue
 
         phi_vals = np.linspace(-np.pi,np.pi,num_phi_regions+1)
-        graph = torch.load(file_path)
-
-        if(print_statements):
-            print('Event #',graph_num)
-            print('Num Phi Regions:',num_phi_regions)
-            print('Target Tracks:')
-            print('\tpT: [1000., inf]')
-            print('\tnHits: [3., inf]')
-            print('\tprimary: True')
-            print('\tradius: [0., 260.]')
-            print('=============================================')
-    
-            print('Total Graph Stats')
-            print('Num Nodes:',len(graph.x))
-            print('Num Edges:',len(graph.y))
-            print('Num True Edges:',len(graph.y[graph.y == True]))
-            print('Num Truth Tracks:',len(graph.pt))
-
-        graph_num_nodes.append(len(graph.x))
-        graph_num_edges.append(len(graph.y))
-        graph_num_true_edges.append(len(graph.y[graph.y == True]))
-
-        total_graph_edges = len(graph.y)
-        global_new_truth_map = graph.truth_map[(graph.pt >= 1000) & (graph.nhits >= 3) & (graph.primary == True) & (graph.radius <= 260.)]
-        global_count = 0
-        global_region_count = 0
-        global_region_tm = 0
-        
-        for j in range(len(global_new_truth_map)):
-            if(global_new_truth_map[j] == -1):
-                global_count+=1
-        
-        if(print_statements):
-            print('Num Target Tracks:',len(global_new_truth_map))
-            print('Num Target Tracks w/ No True Edge Match:',global_count)
-            print('Num Target Tracks w/ True Edge Match:',len(global_new_truth_map)-global_count)
-            print('Efficiency in Target Tracks:',(len(global_new_truth_map)-global_count)/len(global_new_truth_map))
-            print('Purity in Target Tracks:',(len(global_new_truth_map)-global_count)/total_graph_edges)
-            print('=============================================')
-    
-        graph_construction_efficiency.append((len(global_new_truth_map)-global_count)/len(global_new_truth_map))
-        graph_construction_purity.append((len(global_new_truth_map)-global_count)/total_graph_edges)
         
         for i in range(num_phi_regions):
-            if(print_statements):
-                print('Phi Region: [',phi_vals[i],',',phi_vals[i+1],')')
             
             graph = torch.load(file_path)
     
@@ -140,76 +86,24 @@ for graph_num in event_graphs:
             for feature in track_features:
                 graph[feature] = graph[feature][region_track_attributes.numpy()]
         
-            # Re-indexing the graph.truth_map so that the index points to the correct edges
-            #TODO: Replace this with something faster, this is super slow
-            for j in range(len(graph.truth_map)):
-                if(graph.truth_map[j] >= 0):
-                    graph.truth_map[j] = np.where(region_edge_attributes == graph.truth_map[j])[0][0]
-                
-            if(print_statements):
-                print('Num Nodes:',len(graph.x))
-                print('Num Edges:',len(graph.y))
-                print('Num True Edges:',len(graph.y[graph.y == True]))
-                print('Num Truth Tracks:',len(graph.pt))
-        
-            new_truth_map = graph.truth_map[(graph.pt >= 1000) & (graph.nhits >= 3) & (graph.primary == True) & (graph.radius <= 260.0)]
-            count = 0
-            for j in range(len(new_truth_map)):
-                if(new_truth_map[j] == -1):
-                    count+=1
-
-            global_region_count+=count
-            global_region_tm+=len(new_truth_map)
+            # Re-indexing the graph.truth_map so that the index points to the correct edges            
+            old_edge_values = region_edge_attributes.numpy()
+            new_edge_values = np.arange(0,len(old_edge_values))
+            old_edge_values = np.append(old_edge_values,-1)
+            new_edge_values = np.append(new_edge_values,-1)
             
-            if(print_statements):
-                print('Num Target Tracks:',len(new_truth_map))
-                print('Num Target Tracks w/ No True Edge Match:',count)
-                print('Num Target Tracks w/ True Edge Match:',len(new_truth_map)-count)
-                print('Efficiency in Target Tracks Region Only:',(len(new_truth_map)-count)/len(new_truth_map))
-                print('Efficiency in Target Tracks Full:',(len(new_truth_map)-count)/len(global_new_truth_map))
-                print('=============================================')
-            
-            subgraph_num_nodes.append(len(graph.x))
-            subgraph_num_edges.append(len(graph.y))
-            subgraph_num_true_edges.append(len(graph.y[graph.y == True]))
-            subgraph_construction_efficiency.append((len(new_truth_map)-count)/len(new_truth_map))
-            subgraph_construction_purity.append((len(new_truth_map)-count)/len(global_new_truth_map))
+            relabeled_truth_map = map_array(graph.truth_map.numpy(),old_edge_values,new_edge_values)
+            graph.truth_map = torch.tensor(relabeled_truth_map)
 
             if(save_subgraphs):
                 if(graph_num in train_graphs):
-                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_split/module_map/trainset/event'+graph.event_id+graph.region_id+'.pyg')
+                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new_split16/module_map/trainset/event'+graph.event_id+graph.region_id+'.pyg')
                 elif(graph_num in val_graphs):
-                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_split/module_map/valset/event'+graph.event_id+graph.region_id+'.pyg')
+                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new_split16/module_map/valset/event'+graph.event_id+graph.region_id+'.pyg')
                 elif(graph_num in test_graphs):
-                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_split/module_map/testset/event'+graph.event_id+graph.region_id+'.pyg')
+                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new_split16/module_map/testset/event'+graph.event_id+graph.region_id+'.pyg')
 
                 print('Successfully saved graph',graph.event_id,'in Region #',graph.region_id)
-            
-        if(print_statements):
-            print('Sum Efficiency in Target Track`s Full:',(global_region_tm-global_region_count)/len(global_new_truth_map))
-            print('Sum Purity in Target Tracks Full:',(global_region_tm-global_region_count)/total_graph_edges)
-        sum_graph_construction_efficiency.append((global_region_tm-global_region_count)/len(global_new_truth_map))
-        sum_graph_construction_purity.append((global_region_tm-global_count)/total_graph_edges)
 
-if(print_report):
-    print('Events:',test_graphs)
-    print('=============================================')
-    print('Full Graph Avg Nodes:',sum(graph_num_nodes)/len(event_graphs))
-    print('Full Graph Avg Edges:',sum(graph_num_edges)/len(event_graphs))
-    print('Full Graph Avg True Edges:',sum(graph_num_true_edges)/len(event_graphs))
-    print('Full Graph Avg Construction Efficiency:',sum(graph_construction_efficiency)/len(event_graphs))
-    print('Full Graph Avg Construction Purity:',sum(graph_construction_purity)/len(event_graphs))
-    print('=============================================')
-    print('Subgraph Avg Nodes:',sum(subgraph_num_nodes)/(len(event_graphs)*num_phi_regions))
-    print('Subgraph Avg Edges:',sum(subgraph_num_edges)/(len(event_graphs)*num_phi_regions))
-    print('Subgraph Avg True Edges:',sum(subgraph_num_true_edges)/(len(event_graphs)*num_phi_regions))
-    print('=============================================')
-    print('Sum Graph Avg Nodes:',sum(subgraph_num_nodes)/(len(event_graphs)))
-    print('Sum Graph Avg Edges:',sum(subgraph_num_edges)/(len(event_graphs)))
-    print('Sum Graph Avg True Edges:',sum(subgraph_num_true_edges)/(len(event_graphs)))
-    print('Sum Graph Avg Construction Efficiency:',sum(sum_graph_construction_efficiency)/len(event_graphs))
-    print('Sum Graph Avg Construction Purity:',sum(sum_graph_construction_purity)/len(event_graphs))
-    print('=============================================')
-
-#end_time = time.time()
-#print('Total Time (sec):',end_time-start_time)
+end_time = time.time()
+print('Total Time (sec):',end_time-start_time)

@@ -131,7 +131,7 @@ default_eta_configs = {
     'bins': default_eta_bins,
     'histtype': 'step',
     'lw': 2,
-    'log': False
+    'logn': False
 }
 
 def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.png"):
@@ -152,7 +152,7 @@ def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.p
 
     # Plot the ratio of the histograms as an efficiency
     eff, err = get_ratio(reco_vals, true_vals)
-
+    total_eff = len(particles["is_reconstructable"])/len(particles[(particles["is_reconstructable"]) & (particles["is_reconstructed"])]) 
 
     xvals = (true_bins[1:] + true_bins[:-1]) / 2
     xerrs = (true_bins[1:] - true_bins[:-1]) / 2
@@ -165,7 +165,7 @@ def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.p
 
     atlasify("Internal", 
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $n_{hits} \geq 3$, $r \leq 260$mm")
+         r"$p_T > 1$GeV, $|\eta| < 4$" + "\n" + f"Track Reconstruction efficiency : {total_eff:.4f}")
 
     # Save the plot
     fig.savefig(save_path)

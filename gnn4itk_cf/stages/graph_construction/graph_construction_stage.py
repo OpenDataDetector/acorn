@@ -146,6 +146,7 @@ class GraphConstructionStage:
         all_y_truth, all_pt = [], []
 
         for event in tqdm(self.testset):
+            #print('Inside Event#',event.event_id,'Region#:',event.region_id)
             if "target_tracks" in config:
                 self.apply_target_conditions(event, config["target_tracks"])
             else:
@@ -165,6 +166,8 @@ class GraphConstructionStage:
             pt_min, pt_max = pt_min * 1000, pt_max * 1000
         pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
 
+        total_efficiency = len(all_pt[all_y_truth])/len(all_pt)
+
         true_pt_hist, _ = np.histogram(all_pt, bins = pt_bins)
         true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins = pt_bins)
 
@@ -180,11 +183,12 @@ class GraphConstructionStage:
         ax.set_xlabel(f'$p_T [{pt_units}]$', ha='right', x=0.95, fontsize=14)
         ax.set_ylabel(plot_config["title"], ha='right', y=0.95, fontsize=14)
         ax.set_xscale('log')
+        #ax.set_ylim(0.92,1.15)
 
         # Save the plot
-        atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions" + "\n" + r"$p_T \geq 1$GeV, " + r"$n_{hits} \geq 3$, " + r"$r \leq 260$mm" + "\n" + r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}")
+        atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions" + "\n" + r"$p_T \geq 1$GeV, " + r"$|\eta| < 4$" + "\n" + r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}" + "\n" + r"Total Efficiency: " + f"{total_efficiency:.4f}")
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
-
+        
     def graph_region_efficiency_purity(self, plot_config, config):
         edge_truth, edge_regions  = [], []
         node_r, node_z, node_regions = [], [], []
@@ -215,12 +219,22 @@ class GraphConstructionStage:
         """
         passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
 
+        #print('Number of Target Track Items:',len(target_tracks.items()))
         for key, values in target_tracks.items():
+            #print('Before:',passing_tracks)
+            #print('Size Before:',len(passing_tracks))
             if isinstance(values, list):
-                passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
+                if values[0] == 'not_in':
+                    for val in values[1]:
+                        passing_tracks = passing_tracks * (event[key].float() != val)
+                else:
+                    passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
             else:
                 passing_tracks = passing_tracks * (event[key] == values)
-
+            
+            #print('After:',passing_tracks)
+            #print('Size After:',len(passing_tracks))
+            #print('================================')
         event.target_mask = passing_tracks
 
 class EventDataset(Dataset):

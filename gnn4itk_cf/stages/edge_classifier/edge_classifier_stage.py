@@ -30,7 +30,7 @@ from sklearn.metrics import roc_curve, auc
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers, plot_eff_pur_region
+from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, get_ratio2, handle_edge_features, get_optimizers, plot_eff_pur_region
 
 # TODO: What is this for??
 torch.multiprocessing.set_sharing_strategy('file_system')
@@ -290,6 +290,7 @@ class EdgeClassifierStage(LightningModule):
         """
         Plot the graph construction efficiency vs. pT of the edge.
         """
+	# OLD - do not use
         all_y_truth, all_pt  = [], []
 
         for event in tqdm(self.testset):
@@ -332,7 +333,7 @@ class EdgeClassifierStage(LightningModule):
         # Save the plot
         atlasify("Internal", 
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions " + "\n"
-         r"$p_T > 1$GeV, $n_{hits} \geq 3$, $r \leq 260$mm")
+         r"$p_T > 1$GeV, $|\eta| < 4$" + "\n" + f"Mean GNN per-edge efficiency : {total_eff:.4f}")
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
 
     def graph_roc_curve(self, plot_config, config):
@@ -374,8 +375,200 @@ class EdgeClassifierStage(LightningModule):
         atlasify("Internal", 
          f"{plot_config['title']} \n"
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions " + "\n"
-         r"$p_T > 1$GeV, $n_{hits} \geq 3$, $r \leq 260$mm")
+         r"$p_T > 1$GeV, $|\eta| < 4$")
         fig.savefig(os.path.join(config["stage_dir"], "roc_curve.png"))
+
+###########################################################################
+
+    def graph_scoring_efficiency_purity(self, plot_config, config):
+        """
+        Plot the graph construction efficiency and purity vs. pT, eta, (r, z) of the edge.
+        eta, r, z are eta, r, z of the source node of the edge
+        """
+
+        print('INSIDE graph_scoring_efficiency_purity')
+
+        # Define bins
+        pt_min, pt_max = 1., 100.   
+        pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 13+1)   
+        eta_bins = np.linspace(-4, 4, 40+1)
+        n_z_bins = 300
+        n_r_bins = 100
+        z_r_bins = [np.linspace(0, 1000, n_r_bins+1), np.linspace(-3000, 3000, n_z_bins+1)]
+
+        # Init total histograms
+        all_true_positive_pt_hist = np.zeros(13)
+        all_true_pt_hist = np.zeros(13)
+        all_true_positive_eta_hist = np.zeros(40)
+        all_true_eta_hist = np.zeros(40)
+        all_positive_eta_hist = np.zeros(40)
+        all_true_positive_z_r_hist = np.zeros((n_r_bins, n_z_bins))
+        all_true_z_r_hist = np.zeros((n_r_bins, n_z_bins))
+        all_positive_z_r_hist = np.zeros((n_r_bins, n_z_bins))
+        
+        for event in tqdm(self.testset):
+            
+            # Define mask for true_positive, true and positive
+            mask_true_positive = (event.scores > self.hparams["edge_cut"]) & (event.y & event.weights.bool())
+            mask_true_positive = mask_true_positive.cpu().numpy()
+            mask_true = event.y & event.weights.bool()
+            mask_true = mask_true.cpu().numpy()
+            mask_positive = (event.scores > self.hparams["edge_cut"]) & event.weights.bool()
+            mask_positive = mask_positive.cpu().numpy()
+
+            # Get pT, eta, r, z value at edge level
+            pt = event.pt.cpu().numpy()/1000.
+            src, _ = event.edge_index
+            eta = event.eta[src].cpu().numpy()
+            r = event.r[src].cpu().numpy()*1000.0 # Converting m to mm
+            z = event.z[src].cpu().numpy()*1000.0 # Converting m to mm
+
+            true_positive_eta_hist, _ = np.histogram(eta[mask_true_positive], bins=eta_bins)
+            all_true_positive_eta_hist += true_positive_eta_hist
+            true_eta_hist, _ =  np.histogram(eta[mask_true], bins=eta_bins)
+            all_true_eta_hist += true_eta_hist
+            positive_eta_hist, _ =  np.histogram(eta[mask_positive], bins=eta_bins)
+            all_positive_eta_hist += positive_eta_hist
+            true_positive_z_r_hist, _, _ = np.histogram2d(r[mask_true_positive], z[mask_true_positive],  bins=z_r_bins)
+            all_true_positive_z_r_hist += true_positive_z_r_hist
+            true_z_r_hist, _, _ =  np.histogram2d(r[mask_true],z[mask_true],  bins=z_r_bins)
+            all_true_z_r_hist += true_z_r_hist
+            positive_z_r_hist, _, _ =  np.histogram2d(r[mask_positive],z[mask_positive],  bins=z_r_bins)
+            all_positive_z_r_hist += positive_z_r_hist
+
+        # Compute total efficiency and purity
+        total_eff = np.sum(all_true_positive_eta_hist) / np.sum(all_true_eta_hist)
+        total_pur = np.sum(all_true_positive_eta_hist) / np.sum(all_positive_eta_hist)
+
+	# Efficiency vs pT
+        all_y_truth, all_pt  = [], []
+
+        for event in tqdm(self.testset):
+	# Need to apply score cut and remap the truth_map
+            if "score_cut" in config:
+                self.apply_score_cut(event, config["score_cut"])
+            if "target_tracks" in config:
+                self.apply_target_conditions(event, config["target_tracks"])
+            else:
+                event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+            all_y_truth.append(event.truth_map[event.target_mask] >= 0)
+            all_pt.append(event.pt[event.target_mask])
+
+        all_pt = torch.cat(all_pt).cpu().numpy()
+        all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+
+	# Get the edgewise efficiency
+	# Build a histogram of true pTs, and a histogram of true-positive pTs
+        pt_min, pt_max = 1, 100
+        if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
+            pt_min, pt_max = pt_min * 1000, pt_max * 1000
+            pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
+
+        true_pt_hist, true_bins = np.histogram(all_pt, bins = pt_bins)
+        true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins = pt_bins)
+
+	# Divide the two histograms to get the edgewise efficiency
+        eff, err = get_ratio(true_pos_pt_hist,  true_pt_hist)
+        xvals = (true_bins[1:] + true_bins[:-1]) / 2
+        xerrs = (true_bins[1:] - true_bins[:-1]) / 2
+
+	# Plot the edgewise efficiency
+        pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
+        fig, ax = plt.subplots(figsize=(8, 6))
+        ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
+        ax.set_xlabel(f'$p_T [{pt_units}]$', ha='right', x=0.95, fontsize=14)
+        ax.set_ylabel(plot_config["title"], ha='right', y=0.95, fontsize=14)
+        ax.set_xscale('log')
+
+	# Save the plot
+        atlasify("Internal",
+	r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions " + "\n"
+	r"$p_T > 1$GeV, $|\eta| < 4$" + "\n" + f"Mean GNN per-edge efficiency : {total_eff:.4f}")
+        fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency_vs_pT.png"))
+
+        # Efficiency vs eta
+        # Divide the two histograms to get the edgewise efficiency vs eta
+        eff, err = get_ratio(all_true_positive_eta_hist,  all_true_eta_hist)
+        xvals = (eta_bins[1:] + eta_bins[:-1]) / 2
+        xerrs = (eta_bins[1:] - eta_bins[:-1]) / 2
+        # Plot the edgewise efficiency vs eta
+        fig, ax = plt.subplots(figsize=(8, 6))
+        ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
+        ax.set_xlabel('\u03B7', ha='right', x=0.95, fontsize=16)
+        ax.set_ylabel("GNN per-edge efficiency", ha='right', y=0.95, fontsize=16)
+        plt.xticks(fontsize=16)
+        plt.yticks(fontsize=16)
+        ax.set_ylim(0.9)
+        # Save the plot
+        atlasify("Simulation Internal", 
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, (primaries $t \bar{t}$ and soft interactions) " + "\n"
+            r"$p_T > 1$GeV, $|\eta| < 4$" + "\n" + f"Mean GNN per-edge efficiency : {total_eff:.4f}")
+        fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency_vs_eta.png"))
+
+        # Purity vs eta
+        # Divide the two histograms to get the edgewise putity vs eta
+        pur, err = get_ratio(all_true_positive_eta_hist,  all_positive_eta_hist)
+        xvals = (eta_bins[1:] + eta_bins[:-1]) / 2
+        xerrs = (eta_bins[1:] - eta_bins[:-1]) / 2
+        # Plot the edgewise prity vs eta
+        fig, ax = plt.subplots(figsize=(8, 6))
+        ax.errorbar(xvals, pur, xerr=xerrs, yerr=err, fmt='o', color='black', label='Purity')
+        ax.set_xlabel('\u03B7', ha='right', x=0.95, fontsize=16)
+        ax.set_ylabel("GNN per-edge purity", ha='right', y=0.95, fontsize=16)
+        ax.set_ylim(0.5)
+        plt.xticks(fontsize=16)
+        plt.yticks(fontsize=16)
+        # Save the plot
+        atlasify("Simulation Internal", 
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, (primaries $t \bar{t}$ and soft interactions) " + "\n"
+            r"$p_T > 1$GeV, $|\eta| < 4$" + "\n" + f"Mean GNN per-edge purity : {total_pur:.4f}")
+        fig.savefig(os.path.join(config["stage_dir"], "edgewise_purity_vs_eta.png"))
+
+        # Efficiency vs (r,z)
+        # Divide the two histograms to get the edgewise efficiency
+        eff = get_ratio2(all_true_positive_z_r_hist,  all_true_z_r_hist)
+        xvals = (z_r_bins[1][1:] + z_r_bins[1][:-1]) / 2
+        yvals = (z_r_bins[0][1:] + z_r_bins[0][:-1]) / 2
+        X, Y = np.meshgrid(xvals, yvals)
+        # Plot the edgewise efficiency vs (r, z)
+        fig, ax = plt.subplots(figsize=(12, 6))
+        pc = ax.pcolormesh(X, Y, eff, vmin=0.90, vmax = 1., cmap=plt.cm.turbo.reversed())
+        cb = plt.colorbar(pc, pad=0.025, aspect=20)
+        cb.set_label(label="GNN per-edge efficiency", ha='right', x=0.8, y=0.98, fontsize=16)
+        cb.minorticks_on()
+        ax.set_xlabel('z [mm]', ha='right', x=0.98, fontsize=16)
+        ax.set_ylabel('r [mm]', ha='right', y=0.98, fontsize=16)
+        plt.xticks(fontsize=16)
+        plt.yticks(fontsize=16)
+        # Save the plot
+        atlasify("Simulation Internal", 
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, (primaries $t \bar{t}$ and soft interactions) " + "\n"
+            r"$p_T > 1$GeV, $|\eta| < 4$" + "\n" + f"Mean GNN per-edge efficiency : {total_eff:.4f}")
+        fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency_vs_rz.png"))
+
+        # Purity vs (r, z)
+        # Divide the two histograms to get the edgewise purity
+        pur = get_ratio2(all_true_positive_z_r_hist,  all_positive_z_r_hist)
+        xvals = (z_r_bins[1][1:] + z_r_bins[1][:-1]) / 2
+        yvals = (z_r_bins[0][1:] + z_r_bins[0][:-1]) / 2
+        X, Y = np.meshgrid(xvals, yvals)
+        # Plot the edgewise purity vs (r, z)
+        fig, ax = plt.subplots(figsize=(12, 6))
+        pc = ax.pcolormesh(X, Y, pur, vmin=0.4, vmax = 1., cmap=plt.cm.turbo.reversed())
+        cb = plt.colorbar(pc, pad=0.025, aspect=20)
+        cb.set_label(label="GNN per-edge purity", ha='right', x=0.8, y=0.98, fontsize=16)
+        cb.minorticks_on()
+        ax.set_xlabel('z [mm]', ha='right', x=0.98, fontsize=16)
+        ax.set_ylabel('r [mm]', ha='right', y=0.98, fontsize=16)
+        plt.xticks(fontsize=16)
+        plt.yticks(fontsize=16)
+        # Save the plot
+        atlasify("Simulation Internal", 
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, (primaries $t \bar{t}$ and soft interactions) " + "\n"
+            r"$p_T > 1$GeV, $|\eta| < 4$"+ "\n" + f"Mean GNN per-edge purity : {total_pur:.4f}")
+        fig.savefig(os.path.join(config["stage_dir"], "edgewise_purity_vs_rz.png"))
+
+###########################################################################
 
     def graph_region_efficiency_purity(self, plot_config, config):
         edge_truth, edge_regions, edge_positive  = [], [], []
@@ -418,7 +611,11 @@ class EdgeClassifierStage(LightningModule):
 
         for key, values in target_tracks.items():
             if isinstance(values, list):
-                passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
+                if values[0] == 'not_in':
+                    for val in values[1]:
+                        passing_tracks = passing_tracks * (event[key].float() != val)
+                else:
+                    passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
             else:
                 passing_tracks = passing_tracks * (event[key] == values)
 
