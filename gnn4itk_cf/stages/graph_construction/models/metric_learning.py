@@ -108,9 +108,11 @@ class MetricLearning(GraphConstructionStage, LightningModule):
     def get_query_points(self, batch, spatial):
 
         query_indices = torch.arange(len(spatial), device=self.device)
-        query_indices = query_indices[torch.randperm(len(query_indices))][
-            : self.hparams["points_per_batch"]
-        ]
+        if ("points_per_batch" in self.hparams
+            and self.hparams["points_per_batch"] is not None and self.hparams["points_per_batch"] > 0):
+            query_indices = query_indices[torch.randperm(len(query_indices))][
+                : self.hparams["points_per_batch"]
+            ]
         query = spatial[query_indices]
 
         return query_indices, query
@@ -206,7 +208,6 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.loss_function(batch, embedding, weights)
 
-        self.log("train/loss", loss, batch_size=1)
         self.log_metrics(batch, loss, batch.edge_index, true_edges, batch.y, weights, "train")
 
         return loss
@@ -427,16 +428,23 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         """
         Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
         """
-        logging.info(f"Optimizer step for batch {batch_idx}")
+        # logging.info(f"Optimizer step for batch {batch_idx}")
         # warm up lr
-        if (self.hparams["warmup"] is not None) and (
-            self.trainer.current_epoch < self.hparams["warmup"]
-        ):
+        # if warmup_batches is available, warm up with batches
+        if self.hparams["warmup_batches"] is not None and batch_idx < self.hparams["warmup_batches"] and self.trainer.current_epoch == 0:
+            lr_scale = min(
+                1.0, float(batch_idx + 1) / self.hparams["warmup_batches"]
+            )
+            for pg in optimizer.param_groups:
+                pg["lr"] = lr_scale * self.hparams["lr"]
+        elif self.hparams["warmup"] is not None and epoch < self.hparams["warmup"]:
             lr_scale = min(
                 1.0, float(self.trainer.current_epoch + 1) / self.hparams["warmup"]
             )
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_scale * self.hparams["lr"]
+        else:
+            pass
 
         # update params
         optimizer.step(closure=optimizer_closure)
