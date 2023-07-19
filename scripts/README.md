@@ -24,3 +24,7 @@ Precision (purity):  0.0148 0.0264 0.0436
 Recall (efficiency): 0.9987 0.9957 0.9828
 AUC: 0.9839
 ```
+
+```
+python scripts/plot_edge_perf.py  /global/home/users/xju/projects/ITk/BugFixed2023Data/full_features/directionalGNN_v3/valset/event\[\[\[\'000000014\'\]\]\].pyg  -o results/perf_gnn_directionalGNN_v3_validation -t 0.5
+```
