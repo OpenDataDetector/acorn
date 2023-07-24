@@ -2,7 +2,7 @@
 stage: data_reading
 model: AthenaReader
 input_dir: /scratch/bbhj/GNN4ITk/Samples/CommonFramework/ATLASITk/Example_1_athena_100_events/
-stage_dir: /scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new/feature_store/
+stage_dir: /scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1/feature_store/
 module_lookup_path: /scratch/bbhj/GNN4ITk/Maps/CommonFramework/ATLASITk/Example_1_module_ids.txt
 max_workers: 32
 

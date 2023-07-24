@@ -219,10 +219,7 @@ class GraphConstructionStage:
         """
         passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
 
-        #print('Number of Target Track Items:',len(target_tracks.items()))
         for key, values in target_tracks.items():
-            #print('Before:',passing_tracks)
-            #print('Size Before:',len(passing_tracks))
             if isinstance(values, list):
                 if values[0] == 'not_in':
                     for val in values[1]:
@@ -231,10 +228,7 @@ class GraphConstructionStage:
                     passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
             else:
                 passing_tracks = passing_tracks * (event[key] == values)
-            
-            #print('After:',passing_tracks)
-            #print('Size After:',len(passing_tracks))
-            #print('================================')
+
         event.target_mask = passing_tracks
 
 class EventDataset(Dataset):

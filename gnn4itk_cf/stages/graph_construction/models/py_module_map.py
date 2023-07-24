@@ -109,11 +109,12 @@ class PyModuleMap(GraphConstructionStage):
             y, truth_map = utils.graph_intersection(graph.edge_index.to(device), graph.track_edges.to(device), return_y_pred=True, return_truth_to_pred=True)
             graph.y = y.cpu()
             graph.truth_map = truth_map.cpu()
+            graph.region_id = '0'
 
             # print(f"Time to get y: {time.time() - start_time}")
 
             # TODO: Graph name file??
-            torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
+            torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}{graph.region_id}.pyg"))
             # print(f"Time to save graph: {time.time() - start_time}")
 
     def get_hit_features(self, hits):
