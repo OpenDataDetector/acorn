@@ -27,6 +27,18 @@ try:
 except ImportError:
     FRNN_AVAILABLE = False
     logging.warning("FRNN is not available, install it at https://github.com/murnanedaniel/FRNN. Using PyG radius instead.")
+
+USE_FAISS = False
+if torch.cuda.is_available() and not FRNN_AVAILABLE:
+    try:
+        import faiss
+        USE_FAISS = True
+        logging.warning("FAISS is available. Use FAISS with GPUs.")
+    except ImportError:
+        USE_FAISS = False
+        logging.warning("FAISS is not available, install it at \"conda install faiss-gpu -c pytorch\" or \
+                        \"pip install faiss-gpu\". Using PyG radius instead.")
+
 if not torch.cuda.is_available():
     FRNN_AVAILABLE = False
     logging.warning("FRNN is not available, as no GPU is available")
@@ -64,6 +76,13 @@ def build_edges(
         idxs: torch.Tensor = idxs.squeeze().int()
         ind = torch.arange(idxs.shape[0], device=query.device).repeat(idxs.shape[1], 1).T.int()
         positive_idxs = idxs >= 0
+        edge_list = torch.stack([ind[positive_idxs], idxs[positive_idxs]]).long()
+    elif backend == "FAISS" and USE_FAISS:
+        # Compute edges
+        dists, idxs = faiss.knn_gpu(query, database, k_max)
+        dists, idxs = dists[:, 1:], idxs[:, 1:]  # Remove self-loops
+        ind = torch.arange(idxs.shape[0], device=query.device).repeat(idxs.shape[1], 1).T.int()
+        positive_idxs = (dists <= r_max**2)
         edge_list = torch.stack([ind[positive_idxs], idxs[positive_idxs]]).long()
     else:
         edge_list = radius(database, query, r=r_max, max_num_neighbors=k_max)
