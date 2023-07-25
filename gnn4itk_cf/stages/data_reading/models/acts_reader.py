@@ -140,6 +140,13 @@ class ActsReader(EventReader):
             "particle_id": np.uint64,
         }
 
+        if "noise_momentum_threshold" in config:
+            self.noise_momentum_threshold = config["noise_momentum_threshold"]
+        else:
+            self.noise_momentum_threshold = 0.0
+        assert self.noise_momentum_threshold > 0.0
+
+
     def _build_single_csv(self, event, output_dir=None):
         event_id = event["event_id"]
         particles_file_exists = os.path.exists(
@@ -159,7 +166,8 @@ class ActsReader(EventReader):
             columns={"index": "hit_index"}
         )
 
-        # Assign hit_id, so we don't need to care about the index. Note this is not the hit_index, which is the the index of the hit inside the track
+        # Assign hit_id, so we don't need to care about the index.
+        # Note this is not the hit_index, which is the the index of the hit inside the track
         truth["hit_id"] = np.arange(len(truth))
 
         # Apply readout window
@@ -170,6 +178,10 @@ class ActsReader(EventReader):
 
         # Load particles
         particles = pd.read_csv(event[self.particles_stem], dtype=self.dtypes_dict)
+
+        # Noise momentum threshold
+        above_threshold = np.sqrt(particles.px**2 + particles.py**2 + particles.pz**2) > self.noise_momentum_threshold
+        particles = particles[ above_threshold ].copy()
 
         # Do loop protection condionally
         if "loop_protection" in self.config:

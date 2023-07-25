@@ -18,9 +18,8 @@ from sklearn.metrics import roc_auc_score
 
 from ..edge_classifier_stage import EdgeClassifierStage
 
-sys.path.append("/home/iwsatlas1/bhuth/exatrkx/Tracking-ML-Exa.TrkX/Pipelines/TrackML_Example")
-
-from LightningModules.GNN.Models.interaction_gnn import InteractionGNN as OldInteractionGNN
+# Import from legacy file tree
+from .legacy.Models.interaction_gnn import InteractionGNN as OldInteractionGNN
 
 
 class LegacyInteractionGNN(EdgeClassifierStage):
@@ -40,17 +39,6 @@ class LegacyInteractionGNN(EdgeClassifierStage):
         if "weight" in hparams:
             logging.warning("Parameter 'weight' ignored in favour of new weighting mechanism")
 
-        # x = torch.Tensor([[1,2,3],[2,3,4],[3,4,5],[12,13,14]]).float().cuda()
-        # edge_index = torch.Tensor([
-        #     [0,1,2,1],
-        #     [1,2,3,3]
-        # ]).long().cuda()
-        #
-        # self.legacy_impl.cuda()
-        # with torch.no_grad():
-        #     print(self.legacy_impl(x,edge_index))
-        # exit()
-
 
     def forward_batch(self, batch):
         x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
@@ -59,8 +47,6 @@ class LegacyInteractionGNN(EdgeClassifierStage):
         if "undirected" in self.hparams and self.hparams["undirected"]:
             edge_index = torch.cat([edge_index, edge_index.flip(0)], dim=-1)
 
-        # print("\nSHAPES",x.shape, edge_index.shape,flush=True)
-        # print("\nEDGES", edge_index[:, :3], flush=True)
         return self.legacy_impl(x, edge_index)
 
 
@@ -110,26 +96,10 @@ class LegacyInteractionGNN(EdgeClassifierStage):
             l = len(output)//2
             output = 0.5 * (output[:l] + output[l:])
 
-            # event.scores = 0.5 * (event.scores[:l] + event.scores[l:])
-            # event.y = event.y[:l]
-            # event.edge_index = event.edge_index[:l]
-            # event.weights = event.weights[:l]
-
         assert len(output) == len(event.y) == len(event.weights)
 
         super().save_edge_scores(event, output, dataset)
 
-    # def loss_function(self, output, batch):
-    #     if "undirected" in self.hparams and self.hparams["undirected"]:
-    #         batch.y = batch.y.repeat(2)
-    #         batch.weights = batch.weights.repeat(2)
-    #
-    #     batch.y = batch.y.float()
-    #     batch.weights = batch.weights.float()
-    #
-    #     assert len(output) == len(batch.y)
-    #
-    #     return super().loss_function(output, batch)
 
     def optimizer_step(
         self,
@@ -144,10 +114,10 @@ class LegacyInteractionGNN(EdgeClassifierStage):
     ):
         # warm up lr
         if (self.hparams["warmup"] is not None) and (
-            self.trainer.global_step < self.hparams["warmup"]
+            self.trainer.current_epoch < self.hparams["warmup"]
         ):
             lr_scale = min(
-                1.0, float(self.trainer.global_step + 1) / self.hparams["warmup"]
+                1.0, float(self.trainer.current_epoch + 1) / self.hparams["warmup"]
             )
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_scale * self.hparams["lr"]

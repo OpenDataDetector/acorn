@@ -15,12 +15,14 @@
 import logging
 
 from .models.interaction_gnn import InteractionGNN, InteractionGNN2
+from .models.custom_gnn import CustomGNN
 from .models.filter import Filter
 
 __all__ = [
     'InteractionGNN',
     'InteractionGNN2',
     'Filter',
+    'CustomGNN',
 ]
 
 try:

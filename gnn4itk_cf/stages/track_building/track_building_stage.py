@@ -34,6 +34,8 @@ from tqdm import tqdm
 from gnn4itk_cf.utils import run_data_tests, load_datafiles_in_dir, handle_hard_cuts, handle_weighting
 from . import utils
 
+import plotext as plt
+
 class TrackBuildingStage:
     def __init__(self, hparams):
         super().__init__()
@@ -125,13 +127,28 @@ class TrackBuildingStage:
 
         evaluated_events = []
         for event in tqdm(self.testset):
+            print(event.event_id)
             evaluated_events.append(utils.evaluate_labelled_graph(event,
                                     matching_fraction=config["matching_fraction"],
                                     matching_style=config["matching_style"],
-                                    min_track_length=config["min_track_length"],
+                                    min_track_length=2,#config["min_track_length"],
                                     min_particle_length=config["min_particle_length"]))
+            break
 
         evaluated_events = pd.concat(evaluated_events)
+
+        #plt.plot_size(100,20)
+        #plt.title("Target particle efficency")
+        #plt.theme('clear')
+        #plt.hist(evaluated_events[ evaluated_events.is_reconstructable & (evaluated_events.n_true_hits > 2) & (evaluated_events.pt > 0.5)].eff_true, bins=20)
+        #plt.show()
+        #print()
+        #plt.clear_figure()
+        #plt.plot_size(100,20)
+        #plt.title("All particle efficency")
+        #plt.theme('clear')
+        #plt.hist(evaluated_events[ evaluated_events.is_reconstructable ].eff_true, bins=20)
+        #plt.show()
 
         particles = evaluated_events[evaluated_events["is_reconstructable"]]
         reconstructed_particles = particles[particles["is_reconstructed"] & particles["is_matchable"]]
@@ -146,6 +163,8 @@ class TrackBuildingStage:
 
         n_dup_reconstructed_particles = len(reconstructed_particles) - n_reconstructed_particles
 
+
+        logging.getLogger().setLevel(logging.INFO)
         logging.info(f"Number of reconstructed particles: {n_reconstructed_particles}")
         logging.info(f"Number of particles: {n_particles}")
         logging.info(f"Number of matched tracks: {n_matched_tracks}")
