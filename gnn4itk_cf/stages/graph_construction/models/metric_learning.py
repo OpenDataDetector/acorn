@@ -108,8 +108,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
     def get_query_points(self, batch, spatial):
 
         query_indices = torch.arange(len(spatial), device=self.device)
-        if ("points_per_batch" in self.hparams
-            and self.hparams["points_per_batch"] is not None and self.hparams["points_per_batch"] > 0):
+        if ("points_per_batch" in self.hparams and self.hparams["points_per_batch"] is not None and self.hparams["points_per_batch"] > 0):
             query_indices = query_indices[torch.randperm(len(query_indices))][
                 : self.hparams["points_per_batch"]
             ]

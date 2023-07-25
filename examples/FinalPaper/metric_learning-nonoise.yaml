@@ -1,11 +1,11 @@
 # CommonFramework configuration
 stage: graph_construction
 model: MetricLearning
-input_dir: /global/home/users/xju/projects/ITk/For2023Paper/2023_uncorr_feature_store
-stage_dir: /global/home/users/xju/projects/ITk/For2023Paper/Trained_v1/metric_learning_noNoise_v5/
+input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/2023_uncorr_feature_store
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/metric_learning_noNoise_v6/
 project: AllEvents_MetricLearning_NoNoise
-gpus: [0]
-nodes: 1
+gpus: 4
+nodes: 5
 
 # Dataset parameters
 data_split: [8000, 900, 900] # Number of [training, validation, testing] examples
@@ -14,7 +14,7 @@ weighting:
   - weight: 1.
     conditions:
       y: False
-  - weight: 1.
+  - weight: 0.
     conditions:
       y: True
   - weight: 10.
@@ -24,6 +24,7 @@ weighting:
       nhits: [3, .inf]
       primary: True
       pdgId: [not_in, [11, -11]]
+      redundant_split_edges: False
 
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
@@ -39,7 +40,7 @@ nb_layer: 4
 emb_dim: 32
 activation: ReLU
 randomisation: 1
-# points_per_batch: 100000
+points_per_batch: 0
 r_train: 0.1
 knn: 100
 knn_val: 1000
@@ -48,12 +49,12 @@ knn_infer: 1000
 
 # Training parameters
 warmup: 0
-warmup_batches: 4000
+warmup_batches: 500
 margin: 0.1
-lr: 0.005
+lr: 0.001
 factor: 0.8
 patience: 1
-max_epochs: 60
+max_epochs: 100
 metric_to_monitor: train/f1
 metric_mode: max
 scheduler: ReduceLROnPlateau
