@@ -1,6 +1,6 @@
 """This module is to save the full pytorch model from a checkpoint
 as a Torchscript model that can be used in inference."""
-
+from typing import Optional
 from pathlib import Path
 
 import torch
@@ -10,7 +10,9 @@ from gnn4itk_cf.stages import *   # noqa
 from pytorch_lightning import LightningModule
 from gnn4itk_cf.core.core_utils import find_latest_checkpoint
 
-def model_save(stage_name: str, model_name: str, checkpoint_path: str, output_path: str):
+def model_save(stage_name: str, model_name: str,
+               checkpoint_path: str, output_path: str,
+               tag_name: Optional[str] = None):
     lightning_model = getattr(getattr(stages, stage_name), model_name)
     if not issubclass(lightning_model, LightningModule):
         raise ValueError(f"Model {model_name} is not a LightningModule")
@@ -28,8 +30,17 @@ def model_save(stage_name: str, model_name: str, checkpoint_path: str, output_pa
     script = model.to_torchscript()
 
     # save for use in production environment
-    outname = Path(output_path) / f"{stage_name}_{model_name}.pt"
-    torch.jit.save(script, outname)
+    out_path = Path(output_path)
+    if not out_path.exists():
+        out_path.mkdir(parents=True, exist_ok=True)
+
+    if tag_name is None:
+        outname = out_path / f"{stage_name}-{model_name}.pt"
+    else:
+        outname = out_path / f"{stage_name}-{model_name}-{tag_name}.pt"
+
+    print(f"Saving model to {outname}")
+    torch.jit.save(script, outname)  # noqa
 
 
 if __name__ == "__main__":
@@ -39,6 +50,7 @@ if __name__ == "__main__":
     parser.add_argument("model", type=str, help="Model name")
     parser.add_argument("checkpoint", type=str, help="Checkpoint path")
     parser.add_argument("output", type=str, help="Output path")
+    parser.add_argument("--tag", type=str, default=None, help="version name")
     args = parser.parse_args()
 
-    model_save(args.stage, args.model, args.checkpoint, args.output)
+    model_save(args.stage, args.model, args.checkpoint, args.output, args.tag)
