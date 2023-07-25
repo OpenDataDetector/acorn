@@ -4,7 +4,7 @@ model: MetricLearning
 input_dir: /global/home/users/xju/projects/ITk/For2023Paper/2023_uncorr_feature_store
 stage_dir: /global/home/users/xju/projects/ITk/For2023Paper/Trained_v1/metric_learning_noNoise_v5/
 project: AllEvents_MetricLearning_NoNoise
-gpus: [0, 1]
+gpus: [0]
 nodes: 1
 
 # Dataset parameters
@@ -28,7 +28,7 @@ weighting:
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
 hard_cuts:
-  pt: [20, .inf]  # to remove noise hits.
+        #pt: [20, .inf]  # to remove noise hits.
 
 # Model parameters
 undirected: True
