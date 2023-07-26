@@ -123,7 +123,7 @@ def loop_protection(
     ignore = simhits.particle_id == 0
 
     # Add track extent criterion if given
-    if not min_track_extent is None:
+    if min_track_extent is not None:
 
         def g(df):
             x = df[["tx", "ty", "tz"]].to_numpy()

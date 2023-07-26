@@ -14,7 +14,7 @@
 
 import os
 import logging
-from itertools import chain, product, combinations
+from itertools import product
 
 import pandas as pd
 import numpy as np
@@ -146,7 +146,7 @@ class ActsReader(EventReader):
         # If we use custom track building
         self.custom_track_building = (
             "hit_index_based_track_building" in self.config
-            and self.config["hit_index_based_track_building"] == True
+            and self.config["hit_index_based_track_building"]
         )
 
         if not self.custom_track_building:

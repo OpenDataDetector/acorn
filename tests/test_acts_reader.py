@@ -1,5 +1,4 @@
 from pathlib import Path
-import yaml
 
 import pytest
 import pandas as pd
