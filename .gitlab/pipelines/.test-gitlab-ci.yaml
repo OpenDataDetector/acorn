@@ -19,8 +19,5 @@ test-acts-reader:
   needs: [build_docker_test]
   image: '$CI_REGISTRY_IMAGE/temporary_images:${CI_COMMIT_REF_SLUG}-test'
   script:
-    - apt-get update
-    - apt-get install tree
-    - tree
     - pytest tests/test_acts_reader.py
     - ls -la
