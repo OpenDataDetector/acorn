@@ -51,7 +51,7 @@ class AthenaRootReader(EventReader):
         for dataset_name,evt_list_fname in input_sets.items():
             with open(evt_list_fname) as evt_list_file:
                 for line in evt_list_file:
-                    # we ignore the run number
+                    # we ignore the run number ([0]) and the rdo name ([4])
                     items=line.split()
                     evt = int(items[1])
                     entry=int(items[2])
@@ -66,9 +66,9 @@ class AthenaRootReader(EventReader):
         validset = [e for e,v in self.evtsmap.items() if v['dataset_name']=='valid']
         testset  = [e for e,v in self.evtsmap.items() if v['dataset_name']=='test']
 
-        self.log.info("Training events   : {0:>7} -> {1:>7} ({2} evts)".format(trainset[0],trainset[-1],len(trainset)))
-        self.log.info("Validation events : {0:>7} -> {1:>7} ({2} evts)".format(validset[0],validset[-1],len(validset)))
-        self.log.info("Test events       : {0:>7} -> {1:>7} ({2} evts)".format(testset[0],testset[-1],len(testset)))
+        self.log.info("Training events   : {0:>7} , {1:>7} ({2} evts)".format(trainset[0],trainset[-1],len(trainset)))
+        self.log.info("Validation events : {0:>7} , {1:>7} ({2} evts)".format(validset[0],validset[-1],len(validset)))
+        self.log.info("Test events       : {0:>7} , {1:>7} ({2} evts)".format(testset[0],testset[-1],len(testset)))
 
         if (len(trainset)+len(validset)+len(testset) < nEvts):
             raise ValueError("Error in data splitting, we are not using all events!")
