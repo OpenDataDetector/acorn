@@ -41,8 +41,22 @@ class TrackBuildingStage:
         Initialise the Lightning Module that can scan over different GNN training regimes
         """
 
-        self.trainset, self.valset, self.testset = None, None, None
         self.dataset_class = GraphDataset
+
+        # Logging config
+        self.log=logging.getLogger('TrackBuilding')
+        log_level = hparams["log_level"].upper() if "log_level" in hparams else 'WARNING'
+
+        if log_level=='WARNING':
+            self.log.setLevel(logging.WARNING)
+        elif log_level=='INFO':
+            self.log.setLevel(logging.INFO)
+        elif log_level=='DEBUG':
+            self.log.setLevel(logging.DEBUG)
+        else:
+            raise ValueError(f"Unknown logging level {log_level}")
+
+        self.log.info("Using log level {}".format(logging.getLevelName(self.log.getEffectiveLevel())))
 
     def setup(self, stage="fit"):
         """
@@ -69,6 +83,7 @@ class TrackBuildingStage:
                 dataset = self.dataset_class(input_dir, data_name, data_num, stage, self.hparams)
                 setattr(self, data_name, dataset)
 
+
     def test_data(self, stage):
         """
         Test the data to ensure it is of the right format and loaded correctly.
@@ -76,16 +91,21 @@ class TrackBuildingStage:
         required_features = ["x", "edge_index", "track_edges", "truth_map", "y"]
         optional_features = ["particle_id", "nhits", "primary", "pdgId", "ghost", "shared", "module_id", "region", "hit_id", "pt"]
 
-        run_data_tests([self.trainset, self.valset, self.testset], required_features, optional_features)
+        # Test only non empty data set
+        datasets = [ getattr(self,data_name) for data_name in ["trainset", "valset", "testset"] if hasattr(self,data_name) ]
+
+        run_data_tests(datasets, required_features, optional_features)
+
 
     @classmethod
     def infer(cls, config):
         """
         The gateway for the inference stage. This class method is called from the infer_stage.py script.
         """
+        
         graph_constructor = cls(config)
         graph_constructor.setup(stage="predict")
-
+        
         for data_name in ["trainset", "valset", "testset"]:
             if hasattr(graph_constructor, data_name):
                 graph_constructor.build_tracks(dataset=getattr(graph_constructor, data_name),
@@ -146,20 +166,20 @@ class TrackBuildingStage:
 
         n_dup_reconstructed_particles = len(reconstructed_particles) - n_reconstructed_particles
 
-        logging.info(f"Number of reconstructed particles: {n_reconstructed_particles}")
-        logging.info(f"Number of particles: {n_particles}")
-        logging.info(f"Number of matched tracks: {n_matched_tracks}")
-        logging.info(f"Number of tracks: {n_tracks}")
-        logging.info(f"Number of duplicate reconstructed particles: {n_dup_reconstructed_particles}")
+        self.log.info(f"Number of reconstructed particles: {n_reconstructed_particles}")
+        self.log.info(f"Number of particles: {n_particles}")
+        self.log.info(f"Number of matched tracks: {n_matched_tracks}")
+        self.log.info(f"Number of tracks: {n_tracks}")
+        self.log.info(f"Number of duplicate reconstructed particles: {n_dup_reconstructed_particles}")
 
         # Plot the results across pT and eta
         eff = n_reconstructed_particles / n_particles
         fake_rate = 1 - (n_matched_tracks / n_tracks)
         dup_rate = n_dup_reconstructed_particles / n_reconstructed_particles
 
-        logging.info(f"Efficiency: {eff:.3f}")
-        logging.info(f"Fake rate: {fake_rate:.3f}")
-        logging.info(f"Duplication rate: {dup_rate:.3f}")
+        self.log.info(f"Efficiency: {eff:.3f}")
+        self.log.info(f"Fake rate: {fake_rate:.3f}")
+        self.log.info(f"Duplication rate: {dup_rate:.3f}")
 
         # First get the list of particles without duplicates
         grouped_reco_particles = particles.groupby('particle_id')["is_reconstructed"].any()
@@ -168,9 +188,11 @@ class TrackBuildingStage:
         particles = particles.drop_duplicates(subset=['particle_id'])
 
         # Plot the results across pT and eta
-        pt_units = plot_config["pt_units"] if "pt_units" in plot_config else "GeV"
-        utils.plot_pt_eff(particles, pt_units,
-                          save_path=os.path.join(self.hparams["stage_dir"], "track_reconstruction_eff_vs_pt.png"))
+        units = { 'pt': plot_config["pt_units"] if "pt_units" in plot_config else "GeV",
+                  'eta': None }
+        for var in ['pt', 'eta']:
+            utils.plot_eff(particles, var, units[var],
+                              save_path=os.path.join(self.hparams["stage_dir"], f"track_reconstruction_eff_vs_{var}.png"))
 
     def apply_target_conditions(self, event, target_tracks):
         """

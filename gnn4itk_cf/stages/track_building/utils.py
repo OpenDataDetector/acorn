@@ -26,6 +26,8 @@ from atlasify import atlasify
 
 import matplotlib.pyplot as plt
 
+from gnn4itk_cf.utils import get_ratio
+
 # ------------- MATCHING UTILS ----------------
 
 def load_reconstruction_df(graph):
@@ -43,7 +45,7 @@ def load_reconstruction_df(graph):
 def load_particles_df(graph):
     """Load the particles from a file."""
     # Get the particle dataframe
-    particles_df = pd.DataFrame({"particle_id": graph.particle_id, "pt": graph.pt})
+    particles_df = pd.DataFrame({"particle_id": graph.particle_id, "pt": graph.pt, "eta": graph.eta_particle})
 
     # Reduce to only unique particle_ids
     particles_df = particles_df.drop_duplicates(subset=['particle_id'])
@@ -153,23 +155,61 @@ def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.p
     xerrs = (true_bins[1:] - true_bins[:-1]) / 2
 
     fig, ax = plt.subplots(figsize=(8, 6))
-    ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
+    ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Track Efficiency')
     # Add x and y labels
     ax.set_xlabel(f'$p_T [{pt_units}]$', fontsize=16)
     ax.set_ylabel('Efficiency', fontsize=16)
 
     atlasify("Internal",
              r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-             r"$p_T > 1$GeV, $|\eta < 4$")
+             r"$p_T > 1$GeV, $|\eta| < 4$")
 
     # Save the plot
     fig.savefig(save_path)
 
-def get_ratio(x_vals, y_vals):
-    res = [x/y if y!=0 else 0.0 for x,y in zip(x_vals, y_vals)]
-    err = [x/y * math.sqrt((x+y)/(x*y)) if y!=0 and x!=0 else 0.0 for x,y in zip(x_vals, y_vals)]
-    return res, err
+def plot_eff(particles, var, units, save_path="track_reconstruction_eff_vs_XXX.png"):
 
+    if var not in ['pt', 'eta']:
+        raise ValueError(f"Unsupported variable {var}, should be either pt or eta.")
+
+    if var=='pt':
+        x = particles.pt.values
+        x_min, x_max = 1, 20
+        if units == "MeV":
+            x_min, x_max = x_min * 1000, x_max * 1000
+        x_bins = np.logspace(np.log10(x_min), np.log10(x_max), 10)
+        x_label=f'$p_T [{units}]$'
+    elif var=='eta':
+        x = particles.eta.values
+        x_bins = np.arange(-4., 4.4, step=0.4)
+        x_label='$eta$'
+
+    true_x = x[particles["is_reconstructable"]]
+    reco_x = x[particles["is_reconstructable"] & particles["is_reconstructed"]]
+
+    # Get histogram values of true_pt and reco_pt
+    true_vals, true_bins = np.histogram(true_x, bins=x_bins)
+    reco_vals, reco_bins = np.histogram(reco_x, bins=x_bins)
+
+    # Plot the ratio of the histograms as an efficiency
+    eff, err = get_ratio(reco_vals, true_vals)
+
+
+    xvals = (true_bins[1:] + true_bins[:-1]) / 2
+    xerrs = (true_bins[1:] - true_bins[:-1]) / 2
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Track efficiency')
+    # Add x and y labels
+    ax.set_xlabel(x_label, fontsize=16)
+    ax.set_ylabel('Track efficiency', fontsize=16)
+
+    atlasify("Internal",
+             r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+             r"$p_T > 1$GeV, $|\eta| < 4$")
+
+    # Save the plot
+    fig.savefig(save_path)
 
 # ------------- MAPPING UTILS ----------------
 
