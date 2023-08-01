@@ -40,7 +40,9 @@ import matplotlib.pyplot as plt
 from tqdm import tqdm
 #added by me:
 from particle import Particle
-
+from matplotlib.ticker import NullLocator, MaxNLocator
+import scipy.stats
+import math
 
 from gnn4itk_cf.utils import run_data_tests, get_ratio, plot_eff_pur_region, clopper_pearson, wilson
 
@@ -149,7 +151,7 @@ class GraphConstructionStage:
         Plot the graph construction efficiency vs. pT of the edge.
         """
         
-        #Making directory to store graphs
+        # Making directory to store graphs
         os.makedirs(os.path.join(config['stage_dir'], 'graphs'), exist_ok=True)
         dir = os.listdir(config["stage_dir"] + 'graphs')
         if len(dir) == 0:
@@ -161,18 +163,33 @@ class GraphConstructionStage:
             path = config["stage_dir"] + 'graphs/' + name
 
  
-        all_y_truth, all_pt = [], []
-
+        all_y_truth, all_pt, pure = [], [], []
         for event in tqdm(self.testset):
-            if "target_tracks" in config: #PH: yes
+            if "target_tracks" in config:
                 self.apply_target_conditions(event, config["target_tracks"])
             else:
                 event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+
+
             all_y_truth.append(event.truth_map[event.target_mask] >= 0) 
             all_pt.append(event.pt[event.target_mask])
+            true_edges = event.truth_map[event.truth_map>0].shape[0]
+            pure.append(true_edges/event.edge_index.shape[1])
+
+
+
         #  TODO: Handle different pT units!
         all_pt = torch.cat(all_pt).cpu().numpy()
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+        purity = np.mean(pure)
+        efficiency = len(all_pt[all_y_truth])/len(all_pt)
+        graph_size = np.mean([event.edge_index.shape[1] for event in self.testset])
+     
+
+        #Key values .txt file
+        with open(os.path.join(path, 'checks.txt'), 'w') as f:
+            f.write('purity: ' + "%s" % purity + '\n' + 'efficiency: ' + "%s" % efficiency + '\n' + 'mean graph size: ' + "%s" % graph_size)
+
 
 
         # Get the edgewise efficiency
@@ -234,7 +251,7 @@ class GraphConstructionStage:
         # Save the plot
         atlasify(atlas="Internal", 
             subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-            f"$p_T > 0 $GeV, $|\eta| < 4$" + "\n" 
+            f"$p_T > 0 $GeV, $|\eta| < 4$" + "\n" #PH: added a |
             r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}")
 
         fig.savefig(os.path.join(path, "edgewise_efficiency.png"))
@@ -244,6 +261,296 @@ class GraphConstructionStage:
             f.write(str(config) + '\n')
             f.write(str(plot_config))
                 
+
+
+    def type_graph_construction_efficiency(self, plot_config, config):
+        """
+        Plot the graph construction efficiency vs. pT for each particle type.
+        """
+        #Making directory to store graphs
+        os.makedirs(os.path.join(config['stage_dir'], 'graphs'), exist_ok=True)
+        dir = os.listdir(config["stage_dir"] + 'graphs')
+        if len(dir) == 0:
+            os.makedirs(os.path.join(config["stage_dir"] + 'graphs/', '1'))
+            path = config["stage_dir"] + 'graphs/1/'
+        else:
+            name = str(int(max(dir))+1 )
+            os.makedirs(os.path.join(config["stage_dir"] + 'graphs', name), exist_ok=True)
+            path = config["stage_dir"] + 'graphs/' + name
+            
+        id = []
+        #Creates a list id of all particle types in the testset 
+        if isinstance(config["split"], list):
+            id = config["split"]
+            id.append(0)
+        else:
+            for event in tqdm(self.testset):
+                newtype = (event.pdgId.unique())
+                for i in newtype:
+                        if i not in id:
+                            if -i not in id:
+                                id.append(int(i))
+
+        #Creates a dictionary of lists for the pt_ and y_ of all particle types
+        dct = {}
+        for i in id:
+            dct['pt_'+str(abs(i))] = []
+            dct['y_' +str(abs(i))] = []
+        #PH: For each event in the testset (GraphDataset(10) made in load_data stage), applies the target conditions
+        #PH: And then splits into lists in the dictionary for different particle tpyes
+        for event in tqdm(self.testset):
+            if "target_tracks" in config: 
+                self.apply_target_conditions(event, config["target_tracks"])
+            else:
+                event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+            self.split_type(event, dct, id, config)
+
+
+        # #PH: Changes a list of tensors into a list of floats; counts number of each particle type
+        for i in id:
+            if i != 0:
+                dct['pt_'+str(abs(i))] = torch.cat(dct['pt_'+str(abs(i))]).cpu().numpy()
+                dct['y_'+str(abs(i))]  = torch.cat(dct['y_'+str(abs(i))]).cpu().numpy()
+
+        if isinstance(config["split"], list):
+            dct['pt_0'] = np.array(dct['pt_0'])
+            dct['y_0'] = np.array(dct['y_0'])
+
+
+        # Build a histogram of true pTs, and a histogram of true-positive pTs
+        pt_min, pt_max = 1, 50
+        if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
+            pt_min, pt_max = pt_min * 1000, pt_max * 1000
+            if "pt_cut" in plot_config:
+                pt_cut = plot_config["pt_cut"]*1000
+                pt_bins = np.linspace(pt_min, pt_cut, 9)
+                pt_bins = np.append(pt_bins, pt_max)
+            else:
+                pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
+        else:
+            print('Check pt_units: could cause error')
+
+        xvals = (pt_bins[1:] + pt_bins[:-1]) / 2
+        xerrs = (pt_bins[1:] - pt_bins[:-1]) / 2
+        pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
+
+        fig2, ax2 = plt.subplots(figsize = (8, 6))
+        colour = iter(plt.cm.rainbow(np.linspace(0, 1, len(id))))
+
+            
+        for i in range (len(id)):
+            true_pt_hist, _ = np.histogram(dct['pt_'+str(abs(id[i]))], bins = pt_bins) 
+            true_pos_pt_hist, _ = np.histogram(dct['pt_'+str(abs(id[i]))][dct['y_'+str(abs(id[i]))]], bins = pt_bins)
+
+        #Divide the two histograms to get the edgewise efficiency
+        #PH: Efficiency: #true target graph edges/ #true target edges i.e. efficiency shows if any true edges have been missed
+            eff, err = get_ratio(true_pos_pt_hist,  true_pt_hist) 
+            err = np.array([err, err])
+            
+            #Removes errorbars that go over 100% efficiency
+            for j in range (len(eff)):
+                if eff[j] + err[0,j] > 1:
+                    err[1,j] = 1 - eff[j]
+
+            if i == 0:
+                with open(os.path.join(path, 'othergraphvalues.txt'), 'w') as f:
+                    for i in range (len(xvals)):
+                        f.write("%s " % xvals[i] + "%s " % xerrs[i] + "%s " % eff[i]+ "%s " % err[0, i] + "%s " % err[1, i] +'\n')
+            else:
+                with open(os.path.join(path, (Particle.from_pdgid(id[i]).name) + 'graphvalues.txt'), 'w') as f:
+                    for i in range (len(xvals)):
+                        f.write("%s " % xvals[i] + "%s " % xerrs[i] + "%s " % eff[i]+ "%s " % err[0, i] + "%s " % err[1, i] +'\n')
+
+            # Plot the edgewise efficiency
+            fig, ax = plt.subplots(figsize=(8, 6))
+            if id[i]==0:
+                ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color = 'black', label='Other')
+            else:
+                ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color = 'black', label=f'${Particle.from_pdgid(id[i]).latex_name}$')
+                        
+                        
+            ax.set_xlabel(f'$p_T [{pt_units}]$', ha='right', x=0.95, fontsize=14)
+            ax.set_ylabel(plot_config["title"], ha='right', y=0.95, fontsize=14)
+            if "pt_cut" not in plot_config:
+                ax.set_xscale('log')
+            if id[i]==0:
+                ax.set_title('Other', fontsize = 20)
+            else:
+                ax.set_title(f'${Particle.from_pdgid(id[i]).latex_name}, {Particle.from_pdgid(-id[i]).latex_name}$', fontsize = 20)
+
+
+            # Save the plot       
+            atlasify(atlas="Internal",
+                subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) "  + "\n"
+                f"$p_T > 0 $GeV, $|\eta| < 4$" + "\n" 
+                r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}")
+        
+            if id[i]==0:
+                fig.savefig(os.path.join(path, "baryon_edgewise_efficiency.png"))
+            else:
+                fig.savefig(os.path.join(path, (Particle.from_pdgid(id[i]).name)+"_edgewise_efficiency.png"))
+            
+            plt.close(fig)
+
+            #Histogram count plot
+            c = next(colour)
+            if id[i]==0:
+                ax2.plot(xvals, true_pt_hist, label = 'Other')
+            else:
+                ax2.plot(xvals, true_pt_hist, label = f'${Particle.from_pdgid(id[i]).latex_name}$', marker = '.', c=c, alpha = 0.7)
+            if "pt_cut" not in plot_config:
+                ax2.set_xscale('log')
+            ax2.set_yscale('symlog', linthresh=1)
+
+
+        #Save count plot
+        ax2.legend(loc='center left', bbox_to_anchor=(1, 0.5))
+        ax2.set_xlabel(f'$p_T [{pt_units}]$', ha='right', x=0.95, fontsize=14)
+        ax2.set_ylabel('Particle Count', ha='right', y=0.95, fontsize=14)
+        fig2.savefig(os.path.join(path, 'count_vs_pt.png'))
+
+        with open(os.path.join(path, 'config.txt'), 'a+') as f:
+            f.write(str(config) + '\n')
+            f.write(str(plot_config))
+
+        print(f'Directory [{path}] filled')
+
+
+
+    def type_count_graph_construction_efficiency(self, plot_config, config):
+        """
+        Plot the graph construction efficiency vs. pT for each particle type, overlay particle count.
+        """
+        
+        #Making directory to store graphs
+        dir = os.listdir(config["stage_dir"] + 'graphs')
+        if len(dir) == 0:
+            os.makedirs(os.path.join(config["stage_dir"] + 'graphs/', '1'))
+            path = config["stage_dir"] + 'graphs/1/'
+        else:
+            name = str(int(max(dir))+1 )
+            os.makedirs(os.path.join(config["stage_dir"] + 'graphs', name), exist_ok=True)
+            path = config["stage_dir"] + 'graphs/' + name
+
+
+        id = []
+                
+        #Creates a list id of all particle types in the testset 
+        if isinstance(config["split"], list):
+            id = config["split"]
+            id.append(0)
+
+        else:
+            for event in tqdm(self.testset):
+                newtype = (event.pdgId.unique())
+                for i in newtype:
+                        if i not in id:
+                            if -i not in id:
+                                id.append(int(i))
+
+            
+        #Creates a dictionary of lists for the pt_ and y_ of all particle types
+        dct = {}
+        for i in id:
+            dct['pt_'+str(i)] = []
+            dct['y_' +str(i)] = []
+
+        #PH: For each event in the testset (GraphDataset(10) made in load_data stage), applies the target conditions
+        #PH: And then splits into lists in the dictionary for different particle tpyes
+        for event in tqdm(self.testset):
+            if "target_tracks" in config: 
+                self.apply_target_conditions(event, config["target_tracks"])
+            else:
+                event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+            self.split_type(event, dct, id, config)
+
+
+        #PH: Changes a list of tensors into a list of floats; counts number of each particle type
+        for i in id:
+            if i != 0:
+                dct['pt_'+str(abs(i))] = torch.cat(dct['pt_'+str(abs(i))]).cpu().numpy()
+                dct['y_'+str(abs(i))]  = torch.cat(dct['y_'+str(abs(i))]).cpu().numpy()
+
+        if isinstance(config["split"], list):
+            dct['pt_0'] = np.array(dct['pt_0'])
+            dct['y_0'] = np.array(dct['y_0'])
+
+
+        # Build a histogram of true pTs, and a histogram of true-positive pTs
+        pt_min, pt_max = 1, 50
+        if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
+            pt_min, pt_max = pt_min * 1000, pt_max * 1000
+            if "pt_cut" in plot_config:
+                pt_cut = plot_config["pt_cut"]*1000
+                pt_bins = np.linspace(pt_min, pt_cut, 9)
+                pt_bins = np.append(pt_bins, pt_max)
+            else:
+                pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
+        else:
+            print('Check pt_units: could cause error')
+        xvals = (pt_bins[1:] + pt_bins[:-1]) / 2
+        xerrs = (pt_bins[1:] - pt_bins[:-1]) / 2
+        pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
+
+
+        for i in range (len(id)):
+            true_pt_hist, _ = np.histogram(dct['pt_'+str(abs(id[i]))], bins = pt_bins) 
+            true_pos_pt_hist, _ = np.histogram(dct['pt_'+str(abs(id[i]))][dct['y_'+str(abs(id[i]))]], bins = pt_bins)
+
+        #Divide the two histograms to get the edgewise efficiency
+        #PH: Efficiency: intersection of constructed graph edges with target graph edges /total # target graph edges
+        #PH: Target graph edges: truth?
+            eff, err = get_ratio(true_pos_pt_hist,  true_pt_hist)
+            err = np.array([err, err])
+            for j in range (len(eff)):
+                if eff[j] + err[0,j] > 1:
+                    err[1,j] = 1 - eff[j]
+
+            # Plot the edgewise efficiency
+            fig, ax = plt.subplots(figsize=(8, 6))
+            ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
+            ax.set_xlabel(f'$p_T [{pt_units}]$', ha='right', x=0.95, fontsize=14)
+            ax.set_ylabel(plot_config["title1"], ha='right', y=0.95, fontsize=14)
+            if "pt_cut" not in plot_config:
+                ax.set_xscale('log')
+            ax.set_ylim([0, 1.1])
+            if id[i]==0:
+                ax.set_title('Other', fontsize = 20)
+            else:
+                ax.set_title(f'${Particle.from_pdgid(id[i]).latex_name}, {Particle.from_pdgid(-id[i]).latex_name}$', fontsize = 20)
+
+
+            twinax = ax.twinx()
+            twinax.plot(xvals, true_pt_hist, c='r', alpha = 0.3, marker = '.')
+            twinax.set_ylabel(plot_config["title2"])
+            twinax.set_ylim([0, max(true_pt_hist)*1.1])
+            if max(true_pt_hist)>1000:
+                twinax.set_yscale('symlog', linthresh = 1)
+                #yaxis.set_minor_locator(NullLocator())
+                twinax.yaxis.set_major_locator(MaxNLocator(nbins=5))
+                #THERE IS A PROBLEM WITH THE TICKS: ATM THEY ARE ALL OFF
+
+            # Save the plot    
+            # pt = config["target_tracks"]["pt"][0]        
+            atlasify(atlas="Internal", outside = True,
+                subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+                f"$p_T > 0$GeV, $|\eta| < 4$" + "\n" 
+                r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}")
+            if id[i]==0:
+                fig.savefig(os.path.join(path, "count_baryon_edgewise_efficiency.png"))
+            else:
+                fig.savefig(os.path.join(path, "count_" + (Particle.from_pdgid(id[i]).name)+"_edgewise_efficiency.png"))
+                print('hi')
+            plt.close(fig)
+        
+        with open(os.path.join(path, 'config.txt'), 'a+') as f:
+            f.write(str(config) + '\n')
+            f.write(str(plot_config))
+            
+        print(f'Directory [{path}] filled')
+         
+
+
 
     def graph_region_efficiency_purity(self, plot_config, config):
         edge_truth, edge_regions  = [], []
@@ -255,7 +562,7 @@ class GraphConstructionStage:
 
             node_r.append(event.x_r)
             node_z.append(event.x_z)
-            node_regions.append(event.x_region) 
+            node_regions.append(event.x_region)
 
         edge_truth = torch.cat(edge_truth).cpu().numpy()
         edge_positive = np.ones(len(edge_truth))
@@ -276,8 +583,7 @@ class GraphConstructionStage:
         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
         """
 
-        passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
-    
+        passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)    
         
         for key, values in target_tracks.items():
             if isinstance(values, list): 
@@ -287,6 +593,29 @@ class GraphConstructionStage:
         event.target_mask = passing_tracks
 
 
+
+    def split_type(self, event, dct, id, config):
+        """
+        Splits pt into different categories for pdgID
+        """
+        if isinstance(config["split"], list):
+        #Combines all baryons together; combines particles and anti-particles
+            baryon_ref = torch.ones((event.target_mask>=0).shape[0])
+            for i in id:
+                if i != 0:
+                    i = int(i)
+                    blank = torch.zeros((event.target_mask>=0).shape[0])
+                    for j in range (blank.shape[0]):
+                        if i == event.pdgId[j] or -i == event.pdgId[j]:
+                            blank[j] = 1
+                            baryon_ref[j] = 0
+                    event.ids = blank.bool()
+                    dct['y_' +str(i)].append(event.truth_map[event.ids]>=0)
+                    dct['pt_'+str(i)].append(event.pt[event.ids])
+            event.ids = baryon_ref.bool()
+
+            dct['y_0'] = (event.truth_map[event.ids]>=0).tolist()
+            dct['pt_0'] = (event.pt[event.ids]).tolist()
             
 
 

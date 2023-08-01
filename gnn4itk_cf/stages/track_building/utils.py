@@ -28,6 +28,7 @@ except:
     pass
 
 from tqdm import tqdm
+from gnn4itk_cf.utils import clopper_pearson, wilson
 
 import matplotlib.pyplot as plt
 
@@ -134,7 +135,7 @@ default_eta_configs = {
     'log': False
 }
 
-def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.png"):
+def plot_pt_eff(particles, pt_units, errors, path):
 
     pt = particles.pt.values
 
@@ -149,13 +150,37 @@ def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.p
     # Get histogram values of true_pt and reco_pt
     true_vals, true_bins = np.histogram(true_pt, bins=pt_bins)
     reco_vals, reco_bins = np.histogram(reco_pt, bins=pt_bins)
-
+    print('Efficiency for particles with pT > 1GeV', np.mean(reco_vals)/np.mean(true_vals))
     # Plot the ratio of the histograms as an efficiency
     eff, err = get_ratio(reco_vals, true_vals)
 
+    #Find errors
+    if errors == "Clopper-Pearson":
+        errlo, errup = [], []
+        for i in range (len(true_vals)):
+            low, upp = clopper_pearson(reco_vals[i], true_vals[i])
+            errlo.append(eff[i] - low)
+            errup.append(upp - eff[i])
+    elif errors == "Wilson":
+        errlo, errup = [], []
+        for i in range(len(true_vals)):
+            low, upp = wilson(eff[i], true_vals[i])
+            errlo.append(eff[i] - low)
+            errup.append(upp - eff[i])
+    elif errors == "CF": 
+        errlo, errup = err, err
+    else:
+        print('Problem with error bar configuration in eval.yaml file')
+    err = np.array([errlo, errup])
 
     xvals = (true_bins[1:] + true_bins[:-1]) / 2
     xerrs = (true_bins[1:] - true_bins[:-1]) / 2
+
+    #Save values to .txt file
+    with open(os.path.join(path, 'graphvalues.txt'), 'w') as f:
+        for i in range (len(xvals)):
+            f.write("%s " % xvals[i] + "%s " % xerrs[i] + "%s " % eff[i]+ "%s " % err[0, i] + "%s " % err[1, i] +'\n')
+
 
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
@@ -165,10 +190,13 @@ def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.p
 
     atlasify("Internal", 
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
+         r"$|\eta| < 4$")
 
     # Save the plot
-    fig.savefig(save_path)
+    fig.savefig(os.path.join(path, "track_reconstruction_eff_vs_pt_err.png"))
+    print(f'Plot [{path}] track_reconstruction_eff_vs_pt_err.png created')
+
+
 
 def get_ratio(x_vals, y_vals):
     res = [x/y if y!=0 else 0.0 for x,y in zip(x_vals, y_vals)]

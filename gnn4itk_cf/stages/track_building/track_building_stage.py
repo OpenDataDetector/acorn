@@ -124,9 +124,9 @@ class TrackBuildingStage:
 
     def tracking_efficiency(self, plot_config, config):
         """
-        Plot the graph construction efficiency vs. pT of the edge.
+        Plot the track reconstruction efficiency vs. pT of the edge.
         """
-        all_y_truth, all_pt  = [], []
+        path = config["stage_dir"]
 
         evaluated_events = []
         for event in tqdm(self.testset):
@@ -139,7 +139,7 @@ class TrackBuildingStage:
         evaluated_events = pd.concat(evaluated_events)
 
         particles = evaluated_events[evaluated_events["is_reconstructable"]]
-        reconstructed_particles = particles[particles["is_reconstructed"] & particles["is_matchable"]]    
+        reconstructed_particles = particles[particles["is_reconstructed"]]# & particles["is_matchable"]]    
         tracks = evaluated_events[evaluated_events["is_matchable"]]
         matched_tracks = tracks[tracks["is_matched"]]
 
@@ -162,6 +162,17 @@ class TrackBuildingStage:
         fake_rate = 1 - (n_matched_tracks / n_tracks)
         dup_rate = n_dup_reconstructed_particles / n_reconstructed_particles
         
+        with open(os.path.join(path, 'metrics.txt'), 'w') as f:
+            f.write(f"Number of reconstructed particles: {n_reconstructed_particles}" + '\n' +
+                    f"Number of particles: {n_particles}" + '\n' +
+                    f"Number of matched tracks: {n_matched_tracks}" + '\n' +
+                    f"Number of tracks: {n_tracks}" + '\n' +
+                    f"Number of duplicate reconstructed particles: {n_dup_reconstructed_particles}" + '\n' +
+                    f"Efficiency: {eff:.3f}" + '\n' +
+                    f"Fake rate: {fake_rate:.3f}" + '\n' +
+                    f"Duplication rate: {dup_rate:.3f}" + '\n')
+
+
         logging.info(f"Efficiency: {eff:.3f}")
         logging.info(f"Fake rate: {fake_rate:.3f}")
         logging.info(f"Duplication rate: {dup_rate:.3f}")
@@ -172,9 +183,15 @@ class TrackBuildingStage:
         particles.loc[particles["particle_id"].isin(grouped_reco_particles[grouped_reco_particles].index.values), "is_reconstructed"] = True
         particles = particles.drop_duplicates(subset=['particle_id'])
 
+        #Save config
+        with open(os.path.join(path, 'config.txt'), 'a+') as f:
+            f.write(str(config) + '\n')
+            f.write(str(plot_config))        
+
         # Plot the results across pT and eta
         pt_units = plot_config["pt_units"] if "pt_units" in plot_config else "GeV"
-        utils.plot_pt_eff(particles, pt_units, save_path= os.path.join(self.hparams["stage_dir"], "track_reconstruction_eff_vs_pt.png"))
+        errors = plot_config["errorbars"] if "errorbars" in plot_config else "CF"
+        utils.plot_pt_eff(particles, pt_units, errors, path)
 
     def apply_target_conditions(self, event, target_tracks):
         """

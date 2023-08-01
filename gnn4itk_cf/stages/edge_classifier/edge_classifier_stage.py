@@ -28,9 +28,10 @@ from atlasify import atlasify
 import matplotlib.pyplot as plt
 from sklearn.metrics import roc_curve, auc
 
+
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers, plot_eff_pur_region
+from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers, plot_eff_pur_region, clopper_pearson, wilson
 
 # TODO: What is this for??
 torch.multiprocessing.set_sharing_strategy('file_system')
@@ -42,9 +43,7 @@ class EdgeClassifierStage(LightningModule):
         """
         Initialise the Lightning Module that can scan over different GNN training regimes
         """
-
         self.save_hyperparameters(hparams)
-
         # Assign hyperparameters
         self.trainset, self.valset, self.testset = None, None, None
         self.dataset_class = GraphDataset
@@ -80,6 +79,7 @@ class EdgeClassifierStage(LightningModule):
             if data_num > 0:
                 dataset = self.dataset_class(input_dir, data_name, data_num, stage, self.hparams)
                 setattr(self, data_name, dataset)
+
 
     def test_data(self, stage):
         """
@@ -249,7 +249,6 @@ class EdgeClassifierStage(LightningModule):
         2. Add the scored edges to the graph, as `scores` attribute
         3. Append the stage config to the `config` attribute of the graph
         """
-
         dataset = self.datasets[dataloader_idx]
         if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
             return
@@ -290,7 +289,22 @@ class EdgeClassifierStage(LightningModule):
         """
         Plot the graph construction efficiency vs. pT of the edge.
         """
-        all_y_truth, all_pt  = [], []
+        #Make directory
+        
+        os.makedirs(os.path.join(config['stage_dir'], 'graphs'), exist_ok=True)
+        dir = os.listdir(config["stage_dir"] + 'graphs')
+        if len(dir) == 0:
+            os.makedirs(os.path.join(config["stage_dir"] + 'graphs/', '1'))
+            path = config["stage_dir"] + 'graphs/1/'
+        else:
+            name = str(int(max(dir))+1 )
+            os.makedirs(os.path.join(config["stage_dir"] + 'graphs', name), exist_ok=True)
+            path = config["stage_dir"] + 'graphs/' + name
+
+        all_y_truth, all_pt, pure  = [], [], []
+
+
+
 
         for event in tqdm(self.testset):
             # Need to apply score cut and remap the truth_map 
@@ -302,9 +316,20 @@ class EdgeClassifierStage(LightningModule):
                 event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
             all_y_truth.append(event.truth_map[event.target_mask] >= 0)
             all_pt.append(event.pt[event.target_mask])
+            trueedges = event.truth_map[event.truth_map>0].shape[0]
+            pure.append(trueedges/event.scores[event.scores>=0.5].shape[0])
 
         all_pt = torch.cat(all_pt).cpu().numpy()
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+
+        purity = np.mean(pure)
+        efficiency = len(all_pt[all_y_truth])/len(all_pt)
+        graph_size = np.mean([event.scores[event.scores>=0.5].shape[0] for event in self.testset])
+
+        #Key values .txt file 
+        with open(os.path.join(path, 'keyvalues.txt'), 'w') as f:
+            f.write('purity: ' + "%s" % purity + '\n' + 'efficiency: ' + "%s" % efficiency + '\n' + 'mean graph size: ' + "%s" % graph_size)
+
 
         # Get the edgewise efficiency
         # Build a histogram of true pTs, and a histogram of true-positive pTs
@@ -318,8 +343,33 @@ class EdgeClassifierStage(LightningModule):
 
         # Divide the two histograms to get the edgewise efficiency
         eff, err = get_ratio(true_pos_pt_hist,  true_pt_hist)
+        err = np.array([err, err])
         xvals = (true_bins[1:] + true_bins[:-1]) / 2
         xerrs = (true_bins[1:] - true_bins[:-1]) / 2
+
+        #Calculate the confidence interval
+        if "errorbars" in plot_config:
+            errlo, errup = [], []
+            if plot_config["errorbars"] == "Clopper-Pearson":
+                for i in range (len(true_pt_hist)):
+                    low, upp = clopper_pearson(true_pos_pt_hist[i], true_pt_hist[i])
+                    errlo.append(eff[i] - low)
+                    errup.append(upp - eff[i])
+            elif plot_config["errorbars"] == "Wilson":
+                for i in range(len(true_pt_hist)):
+                    low, upp = wilson(eff[i], true_pt_hist[i])
+                    errlo.append(eff[i] - low)
+                    errup.append(upp - eff[i])
+            else: 
+                print('Problem with error bar configuration in eval.yaml file')
+            err = np.array([errlo, errup])
+
+
+        #Save values to .txt file
+        with open(os.path.join(path, 'graphvalues.txt'), 'w') as f:
+            for i in range (len(xvals)):
+                f.write("%s " % xvals[i] + "%s " % xerrs[i] + "%s " % eff[i]+ "%s " % err[0, i] + "%s " % err[1, i] +'\n')
+
 
         # Plot the edgewise efficiency
         pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
@@ -332,8 +382,16 @@ class EdgeClassifierStage(LightningModule):
         # Save the plot
         atlasify("Internal", 
          r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
-        fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
+         r" $|\eta| < 4$" + "\n"
+         r"Mean graph size: " + f"{np.mean([event.scores[event.scores>=0.5].shape[0] for event in self.testset]):.2f}")
+        fig.savefig(os.path.join(path, "edgewise_efficiency.png"))
+        print(f'Plot [{path}] edgewise_efficiency.png created')
+
+        #Record config
+        with open(os.path.join(path, 'config.txt'), 'a+') as f:
+            f.write(str(config) + '\n')
+            f.write(str(plot_config))
+
 
     def graph_roc_curve(self, plot_config, config):
         """
@@ -404,7 +462,8 @@ class EdgeClassifierStage(LightningModule):
 
     def apply_score_cut(self, event, score_cut):
         """
-        Apply a score cut to the event. This is used for the evaluation stage.
+        Apply a score cut to the event. This is used for the evaluation stage. 
+        Changes event.truth_map to additionally set true tracks that are present in graph to -1 if their score < score_cut. 
         """
         passing_edges_mask = event.scores >= score_cut
         remap_from_mask(event, passing_edges_mask)
