@@ -122,7 +122,7 @@ class PermutationInvariantFilter(EdgeClassifierStage):
         if hasattr(self, "cached_n"):
             n = self.cached_n
 
-        while n <= 128:
+        while n <= 256:
             try:
                 output = self.split_batch(batch, n)
                 self.cached_n = n
@@ -133,7 +133,7 @@ class PermutationInvariantFilter(EdgeClassifierStage):
                 else:
                     raise e
 
-        raise RuntimeError(f"Splitting into 128 parts was not enough for "
+        raise RuntimeError(f"Splitting into 256 parts was not enough for "
                            f"{batch.edge_index.shape[1]} edges")
 
     def split_batch(self, batch, n):
