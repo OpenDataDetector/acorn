@@ -1,0 +1,28 @@
+# CommonFramework configuration
+stage: track_building
+model: ConnectedComponents
+
+stage_dir: connected_components/ # directory of the reco tracks
+plot_dir: plots_connected_components/ # where to store output plots
+
+# Dataset parameters
+data_split: [0, 0, 100] # Number of [training, validation, testing] examples
+
+plots:
+  tracking_efficiency:
+    title: Track Reconstruction Efficiency
+    pt_units: MeV
+
+matching_fraction: 0.5
+matching_style: strict
+min_track_length: 3
+
+target_tracks:
+  pt: [1000, .inf]
+  n_true_hits: [3, .inf]
+  primary: True
+  pdgId: [not_in, [11, -11]]
+  radius: [0., 260.]
+  eta_particle: [-4., 4.]
+
+log_level : INFO
