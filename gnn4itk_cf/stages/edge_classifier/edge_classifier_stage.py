@@ -27,13 +27,15 @@ from class_resolver import ClassResolver
 from gnn4itk_cf.stages.track_building.utils import rearrange_by_distance
 from gnn4itk_cf.utils.mapping_utils import get_directed_prediction
 from gnn4itk_cf.utils import eval_utils
+import atlasify
+import numpy as np
+import tqdm
+import matplotlib.pyplot as plt
 
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-<<<<<<< HEAD
 from gnn4itk_cf.utils import load_datafiles_in_dir, run_data_tests, handle_weighting, handle_hard_cuts, remap_from_mask, get_ratio, handle_edge_features, get_optimizers, plot_eff_pur_region, clopper_pearson, wilson
-=======
 from gnn4itk_cf.utils import (
     load_datafiles_in_dir,
     run_data_tests,
@@ -45,7 +47,6 @@ from gnn4itk_cf.utils import (
     get_condition_lambda,
 )
 from gnn4itk_cf.stages.graph_construction.models.utils import graph_intersection
->>>>>>> dev
 
 # TODO: What is this for??
 torch.multiprocessing.set_sharing_strategy("file_system")
@@ -443,7 +444,6 @@ class EdgeClassifierStage(LightningModule):
             else:
                 print(f"Plot {plot_function} not implemented")
 
-<<<<<<< HEAD
     def graph_scoring_efficiency(self, plot_config, config):
         """
         Plot the graph construction efficiency vs. pT of the edge.
@@ -572,27 +572,27 @@ class EdgeClassifierStage(LightningModule):
         all_scores = torch.cat(all_scores).cpu().numpy()
         all_y_truth = torch.cat(all_y_truth).cpu().numpy()
 
-        # Get the ROC curve
-        fpr, tpr, _ = roc_curve(all_y_truth, all_scores)
-        auc_score = auc(fpr, tpr)
+        # # Get the ROC curve
+        # fpr, tpr, _ = roc_curve(all_y_truth, all_scores)
+        # auc_score = auc(fpr, tpr)
 
-        # Plot the ROC curve
-        fig, ax = plt.subplots(figsize=(8, 6))
-        ax.plot(fpr, tpr, color='black', label='ROC curve')
-        ax.plot([0, 1], [0, 1], color='black', linestyle='--', label='Random classifier')
-        ax.set_xlabel('False Positive Rate', ha='right', x=0.95, fontsize=14)
-        ax.set_ylabel('True Positive Rate', ha='right', y=0.95, fontsize=14)
-        ax.set_xscale('log')
-        ax.set_yscale('log')
-        ax.legend(loc='lower right', fontsize=14)
-        ax.text(0.95, 0.20, f"AUC: {auc_score:.3f}", ha='right', va='bottom', transform=ax.transAxes, fontsize=14)
+        # # Plot the ROC curve
+        # fig, ax = plt.subplots(figsize=(8, 6))
+        # ax.plot(fpr, tpr, color='black', label='ROC curve')
+        # ax.plot([0, 1], [0, 1], color='black', linestyle='--', label='Random classifier')
+        # ax.set_xlabel('False Positive Rate', ha='right', x=0.95, fontsize=14)
+        # ax.set_ylabel('True Positive Rate', ha='right', y=0.95, fontsize=14)
+        # ax.set_xscale('log')
+        # ax.set_yscale('log')
+        # ax.legend(loc='lower right', fontsize=14)
+        # ax.text(0.95, 0.20, f"AUC: {auc_score:.3f}", ha='right', va='bottom', transform=ax.transAxes, fontsize=14)
 
-        # Save the plot
-        atlasify("Internal", 
-         f"{plot_config['title']} \n"
-         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
-         r"$p_T > 1$GeV, $|\eta < 4$")
-        fig.savefig(os.path.join(config["stage_dir"], "roc_curve.png"))
+        # # Save the plot
+        # atlasify("Internal", 
+        #  f"{plot_config['title']} \n"
+        #  r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+        #  r"$p_T > 1$GeV, $|\eta < 4$")
+        # fig.savefig(os.path.join(config["stage_dir"], "roc_curve.png"))
 
     def graph_region_efficiency_purity(self, plot_config, config):
         edge_truth, edge_regions, edge_positive  = [], [], []
@@ -619,8 +619,6 @@ class EdgeClassifierStage(LightningModule):
         fig.savefig(os.path.join(config["stage_dir"], "region_eff_pur.png"))
 
 
-=======
->>>>>>> dev
     def apply_score_cut(self, event, score_cut):
         """
         Apply a score cut to the event. This is used for the evaluation stage. 
