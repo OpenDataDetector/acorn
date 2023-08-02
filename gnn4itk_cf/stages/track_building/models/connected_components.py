@@ -48,10 +48,20 @@ class ConnectedComponents(TrackBuildingStage):
         os.makedirs(output_dir, exist_ok=True)
         logging.info(f"Saving tracks to {output_dir}")
 
+        on_true_graph = False
+
+        if self.hparams["on_true_graph"] :
+            # Build tracks from truth label and not from GNN score
+            on_true_graph = True
+            self.log.info("Debug mode, building tracks from truth label and not from GNN score.")
+
         for graph in tqdm(dataset):
 
             # Apply score cut
-            edge_mask = graph.scores > self.hparams["score_cut"]
+            if on_true_graph:
+                edge_mask = graph.y
+            else:
+                edge_mask = graph.scores > self.hparams["score_cut"]
 
             # Get number of nodes
             if hasattr(graph, "num_nodes"):

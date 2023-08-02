@@ -89,7 +89,8 @@ class TrackBuildingStage:
         Test the data to ensure it is of the right format and loaded correctly.
         """
         required_features = ["x", "edge_index", "track_edges", "truth_map", "y"]
-        optional_features = ["particle_id", "nhits", "primary", "pdgId", "ghost", "shared", "module_id", "region", "hit_id", "pt"]
+        optional_features = ["particle_id", "nhits", "primary", "pdgId", "ghost", "shared", "module_id", 
+                             "region", "hit_id", "pt", "radius", "eta_particle"]
 
         # Test only non empty data set
         datasets = [ getattr(self,data_name) for data_name in ["trainset", "valset", "testset"] if hasattr(self,data_name) ]
@@ -148,8 +149,8 @@ class TrackBuildingStage:
             evaluated_events.append(utils.evaluate_labelled_graph(event,
                                     matching_fraction=config["matching_fraction"],
                                     matching_style=config["matching_style"],
-                                    min_track_length=config["min_track_length"],
-                                    min_particle_length=config["min_particle_length"]))
+                                    sel_conf=config["target_tracks"],
+                                    min_track_length=config["min_track_length"]))
 
         evaluated_events = pd.concat(evaluated_events)
 
@@ -190,9 +191,12 @@ class TrackBuildingStage:
         # Plot the results across pT and eta
         units = { 'pt': plot_config["pt_units"] if "pt_units" in plot_config else "GeV",
                   'eta': None }
+        
+        os.makedirs(self.hparams["plot_dir"], exist_ok=True)
+
         for var in ['pt', 'eta']:
             utils.plot_eff(particles, var, units[var],
-                              save_path=os.path.join(self.hparams["stage_dir"], f"track_reconstruction_eff_vs_{var}.png"))
+                              save_path=os.path.join(self.hparams["plot_dir"], f"track_reconstruction_eff_vs_{var}.png"))
 
     def apply_target_conditions(self, event, target_tracks):
         """
