@@ -156,23 +156,13 @@ class TrackBuildingStage:
 
         evaluated_events = []
         for event in tqdm(self.testset):
-<<<<<<< HEAD
-            evaluated_events.append(utils.evaluate_labelled_graph(event,
-                                    matching_fraction=config["matching_fraction"],
-                                    matching_style=config["matching_style"],
-                                    sel_conf=config["target_tracks"],
-                                    min_track_length=config["min_track_length"]))
-=======
             evaluated_events.append(
                 utils.evaluate_labelled_graph(
                     event,
                     matching_fraction=config["matching_fraction"],
                     matching_style=config["matching_style"],
-                    min_track_length=config["min_track_length"],
-                    min_particle_length=config["min_particle_length"],
-                )
-            )
->>>>>>> dev
+                    sel_conf=config["target_tracks"],
+                    min_track_length=config["min_track_length"]))
 
         evaluated_events = pd.concat(evaluated_events)
 
@@ -197,22 +187,11 @@ class TrackBuildingStage:
             len(reconstructed_particles) - n_reconstructed_particles
         )
 
-<<<<<<< HEAD
         self.log.info(f"Number of reconstructed particles: {n_reconstructed_particles}")
         self.log.info(f"Number of particles: {n_particles}")
         self.log.info(f"Number of matched tracks: {n_matched_tracks}")
         self.log.info(f"Number of tracks: {n_tracks}")
         self.log.info(f"Number of duplicate reconstructed particles: {n_dup_reconstructed_particles}")
-=======
-        logging.info(f"Number of reconstructed particles: {n_reconstructed_particles}")
-        logging.info(f"Number of particles: {n_particles}")
-        logging.info(f"Number of matched tracks: {n_matched_tracks}")
-        logging.info(f"Number of tracks: {n_tracks}")
-        logging.info(
-            "Number of duplicate reconstructed particles:"
-            f" {n_dup_reconstructed_particles}"
-        )
->>>>>>> dev
 
         # Plot the results across pT and eta
         eff = n_reconstructed_particles / n_particles
@@ -237,7 +216,6 @@ class TrackBuildingStage:
         particles = particles.drop_duplicates(subset=["particle_id"])
 
         # Plot the results across pT and eta
-<<<<<<< HEAD
         units = { 'pt': plot_config["pt_units"] if "pt_units" in plot_config else "GeV",
                   'eta': None }
         
@@ -246,16 +224,6 @@ class TrackBuildingStage:
         for var in ['pt', 'eta']:
             utils.plot_eff(particles, var, units[var],
                               save_path=os.path.join(self.hparams["plot_dir"], f"track_reconstruction_eff_vs_{var}.png"))
-=======
-        pt_units = plot_config["pt_units"] if "pt_units" in plot_config else "GeV"
-        utils.plot_pt_eff(
-            particles,
-            pt_units,
-            save_path=os.path.join(
-                self.hparams["stage_dir"], "track_reconstruction_eff_vs_pt.png"
-            ),
-        )
->>>>>>> dev
 
     def apply_target_conditions(self, event, target_tracks):
         """

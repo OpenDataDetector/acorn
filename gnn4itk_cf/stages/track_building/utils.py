@@ -90,9 +90,6 @@ def apply_fiducial_sel(df : pd.DataFrame, sel_conf : dict):
 
 def get_matching_df(reconstruction_df, particles_df, sel_conf, min_track_length=1):
 
-def get_matching_df(
-    reconstruction_df, particles_df, min_track_length=1, min_particle_length=1
-):
     # Get track lengths
     candidate_lengths = (
         reconstruction_df.track_id.value_counts(sort=False)
