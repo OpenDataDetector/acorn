@@ -87,15 +87,7 @@ def find_latest_checkpoint(checkpoint_base, templates=None):
     return max(checkpoint_paths, key=os.path.getctime) if checkpoint_paths else None
 
 
-def get_trainer(config, default_root_dir):
-    metric_to_monitor = (
-        config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
-    )
-    metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
-
-    logging.info(f"Setting default root dir: {default_root_dir}")
-    resume = "allow"
-
+def get_logger(config):
     job_id = (
         os.environ["SLURM_JOB_ID"]
         if "SLURM_JOB_ID" in os.environ
@@ -105,29 +97,23 @@ def get_trainer(config, default_root_dir):
         else None
     )
 
-    if (
-        isinstance(default_root_dir, str)
-        and find_latest_checkpoint(default_root_dir) is not None
-    ):
-        logging.info(
-            f"Found checkpoint from a previous run in {default_root_dir}, resuming from {find_latest_checkpoint(default_root_dir)}"
-        )
-
-    logging.info(f"Job ID: {job_id}, resume: {resume}")
-
-    # handle wandb logging
-    logger = (
-        WandbLogger(
-            project=config["project"],
-            save_dir=config["stage_dir"],
-            id=job_id,
-            name=job_id,
-            group=config.get("group"),
-            resume=resume,
-        )
-        if wandb is not None and config.get("log_wandb", True)
+    return (
+        WandbLogger(project=config["project"], save_dir=config["stage_dir"], id=job_id)
+        if wandb is not None
         else CSVLogger(save_dir=config["stage_dir"])
     )
+
+
+def get_trainer(config, default_root_dir):
+    metric_to_monitor = (
+        config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
+    )
+    metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
+
+    logging.info(f"Setting default root dir: {default_root_dir}")
+    resume = "allow"
+
+    logger = get_logger(config)
 
     filename_suffix = (
         str(logger.experiment.id)
