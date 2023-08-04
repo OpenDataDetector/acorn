@@ -60,17 +60,25 @@ class PermutationInvariantFilter(EdgeClassifierStage):
             hidden_activation=hparams["hidden_activation"],
         )
 
-    def forward(self, batch):
+    # def forward(self, batch):
 
-        x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
-        start, end = batch.edge_index
-        encoded = self.encoder(x)
+    #     x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
+    #     start, end = batch.edge_index
+    #     encoded = self.encoder(x)
 
-        summed_encoded_edge_info = (encoded[end] - encoded[start]) / 2
-        summed_edge_info = (x[end] - x[start]) / 2
+    #     summed_encoded_edge_info = (encoded[end] - encoded[start]) / 2
+    #     summed_edge_info = (x[end] - x[start]) / 2
+    #     summed_info = torch.cat([summed_edge_info, summed_encoded_edge_info], dim=-1)
+    #     return self.decoder(summed_info).squeeze(-1)
+
+    def forward(self, senders, receivers):
+        encoded_senders = self.encoder(senders)
+        encoded_receivers = self.encoder(receivers)
+
+        summed_encoded_edge_info = (encoded_receivers - encoded_senders) / 2
+        summed_edge_info = (receivers - senders) / 2
         summed_info = torch.cat([summed_edge_info, summed_encoded_edge_info], dim=-1)
         return self.decoder(summed_info).squeeze(-1)
-
 
     def training_step(self, batch, batch_idx):
 
@@ -144,10 +152,10 @@ class PermutationInvariantFilter(EdgeClassifierStage):
                 torch.cuda.empty_cache()
 
         outputs = []
+        x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
         for edge_index in torch.tensor_split(batch.edge_index, n, dim=1):
-            subbatch = batch.clone()
-            subbatch.edge_index = edge_index
-            outputs.append(self(subbatch))
+            senders, receivers = x[edge_index[0]], x[edge_index[1]]
+            outputs.append(self(senders, receivers))
 
         return torch.cat(outputs)
 
