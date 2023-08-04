@@ -3,6 +3,7 @@ as a Torchscript model that can be used in inference."""
 from typing import Optional
 from pathlib import Path
 
+import yaml
 import torch
 from gnn4itk_cf import stages
 from gnn4itk_cf.stages import *   # noqa
@@ -46,11 +47,19 @@ def model_save(stage_name: str, model_name: str,
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Save a model from a checkpoint")
-    parser.add_argument("stage", type=str, help="Stage name")
-    parser.add_argument("model", type=str, help="Model name")
-    parser.add_argument("checkpoint", type=str, help="Checkpoint path")
-    parser.add_argument("output", type=str, help="Output path")
+    parser.add_argument("config", type=str, help="configuration file")
+    parser.add_argument("-o", "--output", type=str, help="Output path", default=".")
     parser.add_argument("--tag", type=str, default=None, help="version name")
     args = parser.parse_args()
 
-    model_save(args.stage, args.model, args.checkpoint, args.output, args.tag)
+    config_file = Path(args.config)
+    if not config_file.exists():
+        raise FileNotFoundError(f"Config file {config_file} not found")
+
+    with open(config_file) as f:
+        config = yaml.safe_load(f)
+
+    stage = config["stage"]
+    model = config["model"]
+    checkpoint = Path(config["stage_dir"]) / "artifacts"
+    model_save(stage, model, checkpoint, args.output, args.tag)
