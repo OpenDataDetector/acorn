@@ -207,7 +207,7 @@ class EdgeClassifierStage(LightningModule):
         target_true_positive = (target_truth.bool() & preds).sum().float()
         all_true_positive = (all_truth.bool() & preds).sum().float()
         target_auc = roc_auc_score(
-            target_truth.bool().cpu().detach(), torch.sigmoid(output).cpu().detach()
+            target_truth.bool().detach().cpu(), torch.sigmoid(output).float().detach().cpu()
         )
 
         # Eff, pur, auc

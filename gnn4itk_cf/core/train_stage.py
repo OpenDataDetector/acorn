@@ -71,7 +71,9 @@ def lightning_train(config, stage_module_class, checkpoint=None):
     stage_module._hparams.update(config)
 
     trainer = get_trainer(config, default_root_dir)
-    trainer.fit(stage_module, ckpt_path=checkpoint)
+    # trainer.fit(stage_module, ckpt_path=checkpoint)
+    # do not resume the training
+    trainer.fit(stage_module)
 
 
 if __name__ == "__main__":

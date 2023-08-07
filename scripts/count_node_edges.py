@@ -95,7 +95,7 @@ def get_graph_size(input_dir: str, outname: str,
     n_true_edges, n_true_edges_after = [], []
     n_positive_edges, n_positive_edges_after = [], []
 
-    for filename in all_files:
+    for idx, filename in enumerate(all_files):
         dd = torch.load(filename, map_location='cpu')
         edges, true_label, nodes = dd[edge_name], dd['y'], dd['x']
 
@@ -110,6 +110,9 @@ def get_graph_size(input_dir: str, outname: str,
         n_true_edges.append(true_label.sum())
         positive_edges = edges[:, true_label]
         n_positive_edges.append(positive_edges.shape[1])
+        if not hasattr(dd, score_name):
+            if idx == 0:
+                print(f"Warning: {score_name} not found in {filename}")
 
         if score_cut >= 0 and hasattr(dd, score_name):
             passed_cut = dd[score_name] >= score_cut

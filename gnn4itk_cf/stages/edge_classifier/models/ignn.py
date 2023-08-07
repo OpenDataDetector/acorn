@@ -184,9 +184,11 @@ class DirectionalGNN(EdgeClassifierStage):
         # ```x.requires_grad = True```
         # then I create a dummy layer that contains an operator that requires grad
         # but is not used in the computation.
+        # x = checkpoint(self.node_encoder_wrapper, x, self.dummy_tensor)
 
-        x = checkpoint(self.node_encoder_wrapper, x, self.dummy_tensor)
-        e = checkpoint(self.edge_encoder, torch.cat([x[start], x[end]], dim=1))
+        x = self.node_encoder(x)
+        e = self.edge_encoder(torch.cat([x[start], x[end]], dim=1))
+        # e = checkpoint(self.edge_encoder, torch.cat([x[start], x[end]], dim=1))
         x0 = x
         e0 = e
 
