@@ -4,5 +4,5 @@
 DIR=$1
 cd $DIR
 for FILE in *.pyg; do
-    echo "$FILE" "${FILE//[^a-zA-Z0-9.]/_}"
+    mv "$FILE" "${FILE//[^a-zA-Z0-9.]/}"
 done
