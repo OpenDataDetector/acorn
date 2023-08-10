@@ -28,5 +28,7 @@ export CUDA_LAUNCH_BLOCKING=1
 #srun -u g4i-train metric_learning_train-nonoise.yaml
 # srun -u g4i-train filter_train-perm.yaml -c /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/filtering_permuInv_v1/artifacts/best-13194852.ckpt
 #
-srun -u g4i-train gnn_train.yaml  -c /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/directionalGNN_v1/artifacts/best-13366960.ckpt
+#srun -u g4i-train gnn_train.yaml  -c /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/directionalGNN_v1/artifacts/best-13366960.ckpt
+#srun -u g4i-train gnn_train.yaml  -c /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/directionalGNN_v1/artifacts/best-13415481.ckpt
 
+srun -u g4i-train gnn_train.yaml

@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from .models.interaction_gnn import InteractionGNN, InteractionGNN2
-from .models.ignn import DirectionalGNN
+from .models.ignn import DirectionalGNN, RecurrentIGNN
 from .models.filter import Filter
 from .models.filter2 import Filter2
 from .models.filter3 import PermutationInvariantFilter
@@ -25,4 +25,5 @@ __all__ = [
     'Filter2',
     'DirectionalGNN',
     'PermutationInvariantFilter',
+    'RecurrentIGNN',
 ]

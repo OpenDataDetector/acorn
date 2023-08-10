@@ -324,7 +324,7 @@ class RecurrentIGNN(EdgeClassifierStage):
         # Final edge output classification network
         self.output_edge_classifier = make_mlp(
             hidden_dim,
-            [hidden_dim, hidden_dim/2] + [1],
+            [hidden_dim, hidden_dim//2] + [1],
             layer_norm=layer_norm,
             batch_norm=batch_norm,
             output_activation=None,
