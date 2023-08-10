@@ -204,3 +204,155 @@ class DirectionalGNN(EdgeClassifierStage):
     def setup_aggregation(self):
         self.network_input_size = 4 * (self.hparams["hidden"])
         self.aggregation = aggr.MaxAggregation()
+
+
+class EdgeNetwork(nn.Module):
+    """
+    A module which computes weights for edges of the graph.
+    For each edge, it selects the associated nodes' features
+    and applies some fully-connected network layers with a final
+    sigmoid activation.
+    """
+    def __init__(self, input_dim, hidden_dim, nb_layers,
+                 hidden_activation='ReLU',
+                 output_activation='ReLU',
+                 layer_norm=True,
+                 batch_norm=False, **kwargs):
+        super(EdgeNetwork, self).__init__()
+        self.network = make_mlp(input_dim,
+                                [hidden_dim]*nb_layers,
+                                hidden_activation=hidden_activation,
+                                output_activation=output_activation,
+                                layer_norm=layer_norm,
+                                batch_norm=batch_norm,
+                                )
+
+    def forward(self, node_features, edge_features, edge_index):
+        # Select the features of the associated nodes
+        sender_features = node_features[edge_index[0]]
+        receiver_features = node_features[edge_index[1]]
+        edge_inputs = torch.cat([
+            edge_features, sender_features, receiver_features], dim=1)
+        return self.network(edge_inputs).squeeze(-1)
+
+class NodeNetwork(nn.Module):
+    """
+    A module which computes new node features on the graph.
+    For each node, it aggregates the neighbor node features
+    (separately on the input and output side), and combines
+    them with the node's previous features in a fully-connected
+    network to compute the new features.
+    """
+    def __init__(self, input_dim, hidden_dim, nb_layers,
+                 hidden_activation='ReLU',
+                 output_activation='ReLU',
+                 layer_norm=True,
+                 batch_norm=False,
+                 ):
+        super(NodeNetwork, self).__init__()
+        self.network = make_mlp(input_dim, [hidden_dim]*nb_layers,
+                                hidden_activation=hidden_activation,
+                                output_activation=output_activation,
+                                layer_norm=layer_norm,
+                                batch_norm=batch_norm,
+                                )
+        self.aggr_fn = aggr.MaxAggregation()
+
+    def forward(self, node_features, edge_features, edge_index):
+        # Aggregate edge features for each node
+        aggr_senders = self.aggr_fn(edge_features, edge_index[0],
+                                    dim_size=node_features.shape[0])
+        aggr_receivers = self.aggr_fn(edge_features, edge_index[1],
+                                      dim_size=node_features.shape[0])
+        node_inputs = torch.cat([aggr_senders, aggr_receivers, node_features], dim=1)
+        return self.network(node_inputs)
+
+
+class RecurrentIGNN(EdgeClassifierStage):
+
+    """
+    An interaction network class
+    """
+
+    def __init__(self, hparams):
+        super().__init__(hparams)
+        """
+        Initialise the Lightning Module that can scan over different GNN training regimes
+        """
+
+        hparams["output_activation"] = "ReLU"
+        layer_norm = True
+        batch_norm = False
+        num_graph_iters: int = hparams["n_graph_iters"]
+        hidden_dim = hparams["hidden"]
+        nb_edge_layer = hparams["nb_edge_layer"]
+        nb_node_layer = hparams["nb_node_layer"]
+
+        # Setup input network
+        self.node_encoder = make_mlp(
+            len(hparams["node_features"]),
+            [hidden_dim] * hparams["nb_node_layer"],
+            output_activation=hparams["output_activation"],
+            hidden_activation=hparams["hidden_activation"],
+            layer_norm=layer_norm,
+            batch_norm=batch_norm,
+        )
+
+        # The edge network computes new edge features from connected nodes
+        self.edge_encoder = make_mlp(
+            2 * (hidden_dim),
+            [hidden_dim] * nb_edge_layer,
+            layer_norm=layer_norm,
+            batch_norm=batch_norm,
+            output_activation=hparams["output_activation"],
+            hidden_activation=hparams["hidden_activation"],
+        )
+
+        # The edge network computes new edge features from connected nodes
+        self.edge_networks = [
+            EdgeNetwork(hidden_dim*4, hidden_dim, nb_edge_layer)
+            for _ in range(num_graph_iters)
+        ]
+
+
+        # The node network computes new node features
+        self.node_networks = [
+            NodeNetwork(hidden_dim*4, hidden_dim, nb_node_layer)
+            for _ in range(num_graph_iters)
+        ]
+
+        # Final edge output classification network
+        self.output_edge_classifier = make_mlp(
+            hidden_dim,
+            [hidden_dim, hidden_dim/2] + [1],
+            layer_norm=layer_norm,
+            batch_norm=batch_norm,
+            output_activation=None,
+            hidden_activation=hparams["hidden_activation"],
+        )
+
+        self.save_hyperparameters(hparams)
+
+    def output_step(self, e):
+        return self.output_edge_classifier(e).squeeze(-1)
+
+    def forward(self, batch):
+
+        x = torch.stack([batch[feature] for feature in self.hparams["node_features"]], dim=-1).float()
+        edge_index = batch.edge_index
+
+        x = self.node_encoder(x)
+        e = self.edge_encoder(torch.cat([x[edge_index[0]], x[edge_index[1]]], dim=1))
+
+        x0 = x
+        e0 = e
+
+        # Loop over iterations of edge and node networks
+        for node_net, edge_net in zip(self.node_networks, self.edge_networks):
+            x_core = torch.concat([x0, x], dim=-1)
+            e_core = torch.concat([e0, e], dim=-1)
+
+            x = checkpoint(node_net, x_core, e_core, edge_index)
+            e = checkpoint(edge_net, x_core, e_core, edge_index)
+
+        return self.output_step(e)
