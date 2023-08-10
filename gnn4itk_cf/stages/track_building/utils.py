@@ -197,24 +197,27 @@ default_eta_configs = {
 }
 
 
-def plot_eff(particles, var, units, save_path="track_reconstruction_eff_vs_XXX.png"):
+def plot_eff(particles, var, varconf, save_path="track_reconstruction_eff_vs_XXX.png"):
 
     if var not in ['pt', 'eta']:
         raise ValueError(f"Unsupported variable {var}, should be either pt or eta.")
 
     if var=='pt':
         x = particles.pt.values
-        x_min, x_max = 1, 20
-        if units == "MeV":
-            x_min, x_max = x_min * 1000, x_max * 1000
-        x_bins = np.logspace(np.log10(x_min), np.log10(x_max), 10)
-        x_label=f'$p_T [{units}]$'
-        y_lim=[0.65,1.4]
+        if 'x_bins' in varconf:
+            x_bins = varconf['x_bins']
+        else:
+            x_bins = np.logspace(np.log10(varconf['x_lim'][0]), np.log10(varconf['x_lim'][1]), 10)
     elif var=='eta':
         x = particles.eta_particle.values
-        x_bins = np.arange(-4., 4.4, step=0.4)
-        x_label='$\eta$'
-        y_lim=[0.81,1.2]
+        if 'x_bins' in varconf:
+            x_bins = varconf['x_bins']
+        else:
+            x_bins = np.arange(varconf['x_lim'][0], varconf['x_lim'][1], step=0.4)
+
+    if 'x_scale' in varconf:
+        x = x * varconf['x_scale']
+
 
     true_x = x[particles["is_reconstructable"]]
     reco_x = x[particles["is_reconstructable"] & particles["is_reconstructed"]]
@@ -232,9 +235,10 @@ def plot_eff(particles, var, units, save_path="track_reconstruction_eff_vs_XXX.p
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Track efficiency')
     # Add x and y labels
-    ax.set_xlabel(x_label, fontsize=16)
+    ax.set_xlabel(varconf['x_label'], fontsize=16)
     ax.set_ylabel('Track efficiency', fontsize=16)
-    #ax.set_ylim(ymin=y_lim[0],ymax=y_lim[1])
+    if 'y_lim' in varconf:
+        ax.set_ylim(ymin=varconf['y_lim'][0],ymax=varconf['y_lim'][1])
 
     atlasify("Internal",
              r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries ($t \bar{t}$ and soft interactions) " + "\n"
