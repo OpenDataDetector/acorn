@@ -256,7 +256,7 @@ class EdgeClassifierStage(LightningModule):
         3. Append the stage config to the `config` attribute of the graph
         """
         dataset = self.datasets[dataloader_idx]
-        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
+        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id[0]}.pyg")):
             return
 
         output = self(batch) if not hasattr(self, "memory_robust_eval") \
@@ -276,7 +276,7 @@ class EdgeClassifierStage(LightningModule):
 
         datatype = dataset.data_name
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
-        torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id}.pyg"))
+        torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id[0]}.pyg"))
 
     def remove_duplicate_edges(self, event):
         """
