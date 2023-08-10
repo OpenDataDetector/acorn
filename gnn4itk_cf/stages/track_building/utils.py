@@ -237,7 +237,7 @@ def plot_eff(particles, var, units, save_path="track_reconstruction_eff_vs_XXX.p
     #ax.set_ylim(ymin=y_lim[0],ymax=y_lim[1])
 
     atlasify("Internal",
-             r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+             r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries ($t \bar{t}$ and soft interactions) " + "\n"
              r"$p_T > 1$GeV, $|\eta| < 4$",enlarge=1)
 
     # Save the plot

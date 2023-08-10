@@ -64,6 +64,13 @@ class TrackBuildingStage:
 
         self.log.info("Using log level {}".format(logging.getLevelName(self.log.getEffectiveLevel())))
 
+        # Using debug mode: reco on true graphs
+        self.on_true_graph = hparams["on_true_graph"] if "on_true_graph" in hparams else False
+
+        if self.on_true_graph:
+            self.log.info("Debug mode, building tracks from truth label and not from GNN score.")
+            
+
     def setup(self, stage="fit"):
         """
         The setup logic of the stage.
