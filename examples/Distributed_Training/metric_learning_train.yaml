@@ -33,12 +33,14 @@ weighting:
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
 hard_cuts:
-  pt: [1000, .inf]
+  # pt: [500, .inf]
 
 # Model parameters
 undirected: True
-node_features: [r,    phi,  z]
-node_scales:   [1000, 3.14, 1000]
+node_features: [r,    phi,  z, cluster_x_1, cluster_y_1, cluster_z_1, cluster_x_2, cluster_y_2, cluster_z_2, 
+                eta_angle_1, phi_angle_1, eta_angle_2, phi_angle_2]
+node_scales:   [1000, 3.14, 1000, 1000, 1000, 1000, 1000, 1000, 1000,
+                3, 3.14, 3, 3.14]
 emb_hidden: 1024
 nb_layer: 4
 emb_dim: 12

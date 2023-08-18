@@ -410,10 +410,16 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.weighted_hinge_loss(batch.y, d, weights)
 
-        if hasattr(self, "trainer") and self.trainer.state.stage in [
-            "train",
-            "validate",
-        ]:
+        # Only run every 5 epochs
+        if (
+            hasattr(self, "trainer")
+            and self.trainer.state.stage
+            in [
+                "train",
+                "validate",
+            ]
+            and self.trainer.current_epoch % 5 == 0
+        ):
             self.log_metrics(
                 batch, loss, batch.edge_index, true_edges, batch.y, weights
             )
