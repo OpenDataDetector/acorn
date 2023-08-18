@@ -121,6 +121,10 @@ def get_trainer(config, default_root_dir):
 
     accelerator = "gpu" if torch.cuda.is_available() else None
     devices = config["gpus"] if config.get("gpus", 0) else 1
+    # supported precisions include 64, 32, 16, bf16.
+    # default to 32 (single precision) if not specified.
+    # https://lightning.ai/docs/pytorch/stable/api/lightning.pytorch.trainer.trainer.Trainer.html#trainer
+    precision = config.get("precision", 32)
 
     return Trainer(
         accelerator=accelerator,
@@ -131,6 +135,7 @@ def get_trainer(config, default_root_dir):
         logger=logger,
         strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
         default_root_dir=default_root_dir,
+        precision=precision,
     )
 
 
