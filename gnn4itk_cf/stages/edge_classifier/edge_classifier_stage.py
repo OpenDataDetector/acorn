@@ -216,8 +216,8 @@ class EdgeClassifierStage(LightningModule):
         total_pur = all_true_positive / edge_positive
         current_lr = self.optimizers().param_groups[0]["lr"]
         common_options = {
-            "on_step": True,
-            "on_epoch": False,
+            "on_step": False,
+            "on_epoch": True,
             "logger": True,
             "batch_size": 1,
             "sync_dist": True,
