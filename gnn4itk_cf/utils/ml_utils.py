@@ -55,6 +55,7 @@ def get_optimizers(parameters, hparams):
         if "offload" in hparams.get("strategy", "") \
         else torch.optim.AdamW
 
+    weight_decay = hparams.get("lr_weight_decay", 0.01)
     optimizer = [
         optimizer_fn(
             parameters,
@@ -62,6 +63,7 @@ def get_optimizers(parameters, hparams):
             betas=(0.9, 0.999),
             eps=1e-08,
             amsgrad=True,
+            weight_decay=weight_decay,
         )
     ]
     scheduler = None if "scheduler" not in hparams or hparams["scheduler"] is None \
