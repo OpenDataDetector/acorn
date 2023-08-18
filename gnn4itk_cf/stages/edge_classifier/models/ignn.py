@@ -250,7 +250,7 @@ class NodeNetwork(nn.Module):
                  batch_norm=False,
                  ):
         super(NodeNetwork, self).__init__()
-        self.network = make_mlp(input_dim, [hidden_dim]*nb_layers,
+        self.network = make_mlp(input_dim, [hidden_dim] * nb_layers,
                                 hidden_activation=hidden_activation,
                                 output_activation=output_activation,
                                 layer_norm=layer_norm,
@@ -309,22 +309,22 @@ class RecurrentIGNN(EdgeClassifierStage):
         )
 
         # The edge network computes new edge features from connected nodes
-        self.edge_networks = [
-            EdgeNetwork(hidden_dim*4, hidden_dim, nb_edge_layer)
+        self.edge_networks = nn.ModuleList([
+            EdgeNetwork(hidden_dim * 6, hidden_dim, nb_edge_layer)
             for _ in range(num_graph_iters)
-        ]
+        ])
 
 
         # The node network computes new node features
-        self.node_networks = [
-            NodeNetwork(hidden_dim*4, hidden_dim, nb_node_layer)
+        self.node_networks = nn.ModuleList([
+            NodeNetwork(hidden_dim * 6, hidden_dim, nb_node_layer)
             for _ in range(num_graph_iters)
-        ]
+        ])
 
         # Final edge output classification network
         self.output_edge_classifier = make_mlp(
             hidden_dim,
-            [hidden_dim, hidden_dim//2] + [1],
+            [hidden_dim, hidden_dim // 2] + [1],
             layer_norm=layer_norm,
             batch_norm=batch_norm,
             output_activation=None,
