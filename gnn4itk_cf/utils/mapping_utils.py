@@ -39,11 +39,19 @@ def get_condition_lambda(condition_key, condition_val):
 
     if isinstance(condition_val, bool):
         return lambda event: event[condition_key] == condition_val
+<<<<<<< HEAD
     elif isinstance(condition_val, list) and not isinstance(condition_val[0], str):
         return lambda event: (condition_val[0] <= event[condition_key].float()) & (
             event[condition_key].float() <= condition_val[1]
         )
     elif isinstance(condition_val, list):
+=======
+    elif isinstance(condition_val, (list, tuple)) and not isinstance(condition_val[0], str):
+        return lambda event: (condition_val[0] <= event[condition_key].float()) & (
+            event[condition_key].float() <= condition_val[1]
+        )
+    elif isinstance(condition_val, (list, tuple)):
+>>>>>>> ee5fd8f (Added tune script)
         return condition_dict[condition_val[0]]
     else:
         raise ValueError(f"Condition {condition_val} not recognised")

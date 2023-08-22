@@ -35,6 +35,7 @@ setup(
             "g4i-train = gnn4itk_cf.core.train_stage:main",
             "g4i-infer = gnn4itk_cf.core.infer_stage:main",
             "g4i-eval = gnn4itk_cf.core.eval_stage:main",
+            "g4i-tune = gnn4itk_cf.core.tune_stage:main",
         ]
     },
     long_description=read("README.md"),
