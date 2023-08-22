@@ -7,7 +7,7 @@
 #    http://www.apache.org/licenses/LICENSE-2.0
 #
 # Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
+# distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
@@ -24,22 +24,24 @@ TODO: Update structure with the latest Gravnet base class
 """
 
 import sys
+
 sys.path.append("../")
 import os
-import warnings
 import re
 
 from pytorch_lightning import LightningModule
-import torch.nn.functional as F
 from torch_geometric.data import Dataset
 import torch
 import numpy as np
 import pandas as pd
-from atlasify import atlasify
-import matplotlib.pyplot as plt
 from tqdm import tqdm
 
-from gnn4itk_cf.utils import run_data_tests, get_ratio, plot_eff_pur_region
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+from gnn4itk_cf.utils import run_data_tests, plot_eff_pur_region
+from gnn4itk_cf.utils import eval_utils
+from gnn4itk_cf.utils.mapping_utils import get_condition_lambda
+
 
 class GraphConstructionStage:
     def __init__(self):
@@ -47,10 +49,12 @@ class GraphConstructionStage:
         """
         Initialise the Lightning Module that can scan over different GNN training regimes
         """
-        
+
         self.trainset, self.valset, self.testset = None, None, None
-        self.use_pyg = False # You can set this to True if you want to use the PyG LightningModule
-        self.use_csv = False # You can set this to True if you want to use CSV Reading
+        self.use_pyg = (
+            False  # You can set this to True if you want to use the PyG LightningModule
+        )
+        self.use_csv = False  # You can set this to True if you want to use CSV Reading
         self.dataset_class = EventDataset
 
     def setup(self, stage="fit"):
@@ -63,33 +67,59 @@ class GraphConstructionStage:
 
         if stage in ["fit", "predict"]:
             self.load_data(self.hparams["input_dir"])
-            
+
             if self.use_pyg and not self.use_csv:
                 self.test_data()
-        
+
         elif stage == "test":
             self.load_data(self.hparams["stage_dir"])
 
-        
     def load_data(self, input_dir):
         """
         Load in the data for training, validation and testing.
         """
 
-        for data_name, data_num in zip(["trainset", "valset", "testset"], self.hparams["data_split"]):
-            dataset = self.dataset_class(input_dir, data_name, data_num, use_pyg = self.use_pyg, use_csv = self.use_csv, hparams = self.hparams)
+        for data_name, data_num in zip(
+            ["trainset", "valset", "testset"], self.hparams["data_split"]
+        ):
+            dataset = self.dataset_class(
+                input_dir,
+                data_name,
+                data_num,
+                use_pyg=self.use_pyg,
+                use_csv=self.use_csv,
+                hparams=self.hparams,
+            )
             setattr(self, data_name, dataset)
-        
-        print(f"Loaded {len(self.trainset)} training events, {len(self.valset)} validation events and {len(self.testset)} testing events")
+
+        print(
+            f"Loaded {len(self.trainset)} training events,"
+            f" {len(self.valset)} validation events and {len(self.testset)} testing"
+            " events"
+        )
 
     def test_data(self):
         """
         Test the data to ensure it is of the right format and loaded correctly.
         """
         required_features = ["x", "track_edges"]
-        optional_features = ["pid", "n_hits", "primary", "pdg_id", "ghost", "shared", "module_id", "region_id", "hit_id"]
+        optional_features = [
+            "pid",
+            "n_hits",
+            "primary",
+            "pdg_id",
+            "ghost",
+            "shared",
+            "module_id",
+            "region_id",
+            "hit_id",
+        ]
 
-        run_data_tests([self.trainset, self.valset, self.testset], required_features, optional_features)
+        run_data_tests(
+            [self.trainset, self.valset, self.testset],
+            required_features,
+            optional_features,
+        )
 
         # TODO: Add test for the building of input data
         # assert self.trainset[0].x.shape[1] == self.hparams["spatial_channels"], "Input dimension does not match the data"
@@ -98,35 +128,41 @@ class GraphConstructionStage:
 
     @classmethod
     def infer(cls, config):
-        """ 
+        """
         The gateway for the inference stage. This class method is called from the infer_stage.py script.
         """
         if isinstance(cls, LightningModule):
-            graph_constructor = cls.load_from_checkpoint(os.path.join(config["input_dir"], "checkpoints", "last.ckpt"))
-            graph_constructor.hparams.update(config) # Update the configs used in training with those to be used in inference
+            graph_constructor = cls.load_from_checkpoint(
+                os.path.join(config["input_dir"], "checkpoints", "last.ckpt")
+            )
+            graph_constructor.hparams.update(
+                config
+            )  # Update the configs used in training with those to be used in inference
         else:
             graph_constructor = cls(config)
-    
+
         graph_constructor.setup(stage="predict")
 
         for data_name in ["trainset", "valset", "testset"]:
             if hasattr(graph_constructor, data_name):
-                graph_constructor.build_graphs(dataset = getattr(graph_constructor, data_name), data_name = data_name)
+                graph_constructor.build_graphs(
+                    dataset=getattr(graph_constructor, data_name), data_name=data_name
+                )
 
     def build_graphs(self, dataset, data_name):
         """
         Build the graphs using the trained model. This is the only function that needs to be overwritten by the child class.
         """
         pass
-    
+
     @classmethod
-    def evaluate(cls, config):
-        """ 
+    def evaluate(cls, config, *args):
+        """
         The gateway for the evaluation stage. This class method is called from the eval_stage.py script.
         """
-        
+
         # Load data from testset directory
-        graph_constructor = cls(config)
+        graph_constructor = cls(config).to(device)
         graph_constructor.use_csv = False
         graph_constructor.setup(stage="test")
 
@@ -134,9 +170,12 @@ class GraphConstructionStage:
 
         # TODO: Handle the list of plots properly
         for plot_function, plot_config in all_plots.items():
-            if hasattr(graph_constructor, plot_function):
-                getattr(graph_constructor, plot_function)(plot_config, config)
+            if hasattr(eval_utils, plot_function):
+                getattr(eval_utils, plot_function)(
+                    graph_constructor, plot_config, config
+                )
             else:
+<<<<<<< HEAD
                 print(f"Plot {plot} not implemented")
 
     def graph_construction_efficiency(self, plot_config, config):
@@ -194,13 +233,19 @@ class GraphConstructionStage:
         atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions" + "\n" + r"$p_T \geq 1$GeV, " + r"$|\eta| < 4$" + "\n" + r"Mean graph size: " + f"{np.mean([event.edge_index.shape[1] for event in self.testset]):.2f}" + "\n" + r"Total Efficiency: " + f"{total_efficiency:.4f}")
         fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
         
+=======
+                print(f"Plot {plot_function} not implemented")
+
+>>>>>>> source/dev
     def graph_region_efficiency_purity(self, plot_config, config):
-        edge_truth, edge_regions  = [], []
+        edge_truth, edge_regions = [], []
         node_r, node_z, node_regions = [], [], []
 
         for event in tqdm(self.testset):
             edge_truth.append(event.y)
-            edge_regions.append(event.x_region[event.edge_index[0]]) # Assign region depending on first node in edge
+            edge_regions.append(
+                event.x_region[event.edge_index[0]]
+            )  # Assign region depending on first node in edge
 
             node_r.append(event.x_r)
             node_z.append(event.x_z)
@@ -214,7 +259,15 @@ class GraphConstructionStage:
         node_z = torch.cat(node_z).cpu().numpy()
         node_regions = torch.cat(node_regions).cpu().numpy()
 
-        fig, ax = plot_eff_pur_region(edge_truth, edge_positive, edge_regions, node_r, node_z, node_regions, plot_config)
+        fig, ax = plot_eff_pur_region(
+            edge_truth,
+            edge_positive,
+            edge_regions,
+            node_r,
+            node_z,
+            node_regions,
+            plot_config,
+        )
         fig.savefig(os.path.join(config["stage_dir"], "region_eff_pur.png"))
 
     def apply_target_conditions(self, event, target_tracks):
@@ -222,8 +275,11 @@ class GraphConstructionStage:
         Apply the target conditions to the event. This is used for the evaluation stage.
         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
         """
-        passing_tracks = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+        passing_tracks = torch.ones(event.truth_map.shape[0], dtype=torch.bool).to(
+            self.device
+        )
 
+<<<<<<< HEAD
         for key, values in target_tracks.items():
             if isinstance(values, list):
                 if values[0] == 'not_in':
@@ -233,17 +289,36 @@ class GraphConstructionStage:
                     passing_tracks = passing_tracks * (values[0] <= event[key].float()) * (event[key].float() <= values[1])
             else:
                 passing_tracks = passing_tracks * (event[key] == values)
+=======
+        for condition_key, condition_val in target_tracks.items():
+            condition_lambda = get_condition_lambda(condition_key, condition_val)
+            passing_tracks = passing_tracks * condition_lambda(event).to(self.device)
+>>>>>>> source/dev
 
         event.target_mask = passing_tracks
+
 
 class EventDataset(Dataset):
     """
     The custom default GNN dataset to load graphs off the disk
     """
 
-    def __init__(self, input_dir, data_name, num_events, use_pyg=False, use_csv=False, preload=False, hparams=None, transform=None, pre_transform=None, pre_filter=None, **kwargs):
+    def __init__(
+        self,
+        input_dir,
+        data_name,
+        num_events,
+        use_pyg=False,
+        use_csv=False,
+        preload=False,
+        hparams=None,
+        transform=None,
+        pre_transform=None,
+        pre_filter=None,
+        **kwargs,
+    ):
         super().__init__(input_dir, transform, pre_transform, pre_filter)
-        
+
         self.input_dir = input_dir
         self.data_name = data_name
         self.hparams = hparams
@@ -251,9 +326,9 @@ class EventDataset(Dataset):
         self.loaded = False
         self.use_pyg = use_pyg
         self.use_csv = use_csv
-        
+
         self.evt_ids = self.find_evt_ids()
-        
+
     def len(self):
         return len(self.evt_ids)
 
@@ -262,7 +337,7 @@ class EventDataset(Dataset):
         Handles the iteration through the dataset. Depending on how dataset is configured for PyG and CSV file loading,
         will return either PyG events (automatically batched by PyG), CSV files (not batched/concatenated), or both (not batched/concatenated).
         Assumes files are saved correctly from EventReader as: event000...-truth.csv, -particles.csv and -graph.pyg
-        """        
+        """
 
         graph = None
         particles = None
@@ -270,16 +345,44 @@ class EventDataset(Dataset):
 
         if self.use_pyg:
             # Check if file event{self.evt_ids[idx]}-graph.pyg exists
-            if os.path.exists(os.path.join(self.input_dir, self.data_name, f"event{self.evt_ids[idx]}-graph.pyg")):
-                graph = torch.load(os.path.join(self.input_dir, self.data_name, f"event{self.evt_ids[idx]}-graph.pyg"))
+            if os.path.exists(
+                os.path.join(
+                    self.input_dir,
+                    self.data_name,
+                    f"event{self.evt_ids[idx]}-graph.pyg",
+                )
+            ):
+                graph = torch.load(
+                    os.path.join(
+                        self.input_dir,
+                        self.data_name,
+                        f"event{self.evt_ids[idx]}-graph.pyg",
+                    )
+                )
             else:
-                graph = torch.load(os.path.join(self.input_dir, self.data_name, f"event{self.evt_ids[idx]}.pyg"))
+                graph = torch.load(
+                    os.path.join(
+                        self.input_dir, self.data_name, f"event{self.evt_ids[idx]}.pyg"
+                    )
+                )
             if not self.use_csv:
                 return graph
 
         if self.use_csv:
-            particles = pd.read_csv(os.path.join(self.input_dir, self.data_name, f"event{self.evt_ids[idx]}-particles.csv"))
-            hits = pd.read_csv(os.path.join(self.input_dir, self.data_name, f"event{self.evt_ids[idx]}-truth.csv"))
+            particles = pd.read_csv(
+                os.path.join(
+                    self.input_dir,
+                    self.data_name,
+                    f"event{self.evt_ids[idx]}-particles.csv",
+                )
+            )
+            hits = pd.read_csv(
+                os.path.join(
+                    self.input_dir,
+                    self.data_name,
+                    f"event{self.evt_ids[idx]}-truth.csv",
+                )
+            )
             if not self.use_pyg:
                 return particles, hits
 
@@ -292,15 +395,26 @@ class EventDataset(Dataset):
 
         all_files = os.listdir(os.path.join(self.input_dir, self.data_name))
         all_files = [f for f in all_files if f.endswith(".csv") or f.endswith(".pyg")]
-        all_event_ids = sorted(list({re.findall("[0-9]+", file)[-1] for file in all_files}))
+        all_event_ids = sorted(
+            list({re.findall("[0-9]+", file)[-1] for file in all_files})
+        )
         if self.num_events is not None:
-            all_event_ids = all_event_ids[:self.num_events]
+            all_event_ids = all_event_ids[: self.num_events]
 
         # Check that events are present for the requested filetypes
         if self.use_csv:
-            all_event_ids = [evt_id for evt_id in all_event_ids if (f"event{evt_id}-truth.csv" in all_files) and (f"event{evt_id}-particles.csv" in all_files)]
+            all_event_ids = [
+                evt_id
+                for evt_id in all_event_ids
+                if (f"event{evt_id}-truth.csv" in all_files)
+                and (f"event{evt_id}-particles.csv" in all_files)
+            ]
         if self.use_pyg:
-            all_event_ids = [evt_id for evt_id in all_event_ids if f"event{evt_id}-graph.pyg" or f"event{evt_id}.pyg" in all_files]
+            all_event_ids = [
+                evt_id
+                for evt_id in all_event_ids
+                if f"event{evt_id}-graph.pyg" or f"event{evt_id}.pyg" in all_files
+            ]
 
         return all_event_ids
 
