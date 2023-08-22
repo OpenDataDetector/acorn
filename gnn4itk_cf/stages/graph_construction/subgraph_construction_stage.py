@@ -15,7 +15,10 @@ start_time = time.time() # Timing, not relevant
 print_statements = False # If true, will print out information on graph and subgraphs per region
 print_report = False     # If true, will print out report on averages for nodes,edges,true edges,construction efficiency and purity
 save_subgraphs = True    # If true, will save the subgraphs as .pyg files
-num_phi_regions = 16     # Indicates the number of phi regions
+num_phi_regions = 32     # Indicates the number of phi regions
+phi_vals = np.linspace(-np.pi,np.pi,num_phi_regions+1) # Phi values for each border of a region
+overlap_factor = 0.0     # The % that each edge of the region should be increased to make overlap region
+overlap_amount = 2.0*np.pi/float(num_phi_regions)*overlap_factor # Computes the actual amount in phi-units of each overlap
 
 # This is the current breakdown of splitting for train/val/test for Example #1 in the CF
 # If the event# or dataset classification changes, please update
@@ -31,24 +34,21 @@ track_features = ['pt','nhits','primary','radius','pdgId','particle_id','eta_par
 # The truth_map is built separatly to handle the new index values of the true edges
 
 for graph_num in event_graphs:
-        print('Starting Event:',graph_num)
         if(graph_num in train_graphs):
-            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new/module_map/trainset/event000000'+str(graph_num)+'0.pyg'
+            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1/module_map/trainset/event000000'+str(graph_num)+'0.pyg'
         elif(graph_num in val_graphs):
-            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new/module_map/valset/event000000'+str(graph_num)+'0.pyg'
+            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1/module_map/valset/event000000'+str(graph_num)+'0.pyg'
         elif(graph_num in test_graphs):
-            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new/module_map/testset/event000000'+str(graph_num)+'0.pyg'    
+            file_path = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1/module_map/testset/event000000'+str(graph_num)+'0.pyg'    
         else:
             print('EVENT NUMBER NOT IN ANY DATASET')
             continue
-
-        phi_vals = np.linspace(-np.pi,np.pi,num_phi_regions+1)
         
         for i in range(num_phi_regions):
             
             graph = torch.load(file_path)
     
-            region = (graph.phi >= phi_vals[i]) & (graph.phi < phi_vals[i+1])
+            region = (graph.phi >= phi_vals[i]-overlap_amount) & (graph.phi < phi_vals[i+1]+overlap_amount)
             region_np = region.numpy()
             region_nodes = []
 
@@ -74,7 +74,7 @@ for graph_num in event_graphs:
             graph.edge_index = region_edge_index
             graph.y = graph.y[region_edge_attributes]
             graph.track_edges = region_track_edges
-            graph.region_id = str(i)
+            graph.region_id = str(i+1)
 
             for feature in hit_features:
                 graph[feature] = graph[feature][region.numpy()]
@@ -93,11 +93,11 @@ for graph_num in event_graphs:
 
             if(save_subgraphs):
                 if(graph_num in train_graphs):
-                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new_split16/module_map/trainset/event'+graph.event_id+graph.region_id+'.pyg')
+                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_split32/module_map/trainset/event'+graph.event_id+graph.region_id+'.pyg')
                 elif(graph_num in val_graphs):
-                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new_split16/module_map/valset/event'+graph.event_id+graph.region_id+'.pyg')
+                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_split32/module_map/valset/event'+graph.event_id+graph.region_id+'.pyg')
                 elif(graph_num in test_graphs):
-                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new_split16/module_map/testset/event'+graph.event_id+graph.region_id+'.pyg')
+                    torch.save(graph,'/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_split32/module_map/testset/event'+graph.event_id+graph.region_id+'.pyg')
 
                 print('Successfully saved graph',graph.event_id,'in Region #',graph.region_id)
 

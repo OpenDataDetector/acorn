@@ -17,3 +17,4 @@ dependencies:
     - pytorch-lightning=1.9.2
     - pyg
     - faiss-cpu
+    - uproot

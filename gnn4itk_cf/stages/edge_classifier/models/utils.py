@@ -72,17 +72,19 @@ def process_data(events, pt_background_cut, pt_signal_cut, noise, triplets, inpu
     # Handle event in batched form
     if type(events) is not list:
         events = [events]
-
+    print('Inside edge_classifier/modules/utils.py process_data')
     # NOTE: Cutting background by pT BY DEFINITION removes noise
     if pt_background_cut > 0 or not noise:
         for i, event in tqdm(enumerate(events)):
-
+            print('Pre-Background Cut | Num Edges:',len(event.y))
             if triplets:  # Keep all event data for posterity!
                 event = convert_triplet_graph(event)
 
             else:
                 event = background_cut_event(event, pt_background_cut, pt_signal_cut)                
-                    
+            print('Post-Background Cut | Num Edges:',len(event.y))
+
+    print('Finished Background Cuts')
     for i, event in tqdm(enumerate(events)):
         
         # Ensure PID definition is correct

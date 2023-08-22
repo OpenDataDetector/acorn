@@ -249,7 +249,6 @@ class EdgeClassifierStage(LightningModule):
         2. Add the scored edges to the graph, as `scores` attribute
         3. Append the stage config to the `config` attribute of the graph
         """
-
         dataset = self.datasets[dataloader_idx]
         if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id}.pyg")):
             return
@@ -257,7 +256,6 @@ class EdgeClassifierStage(LightningModule):
         self.save_edge_scores(batch, output, dataset)
 
     def save_edge_scores(self, event, output, dataset):
-
         event.scores = torch.sigmoid(output)
         dataset.unscale_features(event)
 
@@ -386,11 +384,7 @@ class EdgeClassifierStage(LightningModule):
         eta, r, z are eta, r, z of the source node of the edge
         """
 
-        print('INSIDE graph_scoring_efficiency_purity')
-
         # Define bins
-        pt_min, pt_max = 1., 100.   
-        pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 13+1)   
         eta_bins = np.linspace(-4, 4, 40+1)
         n_z_bins = 300
         n_r_bins = 100
@@ -405,7 +399,9 @@ class EdgeClassifierStage(LightningModule):
         all_true_positive_z_r_hist = np.zeros((n_r_bins, n_z_bins))
         all_true_z_r_hist = np.zeros((n_r_bins, n_z_bins))
         all_positive_z_r_hist = np.zeros((n_r_bins, n_z_bins))
-        
+       
+        num_true_edges = 0
+
         for event in tqdm(self.testset):
             
             # Define mask for true_positive, true and positive
@@ -436,6 +432,8 @@ class EdgeClassifierStage(LightningModule):
             positive_z_r_hist, _, _ =  np.histogram2d(r[mask_positive],z[mask_positive],  bins=z_r_bins)
             all_positive_z_r_hist += positive_z_r_hist
 
+            num_true_edges += len(event.y[event.y == True])
+
         # Compute total efficiency and purity
         total_eff = np.sum(all_true_positive_eta_hist) / np.sum(all_true_eta_hist)
         total_pur = np.sum(all_true_positive_eta_hist) / np.sum(all_positive_eta_hist)
@@ -463,14 +461,20 @@ class EdgeClassifierStage(LightningModule):
         if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
             pt_min, pt_max = pt_min * 1000, pt_max * 1000
             pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
-
+        
+        #pt_bins = np.insert(pt_bins,0,1.)
         true_pt_hist, true_bins = np.histogram(all_pt, bins = pt_bins)
         true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins = pt_bins)
-
+        
 	# Divide the two histograms to get the edgewise efficiency
         eff, err = get_ratio(true_pos_pt_hist,  true_pt_hist)
         xvals = (true_bins[1:] + true_bins[:-1]) / 2
         xerrs = (true_bins[1:] - true_bins[:-1]) / 2
+
+        print('Eff:',eff)
+        print('Err:',err)
+        print('Xvals:',xvals)
+        print('Xerrs:',xerrs)
 
 	# Plot the edgewise efficiency
         pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
@@ -498,7 +502,7 @@ class EdgeClassifierStage(LightningModule):
         ax.set_ylabel("GNN per-edge efficiency", ha='right', y=0.95, fontsize=16)
         plt.xticks(fontsize=16)
         plt.yticks(fontsize=16)
-        ax.set_ylim(0.9)
+        #ax.set_ylim(0.9)
         # Save the plot
         atlasify("Simulation Internal", 
             r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, (primaries $t \bar{t}$ and soft interactions) " + "\n"
@@ -515,7 +519,7 @@ class EdgeClassifierStage(LightningModule):
         ax.errorbar(xvals, pur, xerr=xerrs, yerr=err, fmt='o', color='black', label='Purity')
         ax.set_xlabel('\u03B7', ha='right', x=0.95, fontsize=16)
         ax.set_ylabel("GNN per-edge purity", ha='right', y=0.95, fontsize=16)
-        ax.set_ylim(0.5)
+        #ax.set_ylim(0.5)
         plt.xticks(fontsize=16)
         plt.yticks(fontsize=16)
         # Save the plot
@@ -645,7 +649,12 @@ class GraphDataset(Dataset):
 
         event_path = self.input_paths[idx]
         event = torch.load(event_path, map_location=torch.device("cpu"))
+        #print('Before Pre-Process Event')
+        #print('Event ID#',event.event_id[0],'| Num Edges:',len(event.y))
         self.preprocess_event(event)
+        #print('After Pre-Process Event')
+        #print('Event ID#',event.event_id[0],'| Num Edges:',len(event.y))
+        #print('=======================')
 
         # return (event, event_path) if self.stage == "predict" else event
         return event
@@ -656,10 +665,15 @@ class GraphDataset(Dataset):
         """
         
         self.apply_hard_cuts(event)
+        #print('After apply_hard_cuts: Num Edges:',len(event.y))
         self.construct_weighting(event)
+        #print('After construct_weighting: Num Edges:',len(event.y))
         self.handle_edge_list(event)
+        #print('After handle_edge_list: Num Edges:',len(event.y))
         self.add_edge_features(event)
+        #print('After add_edge_features: Num Edges:',len(event.y))
         self.scale_features(event)
+        #print('After scale_features: Num Edges:',len(event.y))
         
     def apply_hard_cuts(self, event):
         """

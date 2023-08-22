@@ -109,6 +109,11 @@ def evaluate_labelled_graph(graph, matching_fraction=0.5, matching_style="ATLAS"
         event_id = event_id[0]
     matching_df["event_id"] = int(event_id)
 
+    region_id = graph.region_id
+    while type(region_id) == list:
+        region_id = region_id[0]
+    matching_df["region_id"] = int(region_id)
+
     # calculate matching fraction
     matching_df = calculate_matching_fraction(matching_df)
 
@@ -152,11 +157,16 @@ def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.p
 
     # Plot the ratio of the histograms as an efficiency
     eff, err = get_ratio(reco_vals, true_vals)
-    total_eff = len(particles["is_reconstructable"])/len(particles[(particles["is_reconstructable"]) & (particles["is_reconstructed"])]) 
+    total_eff = len(particles[(particles["is_reconstructable"]) & (particles["is_reconstructed"])])/len(particles["is_reconstructable"]) 
 
     xvals = (true_bins[1:] + true_bins[:-1]) / 2
     xerrs = (true_bins[1:] - true_bins[:-1]) / 2
 
+    print('Eff:',eff)
+    print('Err:',err)
+    print('Xvals:',xvals)
+    print('Xerrs:',xerrs) 
+    
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
     # Add x and y labels

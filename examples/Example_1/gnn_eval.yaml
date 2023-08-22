@@ -9,6 +9,9 @@ nodes: 1
 # Dataset parameters
 data_split: [0, 0, 10] # Number of [training, validation, testing] examples
 
+hard_cuts:
+  pt: [1000, .inf]
+
 # Evaluation parameters
 score_cut: 0.5
 target_tracks: 

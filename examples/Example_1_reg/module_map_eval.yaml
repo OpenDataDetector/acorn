@@ -2,11 +2,11 @@
 stage: graph_construction
 model: PyModuleMap
 input_dir: /scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_new/feature_store/ # Should contain the files used in training and inference
-stage_dir: /scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_split16/module_map/ # A directory to be created that will store logs, artifacts, and output data
+stage_dir: /scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/Example_1_split32_overlap10/module_map/ # A directory to be created that will store logs, artifacts, and output data
 num_workers: [1,1,1]
 
 # Dataset parameters
-data_split: [0, 0, 160] # Number of [training, validation, testing] examples
+data_split: [0, 0, 320] # Number of [training, validation, testing] examples
 
 # Evaluation parameters
 target_tracks: 

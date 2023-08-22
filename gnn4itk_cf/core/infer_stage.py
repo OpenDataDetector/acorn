@@ -77,6 +77,9 @@ def lightning_infer(config, stage_module):
     print(f"Loading checkpoint: {checkpoint_path}")
 
     stage_module = stage_module.load_from_checkpoint(checkpoint_path)
+    #print('Stage Module:')
+    #print(stage_module)
+    #print('===================')
     stage_module._hparams = {**stage_module._hparams, **config}
 
     # setup stage

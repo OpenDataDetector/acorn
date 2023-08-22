@@ -176,6 +176,11 @@ class GraphConstructionStage:
         xvals = (pt_bins[1:] + pt_bins[:-1]) / 2
         xerrs = (pt_bins[1:] - pt_bins[:-1]) / 2
 
+        print('Eff:',eff)
+        print('Err:',err)
+        print('Xvals:',xvals)
+        print('Xerrs:',xerrs)
+
         # Plot the edgewise efficiency
         pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
         fig, ax = plt.subplots(figsize=(8, 6))

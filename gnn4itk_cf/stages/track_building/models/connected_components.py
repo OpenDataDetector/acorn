@@ -75,5 +75,10 @@ class ConnectedComponents(TrackBuildingStage):
             graph.labels = torch.from_numpy(candidate_labels).long()
             graph.config.append(self.hparams)
 
+            #if(graph.event_id[0]=='000000100'):
+            #    print('Event #',graph.event_id)
+            #    print('sparse_edges:',sparse_edges)
+            #    print('Labels:',graph.labels)
+
             # TODO: Graph name file??
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id[0]}{graph.region_id[0]}.pyg"))

@@ -143,11 +143,55 @@ class TrackBuildingStage:
         tracks = evaluated_events[evaluated_events["is_matchable"]]
         matched_tracks = tracks[tracks["is_matched"]]
 
+        #event_100_tracks = tracks[(tracks['event_id'] == 100)]
+        #print(list(event_100_tracks.columns))
+        #print(event_100_tracks[['event_id','region_id','track_id','particle_id']])
+        
+        #dup_pid = event_100_tracks[event_100_tracks.duplicated(subset=['particle_id'],keep=False)]
+        #print(dup_pid[['event_id','region_id','track_id','particle_id']])
+        #drop_tid = dup_pid.drop_duplicates(subset=['particle_id','region_id'])
+        #print(drop_tid[['event_id','region_id','track_id','particle_id']])
+
+        #n_event_100_tracks = len(event_100_tracks.drop_duplicates(subset=['track_id']))
+        #print('Number of Tracks in Event100:',n_event_100_tracks)
+        
+
+        #event_100_tracks_v2 = event_100_tracks[event_100_tracks.duplicated(subset=['track_id'],keep=False)]
+        #event_100_tracks_v2 = event_100_tracks_v2.reset_index(drop=True)
+        #print(event_100_tracks_v2[['event_id','region_id','track_id','particle_id']])
+        #event_100_tracks_v3 = event_100_tracks[event_100_tracks.duplicated(subset=['particle_id'],keep=False)]
+        #event_100_tracks_v3 = event_100_tracks_v3.reset_index(drop=True)
+        #print(event_100_tracks_v3[['event_id','region_id','track_id','particle_id']])
+        
+        #event_100_tracks_v3 = event_100_tracks[event_100_tracks['particle_id'] == 60410001290]
+        #print(event_100_tracks_v3[['event_id','region_id','track_id','particle_id']])
+
+        #event_100_tracks = event_100_tracks.reset_index(drop=True)
+        #dup_count = 0
+        #for i in range(len(event_100_tracks)):
+        #    event_100_tracks_v3 = event_100_tracks[event_100_tracks['particle_id'] == event_100_tracks['particle_id'][i]]
+        #    if(len(event_100_tracks_v3) > 1):
+        #        dup_count+=1
+        #        print(event_100_tracks_v3[['event_id','region_id','track_id','particle_id']])
+
+        #if(dup_count == 0):
+        #    print('No Duplicate Particle IDs found')
+
+        #print('Found',dup_count,'Duplicate Particle IDs in the track records')
+
+        #pd.set_option('display.max_columns', None)
+        #print(event_100_tracks.head())
+        #print('Pre Dupe Drop:',len(event_100_tracks),'tracks')
+        #print(event_100_tracks[['event_id','region_id','track_id','particle_id']])
+        #unique_event_100_tracks = event_100_tracks.drop_duplicates(subset=['event_id','track_id'])
+        #print('Post Dupe Drop:',len(unique_event_100_tracks),'tracks')
+        #print(unique_event_100_tracks[['event_id','region_id','track_id','particle_id']])
+
         n_particles = len(particles.drop_duplicates(subset=['event_id', 'particle_id']))
         n_reconstructed_particles = len(reconstructed_particles.drop_duplicates(subset=['event_id', 'particle_id']))
         
-        n_tracks = len(tracks.drop_duplicates(subset=['event_id', 'track_id']))
-        n_matched_tracks = len(matched_tracks.drop_duplicates(subset=['event_id', 'track_id']))
+        n_tracks = len(tracks.drop_duplicates(subset=['event_id', 'track_id','region_id']))
+        n_matched_tracks = len(matched_tracks.drop_duplicates(subset=['event_id', 'track_id','region_id']))
 
         n_dup_reconstructed_particles = len(reconstructed_particles) - n_reconstructed_particles
         

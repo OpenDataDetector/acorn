@@ -6,3 +6,6 @@ project: CF_Example_1_GNN # Used in logging
 gpus: 1
 nodes: 1
 num_workers: [0,0,0]
+
+hard_cuts:
+  pt: [1000, .inf]
