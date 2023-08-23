@@ -23,6 +23,8 @@ This script:
 import os
 import yaml
 import click
+import torch
+from pytorch_lightning import seed_everything
 
 try:
     import wandb
@@ -83,10 +85,15 @@ def train(config_file, checkpoint=None):
 
 
 def lightning_train(config, stage_module_class, checkpoint=None):
+    seed_everything(42)
+    torch.autograd.set_detect_anomaly(True)
     stage_module, config, default_root_dir = get_stage_module(
         config, stage_module_class, checkpoint_path=checkpoint
     )
     trainer = get_trainer(config, default_root_dir)
+    if wandb is not None and trainer.logger is not None:
+        trainer.logger.watch(stage_module, log="all", log_freq=100)
+
     trainer.fit(stage_module)
 
 

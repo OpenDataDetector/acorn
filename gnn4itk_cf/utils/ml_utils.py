@@ -61,15 +61,55 @@ def make_mlp(
 
 
 def get_optimizers(parameters, hparams):
-    optimizer = [
-        torch.optim.AdamW(
-            parameters,
-            lr=(hparams["lr"]),
-            betas=(0.9, 0.999),
-            eps=1e-08,
-            amsgrad=True,
-        )
-    ]
+    if (
+        "optimizer" not in hparams
+        or hparams["optimizer"] is None
+        or hparams["optimizer"] == "AdamW"
+    ):
+        optimizer = [
+            torch.optim.AdamW(
+                parameters,
+                lr=(hparams["lr"]),
+                eps=hparams.get("eps", 1e-08),
+                betas=hparams.get("betas", (0.9, 0.999)),
+                amsgrad=True,
+            )
+        ]
+    elif hparams["optimizer"] == "SGD":
+        optimizer = [
+            torch.optim.SGD(
+                parameters,
+                lr=(hparams["lr"]),
+                momentum=hparams.get("momentum", 0.9),
+                dampening=0,
+                weight_decay=0,
+            )
+        ]
+    elif hparams["optimizer"] == "Adam":
+        optimizer = [
+            torch.optim.Adam(
+                parameters,
+                lr=(hparams["lr"]),
+                eps=hparams.get("eps", 1e-08),
+                betas=hparams.get("betas", (0.9, 0.999)),
+                amsgrad=hparams.get("amsgrad", False),
+                weight_decay=hparams.get("weight_decay", 0),
+            )
+        ]
+    elif hparams["optimizer"] == "RMSprop":
+        optimizer = [
+            torch.optim.RMSprop(
+                parameters,
+                lr=(hparams["lr"]),
+                alpha=hparams.get("alpha", 0.99),
+                eps=hparams.get("eps", 1e-08),
+                weight_decay=hparams.get("weight_decay", 0),
+                momentum=hparams.get("momentum", 0),
+                centered=hparams.get("centered", False),
+            )
+        ]
+    else:
+        raise ValueError(f"Unknown optimizer: {hparams['optimizer']}")
 
     if (
         "scheduler" not in hparams

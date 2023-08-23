@@ -63,6 +63,9 @@ class InteractionGNN(EdgeClassifierStage):
         hparams["output_activation"] = (
             None if "output_activation" not in hparams else hparams["output_activation"]
         )
+        self.use_checkpointing = (
+            True if "checkpointing" not in hparams else hparams["checkpointing"]
+        )
 
         # Setup input network
         self.node_encoder = make_mlp(
@@ -196,15 +199,27 @@ class InteractionGNN(EdgeClassifierStage):
 
         # Encode the graph features into the hidden space
         # x.requires_grad = True
-        x = checkpoint(self.node_encoder, x, use_reentrant=False)
-        e = checkpoint(
-            self.edge_encoder, torch.cat([x[start], x[end]], dim=1), use_reentrant=False
+        x = (
+            checkpoint(self.node_encoder, x, use_reentrant=False)
+            if self.use_checkpointing
+            else self.node_encoder(x)
+        )
+        e = (
+            checkpoint(
+                self.edge_encoder,
+                torch.cat([x[start], x[end]], dim=1),
+                use_reentrant=False,
+            )
+            if self.use_checkpointing
+            else self.edge_encoder(torch.cat([x[start], x[end]], dim=1))
         )
 
         # Loop over iterations of edge and node networks
         for i in range(self.hparams["n_graph_iters"]):
-            x, e = checkpoint(
-                self.message_step, x, start, end, e, i, use_reentrant=False
+            x, e = (
+                checkpoint(self.message_step, x, start, end, e, i, use_reentrant=False)
+                if self.use_checkpointing
+                else self.message_step(x, start, end, e, i)
             )
 
         return self.output_step(x, start, end, e)

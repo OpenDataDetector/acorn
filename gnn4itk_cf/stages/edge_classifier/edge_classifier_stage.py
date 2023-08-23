@@ -19,7 +19,6 @@ from pytorch_lightning import LightningModule
 import torch.nn.functional as F
 from torch_geometric.data import Dataset, Data
 from torch_geometric.loader import DataLoader
-import random
 from sklearn.metrics import roc_auc_score
 import torch
 from class_resolver import ClassResolver
@@ -52,7 +51,8 @@ class EdgeClassifierStage(LightningModule):
         """
         Initialise the Lightning Module that can scan over different GNN training regimes
         """
-
+        torch.manual_seed(42)
+        self.automatic_optimization = hparams.get("automatic_optimization", True)
         self.save_hyperparameters(hparams)
 
         # Assign hyperparameters
@@ -217,25 +217,22 @@ class EdgeClassifierStage(LightningModule):
         return optimizer, scheduler
 
     def training_step(self, batch, batch_idx):
-        output = self(batch)
-        loss = self.loss_function(output, batch)
-
-        self.log(
-            "train_loss",
-            loss,
-            on_step=False,
-            on_epoch=True,
-            batch_size=1,
-            sync_dist=True,
-        )
+        if self.hparams.get("automatic_optimization", True):
+            output = self(batch)
+            loss = self.loss_function(output, batch)
+        else:
+            opt = self.optimizers()
+            for _ in range(int(1 / self.hparams.get("batch_size_factor", 1.0))):
+                output = self(batch)
+                loss = self.loss_function(output, batch)
+                opt.zero_grad()
+                self.manual_backward(loss)
+                opt.step()
 
         return loss
 
-    def on_train_epoch_start(self):
-        if self.trainset is not None:
-            random.shuffle(self.trainset.input_paths)
-
     def loss_function(self, output, batch):
+        torch.autograd.set_detect_anomaly(True)
         """
         Applies the loss function to the output of the model and the truth labels.
         To balance the positive and negative contribution, simply take the means of each separately.
@@ -252,22 +249,137 @@ class EdgeClassifierStage(LightningModule):
             " weighting is handled in preprocessing."
         )
 
-        negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
+        # Check for batch_size_factor AND whether model is not in eval mode
+        if self.hparams.get("batch_size_factor", 1.0) < 1.0 and self.training:
+            if self.hparams.get("batch_size_scheme", "random") == "random":
+                random_mask = (
+                    torch.rand(batch.y.shape[0]) < self.hparams["batch_size_factor"]
+                )
+            elif self.hparams.get("batch_size_scheme", "random") == "tracks":
+                raise NotImplementedError
+            elif self.hparams.get("batch_size_scheme", "random") == "phi":
+                # Get the phi values of each edges in output
+                edge_phi = batch.phi[batch.edge_index[0]]
+                # Randomly select a segment of phi between -1 and 1, and select all edges within delta_phi=batch_size_factor
+                random_phi = torch.rand(1, device=edge_phi.device) * 2 - 1
+                random_mask = (
+                    (edge_phi > random_phi - self.hparams["batch_size_factor"] / 2)
+                    & (edge_phi < random_phi + self.hparams["batch_size_factor"] / 2)
+                ).squeeze()
+            else:
+                raise NotImplementedError
+        else:
+            random_mask = torch.ones(batch.y.shape[0], dtype=torch.bool)
+
+        output_minibatch = output[random_mask]
+        batch.y_minibatch = batch.y[random_mask]
+        batch.weights_minibatch = batch.weights[random_mask]
+
+        negative_mask = ((batch.y_minibatch == 0) & (batch.weights_minibatch != 0)) | (
+            batch.weights_minibatch < 0
+        )
 
         negative_loss = F.binary_cross_entropy_with_logits(
-            output[negative_mask],
-            torch.zeros_like(output[negative_mask]),
-            weight=batch.weights[negative_mask].abs(),
+            output_minibatch[negative_mask],
+            torch.zeros_like(output_minibatch[negative_mask]),
+            weight=batch.weights_minibatch[negative_mask].abs(),
         )
 
-        positive_mask = (batch.y == 1) & (batch.weights > 0)
+        positive_mask = (batch.y_minibatch == 1) & (batch.weights_minibatch > 0)
         positive_loss = F.binary_cross_entropy_with_logits(
-            output[positive_mask],
-            torch.ones_like(output[positive_mask]),
-            weight=batch.weights[positive_mask].abs(),
+            output_minibatch[positive_mask],
+            torch.ones_like(output_minibatch[positive_mask]),
+            weight=batch.weights_minibatch[positive_mask].abs(),
+        )
+        loss = (negative_loss + positive_loss) / 2
+
+        # Log graph size if training
+        if self.training:
+            self.log(
+                "graph_size",
+                batch.y_minibatch.shape[0],
+                on_step=False,
+                on_epoch=True,
+                batch_size=1,
+                sync_dist=True,
+            )
+            self.log(
+                "train_loss",
+                loss,
+                on_step=True,
+                on_epoch=True,
+                batch_size=1,
+                sync_dist=True,
+            )
+
+        return loss
+
+    def multi_loss_function(self, output, batch):
+        """
+        Does the same as the loss function, however returns a list of losses
+        according to the size of 1 / batch_size_factor
+        """
+
+        assert hasattr(batch, "y"), (
+            "The batch does not have a truth label. Please ensure the batch has a `y`"
+            " attribute."
+        )
+        assert hasattr(batch, "weights"), (
+            "The batch does not have a weighting label. Please ensure the batch"
+            " weighting is handled in preprocessing."
         )
 
-        return positive_loss + negative_loss
+        losses = []
+        # Check for batch_size_factor AND whether model is not in eval mode
+        for _ in range(int(1 / self.hparams.get("batch_size_factor", 1.0))):
+            random_mask = (
+                torch.rand(batch.y.shape[0]) < self.hparams["batch_size_factor"]
+            )
+            output_minibatch = output[random_mask]
+            batch.y_minibatch = batch.y[random_mask]
+            batch.weights_minibatch = batch.weights[random_mask]
+
+            negative_mask = (
+                (batch.y_minibatch == 0) & (batch.weights_minibatch != 0)
+            ) | (batch.weights_minibatch < 0)
+
+            negative_loss = F.binary_cross_entropy_with_logits(
+                output_minibatch[negative_mask],
+                torch.zeros_like(output_minibatch[negative_mask]),
+                weight=batch.weights_minibatch[negative_mask].abs(),
+            )
+
+            positive_mask = (batch.y_minibatch == 1) & (batch.weights_minibatch > 0)
+            positive_loss = F.binary_cross_entropy_with_logits(
+                output_minibatch[positive_mask],
+                torch.ones_like(output_minibatch[positive_mask]),
+                weight=batch.weights_minibatch[positive_mask].abs(),
+            )
+
+            loss = (negative_loss + positive_loss) / 2
+
+            # Log graph size if training
+            if self.training:
+                self.log(
+                    "graph_size",
+                    batch.y_minibatch.shape[0],
+                    on_step=False,
+                    on_epoch=True,
+                    batch_size=1,
+                    sync_dist=True,
+                )
+                self.log(
+                    "train_loss",
+                    loss,
+                    on_step=True,
+                    on_epoch=True,
+                    batch_size=1,
+                    sync_dist=True,
+                )
+
+            losses.append(loss)
+
+        return losses
 
     def shared_evaluation(self, batch, batch_idx):
         output = self(batch)
@@ -644,15 +756,18 @@ class GraphDataset(Dataset):
         for key in event.keys:
             if key == "truth_map":
                 continue
-            if isinstance(event[key], torch.Tensor) and (
-                (event[key].shape[0] == num_edges)
+            if (
+                isinstance(event[key], torch.Tensor)
+                and (event[key].shape)
+                and ((event[key].shape[0] == num_edges))
             ):
                 event[key] = torch.cat([event[key], event[key]], dim=0)
                 # event[key] = torch.zeros_like(event.edge_index[0], dtype=event[key].dtype).scatter(0, unique_edge_indices, event[key])
-
             # Concat track-like features for evaluation
-            elif isinstance(event[key], torch.Tensor) and (
-                (event[key].shape[0] == num_track_edges)
+            elif (
+                isinstance(event[key], torch.Tensor)
+                and (event[key].shape)
+                and ((event[key].shape[0] == num_track_edges))
             ):
                 event[key] = torch.cat([event[key], event[key]], dim=0)
 

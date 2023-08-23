@@ -20,6 +20,7 @@ import torch
 import yaml
 from pytorch_lightning import Trainer
 from pytorch_lightning.callbacks import ModelCheckpoint
+from pytorch_lightning import seed_everything
 
 from gnn4itk_cf import stages
 from gnn4itk_cf.stages import *  # noqa
@@ -121,6 +122,22 @@ def get_trainer(config, default_root_dir):
 
     accelerator = "gpu" if torch.cuda.is_available() else None
     devices = config["gpus"] if config.get("gpus", 0) else 1
+    accumulate_grad_batches = (
+        config["accumulate_grad_batches"]
+        if config.get("accumulate_grad_batches", 0)
+        else 1
+    )
+    track_grad_norm = (
+        config["track_grad_norm"] if config.get("track_grad_norm", 0) else -1
+    )
+    strategy = (
+        DDPStrategy(find_unused_parameters=False, static_graph=True)
+        if config["gpus"] > 1
+        else None
+    )
+    clip_grad_norm = config["clip_grad_norm"] if config.get("clip_grad_norm", 0) else 0
+    clip_type = config["clip_type"] if config.get("clip_type", 0) else "norm"
+    seed_everything(42)
 
     return Trainer(
         accelerator=accelerator,
@@ -129,8 +146,13 @@ def get_trainer(config, default_root_dir):
         max_epochs=config["max_epochs"],
         callbacks=[checkpoint_callback],
         logger=logger,
-        strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
+        strategy=strategy,
         default_root_dir=default_root_dir,
+        accumulate_grad_batches=accumulate_grad_batches,
+        track_grad_norm=track_grad_norm,
+        deterministic="warn",
+        gradient_clip_algorithm=clip_type,
+        gradient_clip_val=clip_grad_norm,
     )
 
 
