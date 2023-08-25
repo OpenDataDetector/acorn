@@ -16,6 +16,8 @@ def generate_model_card(checkpoint_path, model_cards_file):
 
 model_store_path = "./model_store"
 
+print(os.listdir("."))
+
 with open("ModelCards.md", "w") as model_cards_file:
     model_cards_file.write("# Model Cards\n")  # Write the header
     for checkpoint in os.listdir(model_store_path):
