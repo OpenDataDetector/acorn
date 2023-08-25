@@ -14,7 +14,7 @@ def generate_model_card(checkpoint_path, model_cards_file):
     model_card += "\n"  # Add an extra newline to separate the cards
     model_cards_file.write(model_card)
 
-model_store_path = "./ModelStore"
+model_store_path = "./model_store"
 
 with open("ModelCards.md", "w") as model_cards_file:
     model_cards_file.write("# Model Cards\n")  # Write the header
