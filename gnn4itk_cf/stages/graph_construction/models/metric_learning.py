@@ -18,11 +18,9 @@ import os
 from ..graph_construction_stage import GraphConstructionStage
 
 from pytorch_lightning import LightningModule
-from torch_geometric.data import DataLoader, Dataset, Data
+from torch_geometric.data import DataLoader, Dataset
 import torch
-import yaml
-
-import logging
+import torch.nn.functional as F
 
 # Local imports
 from .utils import make_mlp, build_edges, graph_intersection
@@ -34,56 +32,27 @@ from gnn4itk_cf.utils import (
 )
 
 
-def generate_docstring(hparams):
-    docstring = "Default hyperparameters for the Metric Learning Stage:\n\n"
-    for key, param in hparams.items():
-        value = param["value"]
-        description = param["description"]
-        docstring += f"- `{key}`: {description} Default value is {value}.\n"
-    return docstring
-
-
 class MetricLearning(GraphConstructionStage, LightningModule):
-    """
-    This is a test docstring
-    """
-    __doc__ = "This is a different docstring"
-    
-    with open(
-        os.path.join(os.path.dirname(__file__), "metric_learning_defaults.yaml"), "r"
-    ) as f:
-        DEFAULT_HYPERPARAMS = yaml.load(f, Loader=yaml.FullLoader)
-
-    # __doc__ = generate_docstring(DEFAULT_HYPERPARAMS)
-    
-
-    
-
     def __init__(self, hparams):
         super().__init__()
         """
         Initialise the Lightning Module that can scan over different embedding training regimes
         """
 
-        self.dataset_class = GraphDataset
-        self.use_pyg = True
-        self.save_hyperparameters(hparams)
-        self.hparams = {
-            key: param["value"] for key, param in self.DEFAULT_HYPERPARAMS.items()
-        }
-        self.hparams.update(hparams)
-
         # Construct the MLP architecture
-        in_channels = len(self.hparams["node_features"])
+        in_channels = len(hparams["node_features"])
 
         self.network = make_mlp(
             in_channels,
-            [self.hparams["emb_hidden"]] * self.hparams["nb_layer"]
-            + [self.hparams["emb_dim"]],
-            hidden_activation=self.hparams["activation"],
+            [hparams["emb_hidden"]] * hparams["nb_layer"] + [hparams["emb_dim"]],
+            hidden_activation=hparams["activation"],
             output_activation=None,
             layer_norm=True,
         )
+
+        self.dataset_class = GraphDataset
+        self.use_pyg = True
+        self.save_hyperparameters(hparams)
 
     def forward(self, x):
         x_out = self.network(x)
@@ -126,32 +95,11 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         return DataLoader(self.testset, batch_size=1, num_workers=num_workers)
 
     def predict_dataloader(self):
-        self.datasets = []
-        dataloaders = []
-        for i, (data_name, data_num) in enumerate(
-            zip(["trainset", "valset", "testset"], self.hparams["data_split"])
-        ):
-            if data_num > 0:
-                dataset = self.dataset_class(
-                    self.hparams["input_dir"],
-                    data_name,
-                    data_num,
-                    "predict",
-                    self.hparams,
-                )
-                self.datasets.append(dataset)
-                num_workers = (
-                    16
-                    if (
-                        "num_workers" not in self.hparams
-                        or self.hparams["num_workers"] is None
-                    )
-                    else self.hparams["num_workers"][i]
-                )
-                dataloaders.append(
-                    DataLoader(dataset, batch_size=1, num_workers=num_workers)
-                )
-        return dataloaders
+        return [
+            self.train_dataloader(),
+            self.val_dataloader(),
+            self.test_dataloader(),
+        ]
 
     def configure_optimizers(self):
         optimizer = [
@@ -265,15 +213,14 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         return d
 
-    # def training_step(self, batch, batch_idx):
-    def training_step(self, batch: Data, batch_idx: int) -> torch.Tensor:
+    def training_step(self, batch, batch_idx):
         """
         Args:
             batch (``list``, required): A list of ``torch.tensor`` objects
             batch (``int``, required): The index of the batch
 
         Returns:
-            ``torch.Tensor``: The loss function as a tensor
+            ``torch.tensor`` The loss function as a tensor
         """
 
         batch.edge_index, embedding = self.get_training_edges(batch)
@@ -369,10 +316,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         return self.weighted_hinge_loss(truth, d, weights)
 
-    # def weighted_hinge_loss(self, truth, d, weights):
-    def weighted_hinge_loss(
-        self, truth: torch.Tensor, d: torch.Tensor, weights: torch.Tensor
-    ) -> torch.Tensor:
+    def weighted_hinge_loss(self, truth, d, weights):
         """
         Calculates the weighted hinge loss
 
@@ -381,11 +325,11 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         Weights below 0 are treated as false, such that background true edges can be treated as false edges. The same behavior is used in calculating metrics.
 
         Args:
-            truth (``torch.Tensor``, required): The truth tensor of composed of 0s and 1s, of shape (E,)
-            d (``torch.Tensor``, required): The distance tensor between nodes at edges[0] and edges[1] of shape (E,)
-            weights (``torch.Tensor``, required): The weight tensor of shape (E,)
+            truth (``torch.tensor``, required): The truth tensor of composed of 0s and 1s, of shape (E,)
+            d (``torch.tensor``, required): The distance tensor between nodes at edges[0] and edges[1] of shape (E,)
+            weights (``torch.tensor``, required): The weight tensor of shape (E,)
         Returns:
-            ``torch.Tensor``: The weighted hinge loss mean as a tensor
+            ``torch.tensor`` The weighted hinge loss mean as a tensor
         """
 
         negative_mask = ((truth == 0) & (weights != 0)) | (weights < 0)
@@ -497,23 +441,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         """
         return self.shared_evaluation(batch, self.hparams["r_train"], 1000)
 
-    def optimizer_step(
-        self,
-        epoch,
-        batch_idx,
-        optimizer,
-        optimizer_idx,
-        optimizer_closure=None,
-        on_tpu=False,
-        using_native_amp=False,
-        using_lbfgs=False,
-    ):
-        """
-        Use this to manually enforce warm-up. In the future, this may become built-into PyLightning
-        """
-        logging.info(f"Optimizer step for batch {batch_idx}")
+    def on_before_optimizer_step(self, optimizer, *args, **kwargs):
         # warm up lr
-        if (self.hparams["warmup"] is not None) and (
+        if self.hparams.get("warmup", 0) and (
             self.trainer.current_epoch < self.hparams["warmup"]
         ):
             lr_scale = min(
@@ -522,11 +452,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_scale * self.hparams["lr"]
 
-        # update params
-        optimizer.step(closure=optimizer_closure)
-        optimizer.zero_grad()
-
-        logging.info(f"Optimizer step done for batch {batch_idx}")
+        # after reaching minimum learning rate, stop LR decay
+        for pg in optimizer.param_groups:
+            pg["lr"] = max(pg["lr"], self.hparams.get("min_lr", 0))
 
     def predict_step(self, batch, batch_idx, dataloader_idx=0):
         """
@@ -545,7 +473,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         if self.hparams["undirected"]:
             self.remove_duplicate_edges(batch)
 
-        dataset = self.datasets[dataloader_idx]
+        dataset = self.predict_dataloader()[dataloader_idx].dataset
         dataset.unscale_features(batch)
         datatype = dataset.data_name
 
@@ -554,11 +482,14 @@ class MetricLearning(GraphConstructionStage, LightningModule):
     def save_graph(self, event, datatype):
         event.config.append(self.hparams)
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
+
+        # event.event_id might be of format [event_id] in which case convert to str
+        event_id = (
+            event.event_id[0] if isinstance(event.event_id, list) else event.event_id
+        )
         torch.save(
             event.cpu(),
-            os.path.join(
-                self.hparams["stage_dir"], datatype, f"event{event.event_id}.pyg"
-            ),
+            os.path.join(self.hparams["stage_dir"], datatype, f"event{event_id}.pyg"),
         )
 
     def remove_duplicate_edges(self, event):
