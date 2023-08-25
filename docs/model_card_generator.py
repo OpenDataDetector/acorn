@@ -1,4 +1,5 @@
 import torch
+import os
 
 def load_model_and_hyperparameters(checkpoint_path):
     checkpoint = torch.load(checkpoint_path)
