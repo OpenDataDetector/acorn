@@ -45,10 +45,22 @@ from gnn4itk_cf.utils.mapping_utils import get_condition_lambda
 
 class GraphConstructionStage:
     def __init__(self):
+        """
+        The constructor for the graph construction stage. This is the base class for the metric learning and module map stages.
+
+        The following parameters are common to both stages.
+
+        Args:
+            input_dir (str, required): The path to the directory containing the input data in `trainset`, `valset` and `testset` subdirectories.
+            stage_dir (str, required): The path to the directory where the output of the stage will be saved.
+            data_split (list, required): The list of integers specifying the number of events to use for training, validation and testing respectively.
+            project (str, optional): The name of the project. This is used to name the logging directory
+            weighting (list, required): The list of weighting schemes to use for the training. The default is to weight
+                all fake edges by 1 and all true edges by 0. Adding entries to the list will add weightings to true edges. See weighting functions for more details.
+            hard_cuts (list, optional): The list of hard cuts to apply to the dataset, meaning all nodes outside those bounds are removed.
+                E.g. pt: [1000, inf], which will remove all hits below 1000MeV. The default is to apply no cuts
+        """
         super().__init__()
-        """
-        Initialise the Lightning Module that can scan over different GNN training regimes
-        """
 
         self.trainset, self.valset, self.testset = None, None, None
         self.use_pyg = (

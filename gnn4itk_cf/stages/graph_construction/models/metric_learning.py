@@ -33,11 +33,54 @@ from gnn4itk_cf.utils import (
 
 
 class MetricLearning(GraphConstructionStage, LightningModule):
-    def __init__(self, hparams):
+    def __init__(
+        self,
+        node_features: list = ["r", "phi", "z"],
+        node_scales: list = [1000, 3.14, 1000],
+        emb_hidden: int = 1024,
+        nb_layer: int = 4,
+        emb_dim: int = 12,
+        activation: str = "Tanh",
+        randomisation: float = 1,
+        points_per_batch: int = 50000,
+        r_train: float = 0.1,
+        knn: int = 100,
+        knn_val: int = 500,
+        warmup: int = 5,
+        margin: float = 0.1,
+        lr: float = 0.01,
+        factor: float = 0.7,
+        patience: int = 10,
+        max_epochs: int = 100,
+        metric_to_monitor: str = "f1",
+        metric_mode: str = "max",
+        **kwargs,
+    ):
+        """
+        The Metric Learning Lightning Module, to be used in the Graph Construction Stage
+
+        Args:
+            node_features (list, optional): The node features to use (default: ``["r", "phi", "z"]``)
+            node_scales (list, optional): The scales to apply to each node feature (default: ``[1000, 3.14, 1000]``)
+            emb_hidden (int, optional): The hidden dimension of the embedding network (default: ``1024``)
+            nb_layer (int, optional): The number of layers in the embedding network (default: ``4``)
+            emb_dim (int, optional): The output dimension of the embedding (default: ``12``)
+            activation (str, optional): The activation function to use in the embedding network (default: ``"Tanh"``)
+            randomisation (float, optional): The factor of randomised edges to create in the training loop (default: ``1``)
+            points_per_batch (int, optional): The number of points to use in each batch (default: ``50000``)
+            r_train (float, optional): The radius of the nearest neighbor graph in training (default: ``0.1``)
+            knn (int, optional): The number of nearest neighbors to use in training (maximum) (default: ``100``)
+            knn_val (int, optional): The number of nearest neighbors to use in validation (maximum) (default: ``500``)
+            warmup (int, optional): The number of epochs to linearly increase the learning rate (default: ``5``)
+            margin (float, optional): The margin for the hinge loss (default: ``0.1``)
+            lr (float, optional): The initial learning rate (default: ``0.01``)
+            factor (float, optional): The factor to reduce the learning rate by in each after each set of [patience] epochs (default: ``0.7``)
+            patience (int, optional): The number of epochs to wait before reducing the learning rate (default: ``10``)
+            max_epochs (int, optional): The maximum number of epochs to train for (default: ``100``)
+            metric_to_monitor (str, optional): The metric to monitor for early stopping (default: ``"f1"``)
+            metric_mode (str, optional): The mode for the metric to monitor. Can be 'min' or 'max' (default: ``"max"``)
+        """
         super().__init__()
-        """
-        Initialise the Lightning Module that can scan over different embedding training regimes
-        """
 
         # Construct the MLP architecture
         in_channels = len(hparams["node_features"])
