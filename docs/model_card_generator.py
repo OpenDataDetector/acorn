@@ -1,0 +1,23 @@
+import torch
+
+def load_model_and_hyperparameters(checkpoint_path):
+    checkpoint = torch.load(checkpoint_path)
+    hyperparameters = checkpoint.hparams
+    return hyperparameters
+
+def generate_model_card(checkpoint_path, model_cards_file):
+    hyperparameters = load_model_and_hyperparameters(checkpoint_path)
+    model_card = f"## Model Card for {checkpoint_path}\n"
+    for key, value in hyperparameters.items():
+        model_card += f"- {key}: {value}\n"
+    model_card += "\n"  # Add an extra newline to separate the cards
+    model_cards_file.write(model_card)
+
+model_store_path = "./ModelStore"
+
+with open("ModelCards.md", "w") as model_cards_file:
+    model_cards_file.write("# Model Cards\n")  # Write the header
+    for checkpoint in os.listdir(model_store_path):
+        if checkpoint.endswith(".ckpt"):
+            generate_model_card(os.path.join(model_store_path, checkpoint), model_cards_file)
+

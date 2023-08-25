@@ -37,6 +37,7 @@ nav:
   - Preprocessing: 'preprocessing.md'
   - Training: 'training.md'
   - Evaluation: 'evaluation.md'
+  - Model Cards: 'ModelCards.md'
 
 plugins:
     - search
