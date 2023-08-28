@@ -1,5 +1,6 @@
 import torch
 import os
+import mkdocs_gen_files
 
 
 def load_model_and_hyperparameters(checkpoint_path):
@@ -19,16 +20,28 @@ def generate_model_card(checkpoint_path, model_cards_file):
 
 model_store_path = "./model_store"
 
-print(os.listdir("."))
+print("Current dir:", os.listdir("."))
+print("Model store dir:", os.listdir(model_store_path))
 
-with open("docs/ModelCards.md", "w") as model_cards_file:
+checkpoints = [
+    checkpoint
+    for root, dirs, files in os.walk(model_store_path)
+    for checkpoint in files
+    if checkpoint.endswith(".ckpt")
+]
+
+print("Checkpoints:", checkpoints)
+
+all_files = [
+    os.path.join(root, name)
+    for root, dirs, files in os.walk(model_store_path)
+    for name in files
+]
+print("All files:", all_files)
+
+
+with mkdocs_gen_files.open("docs/ModelCards.md", "w") as model_cards_file:
     model_cards_file.write("# Model Cards\n")  # Write the header
-    checkpoints = [
-        checkpoint
-        for root, dirs, files in os.walk(model_store_path)
-        for checkpoint in files
-        if checkpoint.endswith(".ckpt")
-    ]
     for checkpoint in checkpoints:
         print("Generating", checkpoint)
         generate_model_card(
