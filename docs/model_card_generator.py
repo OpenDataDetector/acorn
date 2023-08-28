@@ -4,7 +4,7 @@ import mkdocs_gen_files
 
 
 def load_model_and_hyperparameters(checkpoint_path):
-    checkpoint = torch.load(checkpoint_path)
+    checkpoint = torch.load(checkpoint_path, map_location=torch.device("cpu"))
     print(checkpoint)
     return checkpoint.hparams
 
