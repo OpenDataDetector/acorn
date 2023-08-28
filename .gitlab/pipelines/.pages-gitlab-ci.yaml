@@ -6,7 +6,6 @@ before_script:
   - cat .gitmodules
   - git submodule update --init --recursive
 
-
 pages:
   image: python:3.11.2
   stage: pages
