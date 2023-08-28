@@ -36,5 +36,5 @@ with mkdocs_gen_files.open("docs/ModelCards.md", "w") as model_cards_file:
                     generate_model_card(model_type, checkpoint_path, model_cards_file)
 
 print("Model Cards generated successfully!")
-os.listdir(".")  # This is to check if the file has been generated
-os.listdir("docs")  # This is to check if the file has been generated
+print(os.listdir("."))  # This is to check if the file has been generated
+print(os.listdir("docs"))  # This is to check if the file has been generated
