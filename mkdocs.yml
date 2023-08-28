@@ -45,8 +45,8 @@ plugins:
         enable_creation_date: true
         type: date
     - gen-files:
-      scripts:
-        - docs/model_card_generator.py  # or any other name or path
+        scripts:
+          - docs/model_card_generator.py  # or any other name or path
 
 markdown_extensions:
     - admonition

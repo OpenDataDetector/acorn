@@ -1,11 +1,3 @@
-# before_script:
-#   - git submodule sync --recursive
-#   - cat .gitmodules
-#   - echo "GIT_SUBMODULE_TOKEN ${GIT_SUBMODULE_TOKEN}"
-#   - sed -i "s/https:\/\/\(.*\)/https:\/\/${GIT_SUBMODULE_TOKEN}@\1/g" .gitmodules
-#   - cat .gitmodules
-#   - git submodule update --init --recursive
-
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
   GIT_SUBMODULE_UPDATE_FLAGS: --remote --jobs 4
