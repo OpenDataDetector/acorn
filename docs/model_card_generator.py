@@ -23,27 +23,24 @@ model_store_path = "./model_store"
 print("Current dir:", os.listdir("."))
 print("Model store dir:", os.listdir(model_store_path))
 
-checkpoints = [
-    checkpoint
-    for root, dirs, files in os.walk(model_store_path)
-    for checkpoint in files
-    if checkpoint.endswith(".ckpt")
-]
+# Initialize an empty list to store the full paths to the checkpoint files
+checkpoints = []
+
+# Walk through the model store directory to find all .ckpt files
+for root, dirs, files in os.walk(model_store_path):
+    for checkpoint in files:
+        if checkpoint.endswith(".ckpt"):
+            full_checkpoint_path = os.path.join(
+                root, checkpoint
+            )  # Construct the full path
+            checkpoints.append(full_checkpoint_path)  # Append the full path to the list
 
 print("Checkpoints:", checkpoints)
 
-all_files = [
-    os.path.join(root, name)
-    for root, dirs, files in os.walk(model_store_path)
-    for name in files
-]
-print("All files:", all_files)
-
-
 with mkdocs_gen_files.open("docs/ModelCards.md", "w") as model_cards_file:
     model_cards_file.write("# Model Cards\n")  # Write the header
-    for checkpoint in checkpoints:
-        print("Generating", checkpoint)
+    for full_checkpoint_path in checkpoints:
+        print("Generating", full_checkpoint_path)
         generate_model_card(
-            os.path.join(model_store_path, checkpoint), model_cards_file
-        )
+            full_checkpoint_path, model_cards_file
+        )  # Pass the full path to the function
