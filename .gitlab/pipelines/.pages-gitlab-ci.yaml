@@ -1,6 +1,8 @@
 before_script:
   - git submodule sync --recursive
-  - sed -i 's/git@\(.*\):\(.*\)/https:\/\/gitlab-ci-token:${glpat-Gy5eoxR6z7Vk4KRt6xsy}@\1\/\2/g' .gitmodules
+  - cat .gitmodules
+  - sed -i 's/git@\(.*\):\(.*\)/https:\/\/gitlab-ci-token:${GIT_SUBMODULE_TOKEN}@\1\/\2/g' .gitmodules
+  - cat .gitmodules
   - git submodule update --init --recursive
 
 pages:
