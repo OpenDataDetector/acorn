@@ -5,7 +5,6 @@ import mkdocs_gen_files
 
 def load_model_and_hyperparameters(checkpoint_path):
     checkpoint = torch.load(checkpoint_path, map_location=torch.device("cpu"))
-    print(checkpoint)
     return checkpoint["hyper_parameters"]
 
 
@@ -35,3 +34,7 @@ with mkdocs_gen_files.open("docs/ModelCards.md", "w") as model_cards_file:
                 if checkpoint.endswith(".ckpt"):
                     checkpoint_path = os.path.join(model_type_path, checkpoint)
                     generate_model_card(model_type, checkpoint_path, model_cards_file)
+
+print("Model Cards generated successfully!")
+os.listdir(".")  # This is to check if the file has been generated
+os.listdir("docs")  # This is to check if the file has been generated
