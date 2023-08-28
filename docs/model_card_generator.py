@@ -25,8 +25,6 @@ def generate_model_card(model_type, checkpoint_path, model_cards_file):
 
 model_store_path = "./model_store"
 
-print("Current dir:", os.listdir("."))
-print("Model store dir:", os.listdir(model_store_path))
 
 with mkdocs_gen_files.open("model_cards.md", "w") as model_cards_file:
     model_cards_file.write("# Model Cards\n")  # Write the header
@@ -39,5 +37,3 @@ with mkdocs_gen_files.open("model_cards.md", "w") as model_cards_file:
                     generate_model_card(model_type, checkpoint_path, model_cards_file)
 
 print("Model Cards generated successfully!")
-print(os.listdir("."))  # This is to check if the file has been generated
-print(os.listdir("docs"))  # This is to check if the file has been generated
