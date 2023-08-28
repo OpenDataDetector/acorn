@@ -25,7 +25,7 @@ model_store_path = "./model_store"
 print("Current dir:", os.listdir("."))
 print("Model store dir:", os.listdir(model_store_path))
 
-with mkdocs_gen_files.open("docs/ModelCards.md", "w") as model_cards_file:
+with mkdocs_gen_files.open("ModelCards.md", "w") as model_cards_file:
     model_cards_file.write("# Model Cards\n")  # Write the header
     for model_type in os.listdir(model_store_path):
         model_type_path = os.path.join(model_store_path, model_type)
