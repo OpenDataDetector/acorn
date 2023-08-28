@@ -1,6 +1,8 @@
 <div align="center">
 
-# Common Framework for GNN4ITk Project
+<!-- Add the logo, which is in branch DM_acorn_transition, directory docs/media -->
+
+<img src="docs/media/gnn4itk_logo.png" width="400px">
 
 [![Static Badge](https://img.shields.io/badge/documentation-blue)](https://atlas-gnn-tracking.docs.cern.ch/)  [![pipeline status](https://gitlab.cern.ch/gnn4itkteam/commonframework/badges/dev/pipeline.svg)](https://gitlab.cern.ch/gnn4itkteam/commonframework/-/commits/dev) [![coverage report](https://gitlab.cern.ch/gnn4itkteam/commonframework/badges/dev/coverage.svg)](https://gitlab.cern.ch/gnn4itkteam/commonframework/-/commits/dev)
 
