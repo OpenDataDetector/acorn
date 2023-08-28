@@ -6,6 +6,10 @@
 #   - cat .gitmodules
 #   - git submodule update --init --recursive
 
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+  GIT_SUBMODULE_FORCE_HTTPS: "true"
+
 pages:
   image: python:3.11.2
   stage: pages
