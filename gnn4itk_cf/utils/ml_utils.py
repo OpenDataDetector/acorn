@@ -71,8 +71,9 @@ def get_optimizers(parameters, hparams):
                 parameters,
                 lr=(hparams["lr"]),
                 eps=hparams.get("eps", 1e-08),
-                betas=hparams.get("betas", (0.9, 0.999)),
-                amsgrad=True,
+                betas=(hparams.get("beta1", 0.9), hparams.get("beta2", 0.999)),
+                amsgrad=hparams.get("amsgrad", False),
+                weight_decay=hparams.get("weight_decay", 0),
             )
         ]
     elif hparams["optimizer"] == "SGD":
@@ -83,6 +84,7 @@ def get_optimizers(parameters, hparams):
                 momentum=hparams.get("momentum", 0.9),
                 dampening=0,
                 weight_decay=0,
+                nesterov=True,
             )
         ]
     elif hparams["optimizer"] == "Adam":
@@ -91,7 +93,7 @@ def get_optimizers(parameters, hparams):
                 parameters,
                 lr=(hparams["lr"]),
                 eps=hparams.get("eps", 1e-08),
-                betas=hparams.get("betas", (0.9, 0.999)),
+                betas=(hparams.get("beta1", 0.9), hparams.get("beta2", 0.999)),
                 amsgrad=hparams.get("amsgrad", False),
                 weight_decay=hparams.get("weight_decay", 0),
             )
