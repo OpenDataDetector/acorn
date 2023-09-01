@@ -20,11 +20,12 @@ import numpy as np
 import torch
 from tqdm import tqdm
 import time
-try:
-    import cudf
-except ImportError:
-    logging.warning("cuDF not found, using pandas instead")
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+# try:
+#     import cudf
+# except ImportError:
+#     logging.warning("cuDF not found, using pandas instead")
+# device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+device = "cpu"
 
 # Local imports
 from ..graph_construction_stage import GraphConstructionStage
@@ -39,7 +40,8 @@ class PyModuleMap(GraphConstructionStage):
         self.hparams = hparams
         self.use_pyg = True
         self.use_csv = True
-        self.gpu_available = torch.cuda.is_available()
+        # self.gpu_available = torch.cuda.is_available()
+        self.gpu_available = False
 
     def load_module_map(self):
         """
@@ -49,7 +51,7 @@ class PyModuleMap(GraphConstructionStage):
         names = ["mid_1","mid_2","mid_3","occurence","z0max_12","z0min_12","dphimax_12","dphimin_12","phiSlopemax_12","phiSlopemin_12","detamax_12","detamin_12","z0max_23","z0min_23","dphimax_23","dphimin_23","phiSlopemax_23","phiSlopemin_23","detamax_23","detamin_23","diff_dzdr_max","diff_dzdr_min","diff_dydx_max","diff_dydx_min"]
         self.MM = pd.read_csv(self.hparams["module_map_path"],names=names,header=None, delim_whitespace=True)
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features(self.MM)
-        
+
         if self.gpu_available:
             self.MM_1 = cudf.from_pandas(self.MM_1)
             self.MM_2 = cudf.from_pandas(self.MM_2)
@@ -65,7 +67,7 @@ class PyModuleMap(GraphConstructionStage):
         logging.info(f"Building graphs for {data_name}")
 
         for graph, _, truth in tqdm(dataset):
-            
+
             if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
                 continue
 
@@ -82,13 +84,13 @@ class PyModuleMap(GraphConstructionStage):
 
             doublet_edges_1 = self.get_doublet_edges(hits, merged_hits_1, "mid", "mid_1", first_doublet=True)
             doublet_edges_1 = doublet_edges_1[["hid_1", "hid_2", "mid_1", "mid_2", "mid_3", "x_1", "x_2", "y_1", "y_2", "r_1", "r_2", "z_1", "z_2"]]
-            
+
             # print(f"Time to get doublet edges: {time.time() - start_time}")
 
             doublet_edges_2 = self.get_doublet_edges(hits, merged_hits_2, "mid", "mid_3", first_doublet=False)
             doublet_edges_2 = doublet_edges_2[["hid_1", "hid_2", "mid_1", "mid_2", "mid_3", "x_2", "y_2", "r_2", "z_2"]].rename(columns={"hid_1": "hid_2", "hid_2": "hid_3", "x_2": "x_3", "y_2": "y_3", "r_2": "r_3", "z_2": "z_3"})
             doublet_edges_2 = doublet_edges_2.merge(self.MM_triplet, how="inner", left_on=["mid_1", "mid_2", "mid_3"], right_on=["mid_1", "mid_2", "mid_3"])
-            
+
             # print(f"Time to get doublet edges 2: {time.time() - start_time}")
 
             triplet_edges = doublet_edges_1.merge(doublet_edges_2, how="inner", left_on=["mid_1", "hid_2", "mid_3"], right_on=["mid_1", "hid_2", "mid_3"], suffixes=("_1", "_2"))
@@ -154,10 +156,10 @@ class PyModuleMap(GraphConstructionStage):
             # print(f"Memory usage c: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
             # Delete everything
             del subset_edges
-        
+
         # print(f"Memory usage 2: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
 
-        
+
 
         return cudf.concat(doublet_edges) if isinstance(doublet_edges[0], cudf.DataFrame) else pd.concat(doublet_edges)
 
@@ -177,7 +179,7 @@ class PyModuleMap(GraphConstructionStage):
         return MM_ids_1, MM_ids_2, MM_triplet
 
     def get_deltas(self, hits):
-    
+
         delta_eta = hits.eta_1 - hits.eta_2
         delta_z = hits.z_2 - hits.z_1
         delta_r = hits.r_2 - hits.r_1
@@ -188,12 +190,12 @@ class PyModuleMap(GraphConstructionStage):
         z0 = hits.z_1 - (hits.r_1 * delta_z / delta_r)
 
         phi_slope = delta_phi / delta_r
-        
+
         return delta_eta, delta_phi, z0, phi_slope
 
     @staticmethod
     def reset_angle(angles):
-    
+
         angles[angles > np.pi] = angles[angles > np.pi] - 2*np.pi
         angles[angles < -np.pi] = angles[angles < -np.pi] + 2*np.pi
 
@@ -271,5 +273,5 @@ class PyModuleMap(GraphConstructionStage):
 
     @property
     def batch_size(self):
-        
+
         return self.hparams["batch_size"] if "batch_size" in self.hparams else int(1e6)

@@ -86,8 +86,8 @@ def get_optimizers(parameters, hparams):
                     factor=hparams["factor"],
                     patience=hparams["patience"],
                     verbose=True,),
-                "interval": "epoch",
-                "frequency": 1,
+                "interval": "step",
+                "frequency": 500,
                 "monitor": hparams["metric_to_monitor"]}]
         elif scheduler == "CosineAnnealingWarmRestarts":
             scheduler = [{
