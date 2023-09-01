@@ -75,15 +75,6 @@ def get_trainer(config, default_root_dir):
     metric_to_monitor = config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
     metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
 
-    checkpoint_callback = ModelCheckpoint(
-        dirpath=os.path.join(config["stage_dir"], "artifacts"),
-        filename='best',
-        monitor=metric_to_monitor,
-        mode=metric_mode,
-        save_top_k=1,
-        save_last=True
-    )
-
     job_id = (
         os.environ["SLURM_JOB_ID"]
         if "SLURM_JOB_ID" in os.environ and "SLURM_JOB_QOS" in os.environ and "interactive" not in os.environ["SLURM_JOB_QOS"] and "jupyter" not in os.environ["SLURM_JOB_QOS"]

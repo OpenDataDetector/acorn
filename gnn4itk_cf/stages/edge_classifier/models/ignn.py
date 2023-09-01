@@ -347,6 +347,7 @@ class RecurrentIGNN(EdgeClassifierStage):
         x0 = x
         e0 = e
 
+        edge_scores = []
         # Loop over iterations of edge and node networks
         for node_net, edge_net in zip(self.node_networks, self.edge_networks):
             x_core = torch.concat([x0, x], dim=-1)
@@ -354,5 +355,7 @@ class RecurrentIGNN(EdgeClassifierStage):
 
             x = checkpoint(node_net, x_core, e_core, edge_index)
             e = checkpoint(edge_net, x_core, e_core, edge_index)
+            edge_scores.append(self.output_step(e))
 
-        return self.output_step(e)
+        # return self.output_step(e)
+        return edge_scores

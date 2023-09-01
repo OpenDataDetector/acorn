@@ -150,7 +150,7 @@ class EdgeClassifierStage(LightningModule):
         return loss
 
 
-    def loss_function(self, output, batch):
+    def loss_function_oneoutput(self, output, batch):
         """
         Applies the loss function to the output of the model and the truth labels.
         To balance the positive and negative contribution, simply take the means of each separately.
@@ -171,6 +171,19 @@ class EdgeClassifierStage(LightningModule):
         )
 
         return positive_loss + negative_loss
+
+    def loss_function(self, outputs, batch):
+        negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
+        positive_mask = (batch.y == 1) & (batch.weights > 0)
+        losses = [
+            F.binary_cross_entropy_with_logits(
+                output[negative_mask], torch.zeros_like(output[negative_mask]), weight=batch.weights[negative_mask].abs()
+            ) + F.binary_cross_entropy_with_logits(
+                output[positive_mask], torch.ones_like(output[positive_mask]), weight=batch.weights[positive_mask].abs()
+            )
+            for output in outputs
+        ]
+        return torch.stack(losses).mean()
 
     def shared_evaluation(self, batch, batch_idx):
         # with torch.autocast(device_type=self.device_type, dtype=self._dtype):
@@ -196,6 +209,8 @@ class EdgeClassifierStage(LightningModule):
 
 
     def log_metrics(self, output, all_truth, target_truth, loss, stage="val"):
+        if isinstance(output, list):
+            output = output[-1]
 
         preds = torch.sigmoid(output) > self.hparams["edge_cut"]
 
@@ -216,8 +231,8 @@ class EdgeClassifierStage(LightningModule):
         total_pur = all_true_positive / edge_positive
         current_lr = self.optimizers().param_groups[0]["lr"]
         common_options = {
-            "on_step": False,
-            "on_epoch": True,
+            "on_step": True,
+            "on_epoch": False,
             "logger": True,
             "batch_size": 1,
             "sync_dist": True,
@@ -256,7 +271,8 @@ class EdgeClassifierStage(LightningModule):
         3. Append the stage config to the `config` attribute of the graph
         """
         dataset = self.datasets[dataloader_idx]
-        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{batch.event_id[0]}.pyg")):
+        event_id = int(batch.event_id[0][0][0])
+        if os.path.exists(os.path.join(self.hparams["stage_dir"], dataset.data_name , f"event{event_id:09d}.pyg")):
             return
 
         output = self(batch) if not hasattr(self, "memory_robust_eval") \
@@ -265,6 +281,8 @@ class EdgeClassifierStage(LightningModule):
         self.save_edge_scores(batch, output, dataset)
 
     def save_edge_scores(self, event, output, dataset):
+        if isinstance(output, list):
+            output = output[-1]
 
         event.scores = torch.sigmoid(output)
         if "undirected" in self.hparams and self.hparams["undirected"]:
@@ -276,7 +294,8 @@ class EdgeClassifierStage(LightningModule):
 
         datatype = dataset.data_name
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
-        torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event.event_id[0]}.pyg"))
+        event_id = int(event.event_id[0][0][0])
+        torch.save(event.cpu(), os.path.join(self.hparams["stage_dir"], datatype, f"event{event_id:09d}.pyg"))
 
     def remove_duplicate_edges(self, event):
         """
