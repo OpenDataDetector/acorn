@@ -1,17 +1,21 @@
 stage: edge_classifier
 model: RecurrentIGNN
 
-input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/filtering_permuInv_v1
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/RecurrentIGNN_v1
+# input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/filtering_permuInv_v1
+# stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/RecurrentIGNN_v2
+
+input_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/gfilter_13810901_epoch360
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/Results/Training/v1/RecurrentIGNN_v3
+
 project: GNN
-gpus: 4
-nodes: 10
+gpus: 1
+nodes: 1
 # strategy: "deepspeed_stage_2_offload"
 precision: "bf16"
 
 # Dataset parameters
-data_split: [7000, 50, 5]
-# data_split: [1, 1, 1]
+data_split: [7000, 10, 10]
+# data_split: [70, 5, 1]
 remove_large_graphs_for_training: False
 max_num_edges: 8_000_000
 
@@ -19,10 +23,10 @@ weighting:
   - weight: 1.
     conditions:
       y: False
-  - weight: 0.
+  - weight: 1.
     conditions:
       y: True
-  - weight: 5.
+  - weight: 1.
     conditions:
       y: True
       pt: [900., .inf]
@@ -38,8 +42,6 @@ hard_cuts:
 input_cut: 0.57
 edge_cut: 0.5
 undirected: False
-# node_features: [r, phi, z]
-# node_scales:   [1000, 3.14, 3000]
 node_features: [r,    phi,  z, count_1, charge_count_1, loc_eta_1, loc_phi_1, localDir0_1, localDir1_1, localDir2_1, glob_eta_1, glob_phi_1, eta_angle_1, phi_angle_1, count_2, charge_count_2, loc_eta_2, loc_phi_2, localDir0_2, localDir1_2, localDir2_2, glob_eta_2, glob_phi_2, eta_angle_2, phi_angle_2]
 node_scales:   [1000, 3.14, 3000, 2, 12, 1, 3.14, 1, 1, 1, 1, 3.14, 3, 1, 2, 12, 1, 3.14, 1, 1, 1, 1, 3.14, 3, 1]
 hidden: 64
@@ -58,12 +60,12 @@ node_net_recurrent: True
 
 # Training parameters
 warmup: 0
-warmup_batches: 500
-lr: 0.0004
-lr_weight_decay: 0.0001
-factor: 0.95
-patience: 2
-max_epochs: 100
+warmup_batches: 0
+lr: 0.0001
+lr_weight_decay: 0.01
+factor: 0.90
+patience: 2000
+max_epochs: 10
 scheduler: ReduceLROnPlateau
-metric_to_monitor: validate/auc
+metric_to_monitor: train/auc
 metric_mode: max
