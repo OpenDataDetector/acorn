@@ -216,20 +216,40 @@ class EdgeClassifierStage(LightningModule):
         optimizer, scheduler = get_optimizers(self.parameters(), self.hparams)
         return optimizer, scheduler
 
+    # def training_step(self, batch, batch_idx):
+    #     if self.hparams.get("automatic_optimization", True):
+    #         output = self(batch)
+    #         loss = self.loss_function(output, batch)
+    #     else:
+    #         opt = self.optimizers()
+    #         for _ in range(int(1 / self.hparams.get("batch_size_factor", 1.0))):
+    #             output = self(batch)
+    #             loss = self.loss_function(output, batch)
+    #             opt.zero_grad()
+    #             self.manual_backward(loss)
+    #             opt.step()
+
+    #     return loss
+
     def training_step(self, batch, batch_idx):
-        if self.hparams.get("automatic_optimization", True):
+        """
+        An altered training step to handle both the loss backprop, but also to calculate
+        the noise scale
+        """
+
+        # If automatic_optimization, or batch_size_factor is 1.0, then just do the normal training step
+        if self.hparams.get("automatic_optimization", True) or (
+            self.hparams.get("batch_size_factor", 1.0) == 1.0
+        ):
             output = self(batch)
             loss = self.loss_function(output, batch)
-        else:
-            opt = self.optimizers()
-            for _ in range(int(1 / self.hparams.get("batch_size_factor", 1.0))):
-                output = self(batch)
-                loss = self.loss_function(output, batch)
-                opt.zero_grad()
-                self.manual_backward(loss)
-                opt.step()
+            return loss
 
-        return loss
+        # Otherwise, do the loop over optimization steps manually
+        # But also calculate the noise scale, which requires both the
+        # Batch-level loss gradient and the minibatch-level loss gradient
+        else:
+            raise NotImplementedError
 
     def loss_function(self, output, batch):
         torch.autograd.set_detect_anomaly(True)
@@ -244,6 +264,7 @@ class EdgeClassifierStage(LightningModule):
             "The batch does not have a truth label. Please ensure the batch has a `y`"
             " attribute."
         )
+
         assert hasattr(batch, "weights"), (
             "The batch does not have a weighting label. Please ensure the batch"
             " weighting is handled in preprocessing."
@@ -255,21 +276,6 @@ class EdgeClassifierStage(LightningModule):
                 random_mask = (
                     torch.rand(batch.y.shape[0]) < self.hparams["batch_size_factor"]
                 )
-            elif self.hparams.get("batch_size_scheme", "random") == "tracks":
-                raise NotImplementedError
-            elif self.hparams.get("batch_size_scheme", "random") == "phi":
-                # Get the phi values of each edges in output
-                edge_phi = batch.phi[batch.edge_index[0]]
-                # Randomly select a segment of phi between -1 and 1, and select all edges within delta_phi=batch_size_factor
-                random_phi = torch.rand(1, device=edge_phi.device) * 2 - 1
-                random_mask = (
-                    (edge_phi > random_phi - self.hparams["batch_size_factor"] / 2)
-                    & (edge_phi < random_phi + self.hparams["batch_size_factor"] / 2)
-                ).squeeze()
-            else:
-                raise NotImplementedError
-        else:
-            random_mask = torch.ones(batch.y.shape[0], dtype=torch.bool)
 
         output_minibatch = output[random_mask]
         batch.y_minibatch = batch.y[random_mask]
