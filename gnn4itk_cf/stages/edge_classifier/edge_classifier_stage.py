@@ -26,6 +26,8 @@ from class_resolver import ClassResolver
 from gnn4itk_cf.stages.track_building.utils import rearrange_by_distance
 from gnn4itk_cf.utils.mapping_utils import get_directed_prediction
 from gnn4itk_cf.utils import eval_utils
+from .noise_scale import NoiseScaleCallback
+from .utils import get_grad
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -53,6 +55,10 @@ class EdgeClassifierStage(LightningModule):
         """
         torch.manual_seed(42)
         self.automatic_optimization = hparams.get("automatic_optimization", True)
+        self.noise_scale_callback = NoiseScaleCallback(
+            bs=self.hparams.get("batch_size", 64), N=10, max_steps=100000
+        )
+        self.noise_scale_callback.initialize()
         self.save_hyperparameters(hparams)
 
         # Assign hyperparameters
@@ -236,20 +242,32 @@ class EdgeClassifierStage(LightningModule):
         An altered training step to handle both the loss backprop, but also to calculate
         the noise scale
         """
+        output = self(batch)
+        loss = self.loss_function(output, batch)
 
-        # If automatic_optimization, or batch_size_factor is 1.0, then just do the normal training step
-        if self.hparams.get("automatic_optimization", True) or (
-            self.hparams.get("batch_size_factor", 1.0) == 1.0
-        ):
-            output = self(batch)
-            loss = self.loss_function(output, batch)
-            return loss
+        # Zero gradients
+        optimizer = self.optimizers()
+        optimizer.zero_grad()
 
-        # Otherwise, do the loop over optimization steps manually
-        # But also calculate the noise scale, which requires both the
-        # Batch-level loss gradient and the minibatch-level loss gradient
-        else:
-            raise NotImplementedError
+        # Compute gradients for the minibatch
+        self.manual_backward(loss)
+        minibatch_grad = get_grad(self)  # Assuming get_grad is imported from utils.py
+
+        # Update NoiseScaleCallback with the minibatch_grad
+        noise_scale = self.noise_scale_callback.update(
+            step=self.global_step, grad=minibatch_grad
+        )
+
+        if noise_scale is not None:
+            # Log the noise_scale
+            self.log(
+                "noise_scale", noise_scale, on_step=True, on_epoch=True, sync_dist=True
+            )
+
+        # Perform optimizer step
+        optimizer.step()
+
+        return loss
 
     def loss_function(self, output, batch):
         torch.autograd.set_detect_anomaly(True)
@@ -276,6 +294,16 @@ class EdgeClassifierStage(LightningModule):
                 random_mask = (
                     torch.rand(batch.y.shape[0]) < self.hparams["batch_size_factor"]
                 )
+
+        elif self.hparams.get("batch_size") and self.training:
+            if self.hparams.get("batch_size_scheme", "random") == "random":
+                # Select a random set of batch_size edges, by permuting the indices
+                random_mask = torch.randperm(batch.y.shape[0])[
+                    : self.hparams["batch_size"]
+                ]
+
+        else:
+            random_mask = torch.ones(batch.y.shape[0]).bool()
 
         output_minibatch = output[random_mask]
         batch.y_minibatch = batch.y[random_mask]
