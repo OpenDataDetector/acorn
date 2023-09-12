@@ -66,13 +66,14 @@ import torch
 #     ax2.set_xticklabels(["" for _ in ax.get_xticks()])
 #     ax2.xaxis.set_minor_locator(AutoMinorLocator())
 
-
-def get_ratio(x_vals, y_vals):
+def get_ratio(x_vals, y_vals, binomial_err = True):
     res = [x / y if y != 0 else 0.0 for x, y in zip(x_vals, y_vals)]
-    err = [
-        x / y * math.sqrt((x + y) / (x * y)) if y != 0 and x != 0 else 0.0
-        for x, y in zip(x_vals, y_vals)
-    ]
+
+    if binomial_err:
+        err = [1/y * math.sqrt( x*(1-x/y) ) if y != 0 and x != 0 else 0.0 for x, y in zip(x_vals, y_vals)]
+    else:
+        err = [x / y * math.sqrt((x + y) / (x * y)) if y != 0 and x != 0 else 0.0 for x, y in zip(x_vals, y_vals)]
+        
     return res, err
 
 

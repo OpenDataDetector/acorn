@@ -51,7 +51,10 @@ class ConnectedComponents(TrackBuildingStage):
 
         for graph in tqdm(dataset):
             # Apply score cut
-            edge_mask = graph.scores > self.hparams["score_cut"]
+            if self.on_true_graph:
+                edge_mask = graph.y
+            else:
+                edge_mask = graph.scores > self.hparams["score_cut"]
 
             # Get number of nodes
             if hasattr(graph, "num_nodes"):

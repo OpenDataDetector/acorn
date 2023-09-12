@@ -47,8 +47,29 @@ class TrackBuildingStage:
         Initialise the Lightning Module that can scan over different GNN training regimes
         """
 
-        self.trainset, self.valset, self.testset = None, None, None
         self.dataset_class = GraphDataset
+
+        # Logging config
+        self.log=logging.getLogger('TrackBuilding')
+        log_level = hparams["log_level"].upper() if "log_level" in hparams else 'WARNING'
+
+        if log_level=='WARNING':
+            self.log.setLevel(logging.WARNING)
+        elif log_level=='INFO':
+            self.log.setLevel(logging.INFO)
+        elif log_level=='DEBUG':
+            self.log.setLevel(logging.DEBUG)
+        else:
+            raise ValueError(f"Unknown logging level {log_level}")
+
+        self.log.info("Using log level {}".format(logging.getLevelName(self.log.getEffectiveLevel())))
+
+        # Using debug mode: reco on true graphs
+        self.on_true_graph = hparams["on_true_graph"] if "on_true_graph" in hparams else False
+
+        if self.on_true_graph:
+            self.log.info("Debug mode, building tracks from truth label and not from GNN score.")
+            
 
     def setup(self, stage="fit"):
         """
@@ -79,42 +100,30 @@ class TrackBuildingStage:
                 )
                 setattr(self, data_name, dataset)
 
+
     def test_data(self, stage):
         """
         Test the data to ensure it is of the right format and loaded correctly.
         """
         required_features = ["x", "edge_index", "track_edges", "truth_map", "y"]
-        optional_features = [
-            "particle_id",
-            "nhits",
-            "primary",
-            "pdgId",
-            "ghost",
-            "shared",
-            "module_id",
-            "region",
-            "hit_id",
-            "pt",
-        ]
+        optional_features = ["particle_id", "nhits", "primary", "pdgId", "ghost", "shared", "module_id", 
+                             "region", "hit_id", "pt", "radius", "eta_particle"]
 
-        run_data_tests(
-            [
-                dataset
-                for dataset in [self.trainset, self.valset, self.testset]
-                if dataset is not None
-            ],
-            required_features,
-            optional_features,
-        )
+        # Test only non empty data set
+        datasets = [ getattr(self,data_name) for data_name in ["trainset", "valset", "testset"] if hasattr(self,data_name) ]
+
+        run_data_tests(datasets, required_features, optional_features)
+
 
     @classmethod
     def infer(cls, config):
         """
         The gateway for the inference stage. This class method is called from the infer_stage.py script.
         """
+        
         graph_constructor = cls(config)
         graph_constructor.setup(stage="predict")
-
+        
         for data_name in ["trainset", "valset", "testset"]:
             if hasattr(graph_constructor, data_name):
                 dataset = getattr(graph_constructor, data_name)
@@ -162,8 +171,8 @@ class TrackBuildingStage:
                     event,
                     matching_fraction=plot_config["matching_fraction"],
                     matching_style=plot_config["matching_style"],
+                    sel_conf=config["target_tracks"],
                     min_track_length=plot_config["min_track_length"],
-                    min_particle_length=plot_config["min_particle_length"],
                 )
             )
 
@@ -192,23 +201,19 @@ class TrackBuildingStage:
             len(reconstructed_particles) - n_reconstructed_particles
         )
 
-        logging.info(f"Number of reconstructed particles: {n_reconstructed_particles}")
-        logging.info(f"Number of particles: {n_particles}")
-        logging.info(f"Number of matched tracks: {n_matched_tracks}")
-        logging.info(f"Number of tracks: {n_tracks}")
-        logging.info(
-            "Number of duplicate reconstructed particles:"
-            f" {n_dup_reconstructed_particles}"
-        )
-
-        # Plot the results across pT and eta
         eff = n_reconstructed_particles / n_particles
         fake_rate = 1 - (n_matched_tracks / n_tracks)
         dup_rate = n_dup_reconstructed_particles / n_reconstructed_particles
 
-        logging.info(f"Efficiency: {eff:.3f}")
-        logging.info(f"Fake rate: {fake_rate:.3f}")
-        logging.info(f"Duplication rate: {dup_rate:.3f}")
+        result_summary = make_result_summary(n_reconstructed_particles,n_particles,n_matched_tracks,n_tracks,
+                                             n_dup_reconstructed_particles,eff,fake_rate,dup_rate)
+        
+        self.log.info("Result Summary :\n\n"+result_summary)
+
+        res_fname = os.path.join(self.hparams["plot_dir"],f"results_summary_{self.hparams['matching_style']}.txt")
+
+        with open(res_fname,'w') as f:
+            f.write(result_summary)
 
 
 
@@ -274,6 +279,20 @@ class TrackBuildingStage:
 
         event.target_mask = passing_tracks
 
+
+def make_result_summary(n_reconstructed_particles,n_particles,n_matched_tracks,n_tracks,
+                                             n_dup_reconstructed_particles,eff,fake_rate,dup_rate):
+    
+    summary = f"Number of reconstructed particles: {n_reconstructed_particles}\n"
+    summary += f"Number of particles: {n_particles}\n"
+    summary += f"Number of matched tracks: {n_matched_tracks}\n"
+    summary += f"Number of tracks: {n_tracks}\n"
+    summary += f"Number of duplicate reconstructed particles: {n_dup_reconstructed_particles}\n"
+    summary += f"Efficiency: {eff:.3f}\n"
+    summary += f"Fake rate: {fake_rate:.3f}\n"
+    summary += f"Duplication rate: {dup_rate:.3f}\n"
+
+    return summary
 
 class GraphDataset(Dataset):
     """

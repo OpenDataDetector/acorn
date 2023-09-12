@@ -1,16 +1,18 @@
 # CommonFramework configuration
 stage: data_reading
 model: AthenaReader
-input_dir: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/athena_1000_events
-stage_dir: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/data/
-module_lookup_path: /sps/l2it/scaillou/data/TEST_COMMON_FRAMEWORK/APPROVAL_SUMMER_2022/Modules_geo_events.txt
+input_dir: MY_DATA_DIR/CHEP2023/dump/
+stage_dir: MY_DATA_DIR/CHEP2023/data/
+
+module_lookup_path: MY_DATA_DIR/CHEP2023/Modules_geo_events.txt
 
 # Feature Configurations
 feature_sets:
     hit_features: [hit_id, x, y, z, r, phi, eta, region, 
                 cluster_x_1, cluster_y_1, cluster_z_1, cluster_x_2, cluster_y_2, cluster_z_2, 
+                cluster_r_1, cluster_phi_1, cluster_eta_1, cluster_r_2, cluster_phi_2, cluster_eta_2, 
                 norm_x , norm_y, norm_z_1, eta_angle_1, phi_angle_1, eta_angle_2, phi_angle_2, norm_z_2]
-    track_features: [particle_id, pt, radius, primary, nhits, pdgId, eta]
+    track_features: [particle_id, pt, radius, primary, nhits, pdgId, eta_particle, redundant_split_edges]
 
 region_labels:
     1: {hardware: PIXEL, barrel_endcap: -2}
@@ -20,7 +22,9 @@ region_labels:
     5: {hardware: PIXEL, barrel_endcap: 2}
     6: {hardware: STRIP, barrel_endcap: 2}
 
-hard_cuts:
+#hard_cuts:
+
+max_workers: 16
 
 # Datatypes and Column Names (TODO: Move this into Python code, doesn't need to be configurable)
 spacepoints_datatypes:

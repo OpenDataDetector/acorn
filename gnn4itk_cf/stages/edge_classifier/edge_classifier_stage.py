@@ -246,22 +246,23 @@ class EdgeClassifierStage(LightningModule):
             " weighting is handled in preprocessing."
         )
 
-        negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
+        if ("loss_balancing" in self.hparams) and self.hparams["loss_balancing"]:
+            print("loss_balancing")
+            negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
+            negative_loss = F.binary_cross_entropy_with_logits(
+                output[negative_mask], torch.zeros_like(output[negative_mask]), weight=batch.weights[negative_mask].abs()
+            )
+            positive_mask = (batch.y == 1) & (batch.weights > 0)
+            positive_loss = F.binary_cross_entropy_with_logits(
+                output[positive_mask], torch.ones_like(output[positive_mask]), weight=batch.weights[positive_mask].abs()
+            )
+            return positive_loss + negative_loss
+        else:
+            loss = F.binary_cross_entropy_with_logits(
+                output, batch.y.float(), weight=batch.weights.abs()
+            )
+        return loss
 
-        negative_loss = F.binary_cross_entropy_with_logits(
-            output[negative_mask],
-            torch.zeros_like(output[negative_mask]),
-            weight=batch.weights[negative_mask].abs(),
-        )
-
-        positive_mask = (batch.y == 1) & (batch.weights > 0)
-        positive_loss = F.binary_cross_entropy_with_logits(
-            output[positive_mask],
-            torch.ones_like(output[positive_mask]),
-            weight=batch.weights[positive_mask].abs(),
-        )
-
-        return positive_loss + negative_loss
 
     def shared_evaluation(self, batch, batch_idx):
         output = self(batch)
@@ -310,7 +311,10 @@ class EdgeClassifierStage(LightningModule):
         target_true_positive = (target_truth.bool() & preds).sum().float()
         all_true_positive = (all_truth.bool() & preds).sum().float()
 
-        # add torch.sigmoid(output).float() to convert to float in case training is done with 16-bit precision
+        fake_positive = edge_positive.item() - all_true_positive.item() 
+        # Masked Positives
+        target_and_fake_edge_positive = target_true_positive + fake_positive
+
         target_auc = roc_auc_score(
             target_truth.bool().cpu().detach(),
             torch.sigmoid(output).float().cpu().detach(),
@@ -322,6 +326,7 @@ class EdgeClassifierStage(LightningModule):
         # Eff, pur, auc
         target_eff = target_true_positive / target_true
         target_pur = target_true_positive / edge_positive
+        l2it_target_pur = target_true_positive / target_and_fake_edge_positive
         total_pur = all_true_positive / edge_positive
         purity = target_true_positive / true_and_fake_positive
         current_lr = self.optimizers().param_groups[0]["lr"]
@@ -331,6 +336,7 @@ class EdgeClassifierStage(LightningModule):
                 "current_lr": current_lr,
                 "eff": target_eff,
                 "target_pur": target_pur,
+                "l2it_target_pur": l2it_target_pur,
                 "total_pur": total_pur,
                 "pur": purity,
                 "auc": target_auc,
@@ -433,6 +439,124 @@ class EdgeClassifierStage(LightningModule):
                 )
             else:
                 print(f"Plot {plot_function} not implemented")
+
+    def graph_scoring_efficiency(self, plot_config, config):
+        """
+        Plot the graph construction efficiency vs. pT of the edge.
+        """
+        all_y_truth, all_pt = [], []
+
+        for event in tqdm(self.testset):
+            # Need to apply score cut and remap the truth_map 
+            if "score_cut" in config:
+                self.apply_score_cut(event, config["score_cut"])
+            if "target_tracks" in config:
+                self.apply_target_conditions(event, config["target_tracks"])
+            else:
+                event.target_mask = torch.ones(event.truth_map.shape[0], dtype=torch.bool)
+            all_y_truth.append(event.truth_map[event.target_mask] >= 0)
+            all_pt.append(event.pt[event.target_mask])
+
+        all_pt = torch.cat(all_pt).cpu().numpy()
+        all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+
+        # Get the edgewise efficiency
+        # Build a histogram of true pTs, and a histogram of true-positive pTs
+        pt_min, pt_max = 1, 50
+        if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
+            pt_min, pt_max = pt_min * 1000, pt_max * 1000
+        pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
+
+        true_pt_hist, true_bins = np.histogram(all_pt, bins=pt_bins)
+        true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins=pt_bins)
+
+        # Divide the two histograms to get the edgewise efficiency
+        eff, err = get_ratio(true_pos_pt_hist, true_pt_hist)
+        xvals = (true_bins[1:] + true_bins[:-1]) / 2
+        xerrs = (true_bins[1:] - true_bins[:-1]) / 2
+
+        # Plot the edgewise efficiency
+        pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
+        fig, ax = plt.subplots(figsize=(8, 6))
+        ax.errorbar(xvals, eff, xerr=xerrs, yerr=err, fmt='o', color='black', label='Efficiency')
+        ax.set_xlabel(f'$p_T [{pt_units}]$', ha='right', x=0.95, fontsize=14)
+        ax.set_ylabel(plot_config["title"], ha='right', y=0.95, fontsize=14)
+        ax.set_xscale('log')
+
+        # Save the plot
+        atlasify("Internal",
+                 r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+                 r"$p_T > 1$GeV, $|\eta < 4$")
+        fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency.png"))
+    
+    
+
+    def graph_roc_curve(self, plot_config, config):
+        """
+        Plot the ROC curve for the graph construction efficiency.
+        """
+        all_y_truth, all_scores = [], []
+
+        for event in tqdm(self.testset):
+
+            # Need to apply score cut and remap the truth_map
+            if "weights" in event.keys:
+                target_y = event.weights.bool() & event.y.bool()
+            else:
+                target_y = event.y.bool()
+
+            all_y_truth.append(target_y)
+            all_scores.append(event.scores)
+
+        all_scores = torch.cat(all_scores).cpu().numpy()
+        all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+
+        # Get the ROC curve
+        fpr, tpr, _ = roc_curve(all_y_truth, all_scores)
+        auc_score = auc(fpr, tpr)
+
+        # Plot the ROC curve
+        fig, ax = plt.subplots(figsize=(8, 6))
+        ax.plot(fpr, tpr, color='black', label='ROC curve')
+        ax.plot([0, 1], [0, 1], color='black', linestyle='--', label='Random classifier')
+        ax.set_xlabel('False Positive Rate', ha='right', x=0.95, fontsize=14)
+        ax.set_ylabel('True Positive Rate', ha='right', y=0.95, fontsize=14)
+        ax.set_xscale('log')
+        ax.set_yscale('log')
+        ax.legend(loc='lower right', fontsize=14)
+        ax.text(0.95, 0.20, f"AUC: {auc_score:.3f}", ha='right', va='bottom', transform=ax.transAxes, fontsize=14)
+
+        # Save the plot
+        atlasify("Internal",
+                 f"{plot_config['title']} \n"
+                 r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) " + "\n"
+                 r"$p_T > 1$GeV, $|\eta < 4$")
+        fig.savefig(os.path.join(config["stage_dir"], "roc_curve.png"))
+
+    def graph_region_efficiency_purity(self, plot_config, config):
+        edge_truth, edge_regions, edge_positive = [], [], []
+        node_r, node_z, node_regions = [], [], []
+
+        for event in tqdm(self.testset):
+            edge_truth.append(event.y)
+            edge_regions.append(event.x_region[event.edge_index[0]])  # Assign region depending on first node in edge
+            edge_positive.append(event.scores > config["edge_cut"])
+
+            node_r.append(event.x_r)
+            node_z.append(event.x_z)
+            node_regions.append(event.x_region)
+
+        edge_truth = torch.cat(edge_truth).cpu().numpy()
+        edge_regions = torch.cat(edge_regions).cpu().numpy()
+        edge_positive = torch.cat(edge_positive).cpu().numpy()
+
+        node_r = torch.cat(node_r).cpu().numpy()
+        node_z = torch.cat(node_z).cpu().numpy()
+        node_regions = torch.cat(node_regions).cpu().numpy()
+
+        fig, ax = plot_eff_pur_region(edge_truth, edge_positive, edge_regions, node_r, node_z, node_regions, plot_config)
+        fig.savefig(os.path.join(config["stage_dir"], "region_eff_pur.png"))
+
 
     def apply_score_cut(self, event, score_cut):
         """
@@ -554,15 +678,13 @@ class GraphDataset(Dataset):
         """
         Process event before it is used in training and validation loops
         """
-        # print(event)
-        if self.hparams.get("undirected"):
-            event = self.to_undirected(event)
-        event = self.apply_hard_cuts(event)
-        event = self.construct_weighting(event)
-        event = self.handle_edge_list(event)
-        event = self.add_edge_features(event)
-        event = self.scale_features(event)
-        return event
+
+        self.apply_hard_cuts(event)
+        self.construct_weighting(event)
+        self.handle_edge_list(event)
+        self.scale_features(event) # scaling must be done before adding features
+        self.add_edge_features(event)
+        
 
     def apply_hard_cuts(self, event):
         """

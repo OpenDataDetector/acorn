@@ -150,11 +150,11 @@ class EventReader:
             return
 
         particles = pd.read_csv(event["particles"])
+        particles = particles.rename(columns={"eta": "eta_particle"})
         hits = pd.read_csv(event["truth"])
         hits, particles = self._merge_particles_to_hits(hits, particles)
         hits = self._add_handengineered_features(hits)
         hits = self._clean_noise_duplicates(hits)
-
         tracks, track_features, hits = self._build_true_tracks(hits)
         hits, particles, tracks = self._custom_processing(hits, particles, tracks)
         graph = self._build_graph(hits, tracks, track_features, event_id)
@@ -174,6 +174,7 @@ class EventReader:
                 partial(self._build_single_pyg_event, output_dir=stage_dir),
                 csv_events,
                 max_workers=max_workers,
+                chunksize=1,
                 desc=f"Building {dataset_name} graphs",
             )
         else:
@@ -276,6 +277,13 @@ class EventReader:
         hits = hits.sort_values("hit_id").reset_index(drop=True)
 
         return hits
+    
+    def get_pixel_regions_index(self, hits):
+        pixel_regions_index = pd.Index([])
+        for region_id, desc in self.config["region_labels"].items():
+            if desc["hardware"]=="PIXEL":
+                pixel_regions_index = pixel_regions_index.append(hits.index[hits.region==region_id])
+        return pixel_regions_index
 
     def _add_handengineered_features(self, hits):
         assert all(
