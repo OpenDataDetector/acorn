@@ -51,16 +51,18 @@ def _compute_closest_xy_distance(event):
     xy plane constraint.
     Project origin
     """
-    p1 = torch.cat((event.x[event.edge_index[0]], event.y[event.edge_index[0]]))
-    p2 = torch.cat((event.x[event.edge_index[1]], event.y[event.edge_index[1]]))
+    p1 = torch.vstack((event.x[event.edge_index[0]], event.y[event.edge_index[0]])).T
+    p2 = torch.vstack((event.x[event.edge_index[1]], event.y[event.edge_index[1]])).T
     origin = torch.zeros_like(p1)
 
     direction = p2 - p1
+    
+    def vecdot(a, b):
+        return (a * b).sum(dim=1)
 
-    t0 = torch.tensordot(direction, origin - p1, dims=1) / torch.tensordot(
-        direction, direction, dims=1
-    )
-    closest_point = p1 + t0 * direction
+    t0 = vecdot(direction, origin - p1) / vecdot(direction, direction)
+    shift = t0.reshape(-1,1) * direction
+    closest_point = p1 + shift
 
     return torch.sqrt(closest_point[:, 0] ** 2 + closest_point[:, 1] ** 2)
 
