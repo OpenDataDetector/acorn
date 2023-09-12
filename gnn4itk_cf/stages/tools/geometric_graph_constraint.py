@@ -22,7 +22,7 @@ import glob
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
 from functools import partial
-from torch_geometric.data import TorchGeometricDataset
+from torch_geometric.data import Data as TorchGeometricDataset
 import re
 from itertools import chain, product, combinations
 from torch_geometric.data import Data
