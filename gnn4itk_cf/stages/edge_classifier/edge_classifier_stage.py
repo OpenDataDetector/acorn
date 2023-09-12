@@ -191,13 +191,7 @@ class EdgeClassifierStage(LightningModule):
             zip(["trainset", "valset", "testset"], self.hparams["data_split"])
         ):
             if data_num > 0:
-                dataset = self.dataset_class(
-                    self.hparams["input_dir"],
-                    data_name,
-                    data_num,
-                    "predict",
-                    self.hparams,
-                )
+                dataset = getattr(self, data_name)
                 self.datasets.append(dataset)
                 num_workers = (
                     16
@@ -461,7 +455,7 @@ class EdgeClassifierStage(LightningModule):
 
             for key in event.keys:
                 if isinstance(event[key], torch.Tensor) and (
-                    (event[key].shape[0] == num_track_edges)
+                    (event[key].shape[0] == num_track_edges) and key not in {"hit_eta", "r", "z", "x", "phi", "passing_edge_mask_loose", "passing_edge_mask_tight", "scores", "y"}
                 ):
                     event[key] = event[key].view(2, -1)[0]
             # hard code to choose tight passing edge masks as the default edge mask to compute truth map for now for backward compatibility
@@ -487,7 +481,7 @@ class EdgeClassifierStage(LightningModule):
             return_truth_to_pred=True,
         )
         event.truth_map = graph_intersection(
-            event.edge_index[:, passing_edges_mask],
+            event.edge_index[:, event.scores >= score_cut],
             event.track_edges,
             return_y_pred=False,
             return_truth_to_pred=True,
@@ -500,12 +494,12 @@ class EdgeClassifierStage(LightningModule):
         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
         """
         passing_tracks = torch.ones(event.truth_map.shape[0], dtype=torch.bool).to(
-            device
+            self.device
         )
 
         for condition_key, condition_val in target_tracks.items():
             condition_lambda = get_condition_lambda(condition_key, condition_val)
-            passing_tracks = passing_tracks * condition_lambda(event)
+            passing_tracks = passing_tracks * condition_lambda(event).to(self.device)
 
         event.target_mask = passing_tracks
 
@@ -645,14 +639,16 @@ class GraphDataset(Dataset):
             if key == "truth_map":
                 continue
             if isinstance(event[key], torch.Tensor) and (
-                (event[key].shape[0] == num_edges)
+                event[key].shape[0] == num_edges) and (
+                key in {"y", "scores", "edge_index", "weights"}
             ):
                 event[key] = torch.cat([event[key], event[key]], dim=0)
                 # event[key] = torch.zeros_like(event.edge_index[0], dtype=event[key].dtype).scatter(0, unique_edge_indices, event[key])
 
             # Concat track-like features for evaluation
             elif isinstance(event[key], torch.Tensor) and (
-                (event[key].shape[0] == num_track_edges)
+                event[key].shape[0] == num_track_edges) and (
+                key in {"eta", "primary", "pdgId", "particle_id", "pt", "nhits", "track_edges", "redundant_split_edges", "radius", "truth_map"}
             ):
                 event[key] = torch.cat([event[key], event[key]], dim=0)
 

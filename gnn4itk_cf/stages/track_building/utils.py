@@ -41,7 +41,7 @@ def load_reconstruction_df(graph):
 def load_particles_df(graph):
     """Load the particles from a file."""
     # Get the particle dataframe
-    particles_df = pd.DataFrame({"particle_id": graph.particle_id, "pt": graph.pt})
+    particles_df = pd.DataFrame({"particle_id": graph.particle_id, "pt": graph.pt, "eta": graph.eta})
 
     # Reduce to only unique particle_ids
     particles_df = particles_df.drop_duplicates(subset=["particle_id"])
@@ -90,6 +90,8 @@ def get_matching_df(
     )
     spacepoint_matching["is_reconstructable"] = (
         spacepoint_matching.n_true_hits >= min_particle_length
+    ) & (
+        spacepoint_matching.particle_id > 0
     )
 
     return spacepoint_matching
@@ -172,7 +174,7 @@ default_eta_configs = {
 }
 
 
-def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.png"):
+def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.png", subtext=None):
     pt = particles.pt.values
 
     true_pt = pt[particles["is_reconstructable"]]
@@ -203,13 +205,53 @@ def plot_pt_eff(particles, pt_units, save_path="track_reconstruction_eff_vs_pt.p
 
     atlasify(
         "Internal",
-        r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-        r" \bar{t}$ and soft interactions) " + "\n"
-        r"$p_T > 1$GeV, $|\eta < 4$",
+        subtext
     )
 
     # Save the plot
     fig.savefig(save_path)
+
+
+def plot_eta_eff(particles, reconstructed_particles, save_path="", subtext=None, matching_fraction=None):
+    # eta = particles.eta.values
+
+    # true_eta = eta[particles["is_reconstructable"]]
+    # reco_eta = eta[particles["is_reconstructable"] & particles["is_reconstructed"]]
+
+    true_eta = particles.eta.values
+    reco_eta = reconstructed_particles.eta.values
+
+    np.savez_compressed(save_path + f"/eff_data{f'_{matching_fraction}' if matching_fraction else ''}.npz", true_eta=true_eta, reco_eta=reco_eta)
+
+    eta_min, eta_max = -4, 4
+    eta_bins = np.linspace(eta_min, eta_max, 40)
+
+    # Get histogram values of true_pt and reco_pt
+    true_vals, true_bins = np.histogram(true_eta, bins=eta_bins)
+    reco_vals, reco_bins = np.histogram(reco_eta, bins=eta_bins)
+
+    # Plot the ratio of the histograms as an efficiency
+    eff, err = get_ratio(reco_vals, true_vals)
+
+    xvals = (true_bins[1:] + true_bins[:-1]) / 2
+    xerrs = (true_bins[1:] - true_bins[:-1]) / 2
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.errorbar(
+        xvals, eff, xerr=xerrs, yerr=err, fmt="o", color="black", label="Efficiency"
+    )
+    # Add x and y labels
+    ax.set_xlabel("$\eta$", fontsize=16)
+    ax.set_ylabel("Efficiency", fontsize=16)
+
+    atlasify(
+        "Internal",
+        subtext
+        + ("\n" + f"Matching Fraction: {matching_fraction}") if matching_fraction else ""
+    )
+
+    # Save the plot
+    fig.savefig(save_path + f"/track_reconstruction_eff_vs_eta_{matching_fraction}.png")
 
 
 def get_ratio(x_vals, y_vals):

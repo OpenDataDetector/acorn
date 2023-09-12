@@ -274,7 +274,7 @@ def plot_efficiency_rz(
 
 
 def plot_1d_histogram(
-    hist, bins, err, xlabel, ylabel, ylim, label, canvas=None, logx=False
+    hist, bins, err, xlabel, ylabel, ylim, label, canvas=None, logx=False, color="black",
 ):
     """Plot 1D histogram from direct output of np.histogram
 
@@ -296,12 +296,35 @@ def plot_1d_histogram(
     xerrs = (bins[1:] - bins[:-1]) / 2
 
     fig, ax = plt.subplots(figsize=(8, 6)) if canvas is None else canvas
-    ax.errorbar(xvals, hist, xerr=xerrs, yerr=err, fmt="o", color="black", label=label)
+    ax.errorbar(xvals, hist, xerr=xerrs, yerr=err, fmt="o", color=color, label=label)
     ax.set_xlabel(xlabel, ha="right", x=0.95, fontsize=14)
     ax.set_ylabel(ylabel, ha="right", y=0.95, fontsize=14)
     if logx:
         ax.set_xscale("log")
     ax.set_ylim(ylim)
     plt.tight_layout()
+
+    return fig, ax
+
+def plot_2d_histogram(
+    hist, xbins, ybins, xlabel, ylabel, zlabel, zlim=[0.9, 1], canvas=None, logx=False, logy=False
+):
+
+    fig, ax = plt.subplots(1, 1, figsize=(12, 6)) if canvas is None else canvas
+    xvals, yvals = np.meshgrid((xbins[1:] + xbins[:-1]) / 2, (ybins[1:] + ybins[:-1]) / 2)
+
+    vmin, vmax = zlim
+    cmap = plt.cm.get_cmap('jet_r')
+    cmap.set_under(cmap(vmin))
+    cmap.set_over(cmap(vmax))
+    heatmap = ax.pcolormesh(xvals, yvals, hist, cmap=cmap, vmin=vmin, vmax=vmax)
+    cbar = fig.colorbar(heatmap, ax=ax)
+    cbar.set_label(zlabel, rotation=90, fontsize=14)
+    ax.set_xlabel(xlabel, ha="right", x=0.95, fontsize=14)
+    ax.set_ylabel(ylabel, ha="right", x=0.95, fontsize=14)
+    if logx:
+        ax.set_xscale("log")
+    if logy:
+        ax.set_yscale("log")
 
     return fig, ax

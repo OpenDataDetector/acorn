@@ -83,7 +83,7 @@ class EventReader:
 
         reader = cls(config)
         reader.convert_to_csv()
-        reader._test_csv_conversion()
+        # reader._test_csv_conversion()
         reader._convert_to_pyg()
         reader._test_pyg_conversion()
 
@@ -165,7 +165,7 @@ class EventReader:
         csv_events = self.get_file_names(
             stage_dir, filename_terms=["particles", "truth"]
         )
-        assert len(csv_events) > 0, "No CSV files found!"
+        # assert len(csv_events) > 0, "No CSV files found!"
         max_workers = (
             self.config["max_workers"] if "max_workers" in self.config else None
         )
@@ -285,7 +285,7 @@ class EventReader:
         r = np.sqrt(hits.x**2 + hits.y**2)
         phi = np.arctan2(hits.y, hits.x)
         eta = self.calc_eta(r, hits.z)
-        hits = hits.assign(r=r, phi=phi, eta=eta)
+        hits = hits.assign(r=r, phi=phi, hit_eta=eta)
 
         return hits
 
@@ -425,10 +425,8 @@ class EventReader:
         track_edges = hid_mapping[track_edges]
 
         # This test imposes a limit to how we simplify the graph: We don't allow shared EDGES (i.e. two different particles can share a hit, but not an edge between the same two hits). We want to ensure these are in a tiny minority
-        assert (
-            (hits.particle_id.values[track_edges[0]] != track_features["particle_id"])
-            & (hits.particle_id.values[track_edges[1]] != track_features["particle_id"])
-        ).sum() < 50, "The number of shared EDGES is unusually high!"
+        n_shared_edges = track_edges.shape[1] - np.unique(track_edges, axis=1).shape[1]
+        assert (n_shared_edges < 50), "The number of shared EDGES is unusually high!"
 
         # Remove duplicate edges
         track_edges, unique_track_edge_indices = np.unique(

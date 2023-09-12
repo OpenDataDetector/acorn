@@ -80,10 +80,11 @@ class Filter(EdgeClassifierStage):
         target_truth = (batch.weights > 0) & all_truth
 
         return {
-            "loss": loss,
+            "loss": loss.detach(),
             "all_truth": all_truth,
             "target_truth": target_truth,
-            "output": output,
+            "output": output.detach(),
+            "batch": batch
         }
 
     def subsample(self, batch, scores, ratio):

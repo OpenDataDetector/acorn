@@ -145,6 +145,7 @@ def handle_hard_cuts(event, hard_cuts_config):
         if (
             isinstance(event[edge_key], torch.Tensor)
             and num_edges in event[edge_key].shape
+            and edge_key in {"y", "scores", "edge_index", "weights"}
         ):
             event[edge_key] = event[edge_key][..., graph_mask]
 
@@ -153,6 +154,7 @@ def handle_hard_cuts(event, hard_cuts_config):
         if (
             isinstance(event[track_feature], torch.Tensor)
             and num_track_edges in event[track_feature].shape
+            and track_feature in {"eta", "primary", "pdgId", "particle_id", "pt", "nhits", "track_edges", "redundant_split_edges", "radius", "truth_map"}
         ):
             event[track_feature] = event[track_feature][..., true_track_mask]
 

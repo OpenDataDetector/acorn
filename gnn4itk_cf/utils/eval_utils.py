@@ -1,121 +1,87 @@
 from atlasify import atlasify
 import os
 from matplotlib import pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
 import numpy as np
 from sklearn.metrics import auc, roc_curve
 import torch
 from tqdm import tqdm
+import pandas as pd
 
 from gnn4itk_cf.stages.track_building.utils import rearrange_by_distance
 from gnn4itk_cf.utils.plotting_utils import (
     get_ratio,
     plot_1d_histogram,
+    plot_2d_histogram,
     plot_eff_pur_region,
     plot_efficiency_rz,
 )
 
 
-def graph_construction_efficiency(lightning_module, plot_config, config):
+def graph_construction_eval(lightning_module, plot_config, config):
     """
-    Plot the graph construction efficiency vs. pT of the edge.
+    Plot the per-edge graph construction efficiency in difference phase spaces.
     """
-    all_y_truth, all_pt = [], []
-    all_eta = []
+    variables = plot_config.get("variables", {"pt": "track-like", "eta": "node-like"})
+    plots = plot_config.get("plots", {})
+
     graph_size = []
+    truths = {variable: [] for variable in variables}
+    truth_positives = {variable: [] for variable in variables}
+    positives = {variable: [] for variable in variables}
 
     for event in tqdm(lightning_module.testset):
-        event = event.to(lightning_module.device)
         if "target_tracks" in config:
             lightning_module.apply_target_conditions(event, config["target_tracks"])
         else:
             event.target_mask = torch.ones(event.truth_map.shape[0], dtype=torch.bool)
 
-        event = event.cpu()
-        all_y_truth.append((event.truth_map[event.target_mask] >= 0).cpu())
-        all_pt.append((event.pt[event.target_mask].cpu()))
+        for variable, vtype in variables.items():
+            if vtype == "track-like":
+                truths[variable].append(event[variable][event.target_mask])
+                truth_positives[variable].append(event[variable][event.target_mask][event.truth_map[event.target_mask] >= 0])
+            elif vtype == "node-like":
+                truths[variable].append(event[variable][event.track_edges[0, event.target_mask]])
+                truth_positives[variable].append(event[variable][event.track_edges[0, event.target_mask]][event.truth_map[event.target_mask] >= 0])
+                positives[variable].append(event[variable][event.edge_index[0]])
 
-        all_eta.append((event.eta[event.track_edges[:, event.target_mask][0]].cpu()))
         graph_size.append(event.edge_index.size(1))
 
-    #  TODO: Handle different pT units!
-    all_pt = torch.cat(all_pt).cpu().numpy()
-    all_eta = torch.cat(all_eta).cpu().numpy()
-    all_y_truth = torch.cat(all_y_truth).cpu().numpy()
+    for variable, vtype in variables.items():
+        truths[variable] = torch.cat(truths[variable]).cpu().numpy()
+        truth_positives[variable] = torch.cat(truth_positives[variable]).cpu().numpy()
+        if vtype != "track-like":
+            positives[variable] = torch.cat(positives[variable]).cpu().numpy()
 
-    # Get the edgewise efficiency
-    # Build a histogram of true pTs, and a histogram of true-positive pTs
-    pt_min, pt_max = 1, 50
-    if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
-        pt_min, pt_max = pt_min * 1000, pt_max * 1000
-    pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
-    eta_bins = np.linspace(-4, 4)
+    truths = pd.DataFrame(truths)
+    truth_positives = pd.DataFrame(truth_positives)
+    positives = pd.DataFrame(positives)
+    truths.to_csv(os.path.join(config["stage_dir"], "truths.csv"))
+    truth_positives.to_csv(os.path.join(config["stage_dir"], "truth_positives.csv"))
+    positives.to_csv(os.path.join(config["stage_dir"], "positives.csv"))
 
-    true_pt_hist, _ = np.histogram(all_pt, bins=pt_bins)
-    true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins=pt_bins)
-
-    true_eta_hist, true_eta_bins = np.histogram(all_eta, bins=eta_bins)
-    true_pos_eta_hist, _ = np.histogram(all_eta[all_y_truth], bins=eta_bins)
-
-    pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
-
-    for true_pos_hist, true_hist, bins, xlabel, logx, filename in zip(
-        [true_pos_pt_hist, true_pos_eta_hist],
-        [true_pt_hist, true_eta_hist],
-        [pt_bins, eta_bins],
-        [f"$p_T [{pt_units}]$", r"$\eta$"],
-        [True, False],
-        ["edgewise_efficiency_pt.png", "edgewise_efficiency_eta.png"],
-    ):
-        hist, err = get_ratio(true_pos_hist, true_hist)
-
-        fig, ax = plot_1d_histogram(
-            hist,
-            bins,
-            err,
-            xlabel,
-            plot_config["title"],
-            plot_config.get("ylim", [0.9, 1.04]),
-            "Efficiency",
-            logx=logx,
-        )
-
-        # Save the plot
-        atlasify(
-            atlas="Internal",
-            subtext=(
-                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries"
-                r" $t \bar{t}$ and soft interactions) "
-            )
-            + "\n"
-            r"$p_T > 1$GeV, $|\eta| < 4$" + "\n"
-            r"Mean graph size: "
-            + f"{np.mean(graph_size):.2e}"
-            + r"$\pm$"
-            + f"{np.std(graph_size):.2e}"
-            + "\n"
-            + f"Global efficiency: {all_y_truth.sum() / all_pt.shape[0] :.4f}",
-        )
-        fig.savefig(os.path.join(config["stage_dir"], filename))
-
-        print(
-            "Finish plotting. Find the plot at"
-            f' {os.path.join(config["stage_dir"], filename)}'
-        )
+    for plot, plot_params in plots.items():
+        globals()[plot](truths, truth_positives, positives, graph_size, config, plot_config, plot_params)
 
 
-def graph_scoring_efficiency(lightning_module, plot_config, config):
+def graph_scoring_eval(lightning_module, plot_config, config):
     """
-    Plot the graph construction efficiency vs. pT of the edge.
+    Plot the per-edge graph construction efficiency in difference phase spaces.
     """
-    print("Plotting efficiency against pT and eta")
-    true_positive, target_pt, target_eta = [], [], []
-    pred = []
-    graph_truth = []
+    variables = plot_config.get("variables", {"pt": "track-like", "eta": "node-like"})
+    plots = plot_config.get("plots", {})
+
+    graph_size = []
+    truths = {variable: [] for variable in variables}
+    truth_positives = {variable: [] for variable in variables}
+    positives = {variable: [] for variable in variables}
 
     for event in tqdm(lightning_module.testset):
         event = event.to(lightning_module.device)
+        event_id = event.event_id
+        while type(event_id) != str:
+            event_id = event_id[0]
 
-        # Need to apply score cut and remap the truth_map
         if "score_cut" in config:
             lightning_module.apply_score_cut(event, config["score_cut"])
         if "target_tracks" in config:
@@ -123,103 +89,535 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
         else:
             event.target_mask = torch.ones(event.truth_map.shape[0], dtype=torch.bool)
 
-        # get all target true positives
-        true_positive.append((event.truth_map[event.target_mask] > -1).cpu())
-        # get all target pt. Length = number of target true
-        target_pt.append(event.pt[event.target_mask].cpu())
-        # target_eta.append(event.eta[event.target_mask])
-        target_eta.append(event.eta[event.track_edges[:, event.target_mask][0]])
-        # get all edges passing edge cut
-        if "scores" in event.keys:
-            pred.append((event.scores >= config["score_cut"]).cpu())
+        for variable, vtype in variables.items():
+            if vtype == "track-like":
+                truths[variable].append(event[variable][event.target_mask])
+                truth_positives[variable].append(event[variable][event.target_mask][event.truth_map[event.target_mask] >= 0])
+            elif vtype == "node-like":
+                truths[variable].append(event[variable][event.track_edges[0, event.target_mask]])
+                truth_positives[variable].append(event[variable][event.track_edges[0, event.target_mask]][event.truth_map[event.target_mask] >= 0])
+                positives[variable].append(event[variable][event.edge_index[0, event.scores > config["score_cut"]]])
+
+        graph_size.append(event.edge_index[0, event.scores > config["score_cut"]].size(0))
+
+    for variable, vtype in variables.items():
+        truths[variable] = torch.cat(truths[variable]).cpu().numpy()
+        truth_positives[variable] = torch.cat(truth_positives[variable]).cpu().numpy()
+        if vtype != "track-like":
+            positives[variable] = torch.cat(positives[variable]).cpu().numpy()
+
+    truths = pd.DataFrame(truths)
+    truth_positives = pd.DataFrame(truth_positives)
+    positives = pd.DataFrame(positives)
+    truths.to_csv(os.path.join(config["stage_dir"], "truths.csv"))
+    truth_positives.to_csv(os.path.join(config["stage_dir"], "truth_positives.csv"))
+    positives.to_csv(os.path.join(config["stage_dir"], "positives.csv"))
+
+    for plot, plot_params in plots.items():
+        globals()[plot](truths, truth_positives, positives, graph_size, config, plot_config, plot_params)
+
+
+def edge_efficiency_1D(truths, truth_positives, positives, graph_size, config, plot_config, plot_params):
+
+    vars = plot_params["vars"]
+
+    for variable, variable_config in vars.items():
+
+        sf = variable_config.get("scale", 1)
+        truth = truths[variable] * sf
+        truth_positive = truth_positives[variable] * sf
+
+        xrange = variable_config.get("range")
+        nbins = variable_config.get("nbins", 50)
+        if variable_config.get("log"):
+            bins = np.logspace(np.log10(xrange[0]), np.log10(xrange[1]), nbins + 1)
         else:
-            pred.append(event.y.cpu())
-        # get all target edges in input graphs
-        graph_truth.append((event.graph_truth_map[event.target_mask] > -1))
+            bins = np.linspace(xrange[0], xrange[1], nbins + 1)
+        true_hist, _ = np.histogram(truth, bins=bins)
+        true_pos_hist, _ = np.histogram(truth_positive, bins=bins)
 
-    # concat all target pt and eta
-    target_pt = torch.cat(target_pt).cpu().numpy()
-    target_eta = torch.cat(target_eta).cpu().numpy()
-
-    # get all true positive
-    true_positive = torch.cat(true_positive).cpu().numpy()
-
-    # get all positive
-    graph_truth = torch.cat(graph_truth).cpu().numpy()
-
-    # count number of graphs to calculate mean efficiency
-    n_graphs = len(pred)
-
-    # get all predictions
-    pred = torch.cat(pred).cpu().numpy()
-
-    # get mean graph size
-    mean_graph_size = pred.sum() / n_graphs
-
-    # get mean target efficiency
-    target_efficiency = true_positive.sum() / len(target_pt)
-    target_purity = true_positive.sum() / pred.sum()
-
-    # get graph construction efficiency
-    graph_construction_efficiency = graph_truth.mean()
-
-    # Get the edgewise efficiency
-    # Build a histogram of true pTs, and a histogram of true-positive pTs
-    pt_min, pt_max = 1, 50
-    if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
-        pt_min, pt_max = pt_min * 1000, pt_max * 1000
-    pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
-
-    eta_bins = np.linspace(-4, 4)
-
-    true_pt_hist, true_pt_bins = np.histogram(target_pt, bins=pt_bins)
-    true_pos_pt_hist, _ = np.histogram(target_pt[true_positive], bins=pt_bins)
-
-    true_eta_hist, true_eta_bins = np.histogram(target_eta, bins=eta_bins)
-    true_pos_eta_hist, _ = np.histogram(target_eta[true_positive], bins=eta_bins)
-
-    pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
-
-    filename = plot_config.get("filename", "edgewise_efficiency")
-
-    for true_pos_hist, true_hist, bins, xlabel, logx, filename in zip(
-        [true_pos_pt_hist, true_pos_eta_hist],
-        [true_pt_hist, true_eta_hist],
-        [true_pt_bins, true_eta_bins],
-        [f"$p_T [{pt_units}]$", r"$\eta$"],
-        [True, False],
-        [f"{filename}_pt.png", f"{filename}_eta.png"],
-    ):
-        # Divide the two histograms to get the edgewise efficiency
-        hist, err = get_ratio(true_pos_hist, true_hist)
-
+        eff_hist, err = get_ratio(true_pos_hist, true_hist)
         fig, ax = plot_1d_histogram(
-            hist,
+            eff_hist,
             bins,
             err,
-            xlabel,
-            plot_config["title"],
-            plot_config.get("ylim", [0.9, 1.04]),
+            variable_config.get("x_label"),
+            plot_params["title"],
+            plot_params.get("ylim", [0.9, 1.04]),
             "Efficiency",
-            logx=logx,
+            logx=variable_config.get("log"),
         )
 
-        # Save the plot
+        if "subtext" in config:
+            subtext = config["subtext"][0]
+            for i in range(1, len(config["subtext"])):
+                subtext += "\n" + str(config["subtext"][i])
+        else:
+            subtext = (
+                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries"
+                r" $t \bar{t}$ and soft interactions)\n"
+                r"$p_T > 1$GeV, $|\eta| < 4$"
+            )
         atlasify(
-            "Internal",
-            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t \bar{t}$ and soft interactions) "
-            + "\n"
-            r"$p_T > 1$ GeV, $ | \eta | < 4$" + "\n"
-            r"Edge score cut: " + str(config["score_cut"]) + "\n"
-            f"Input graph size: {pred.shape[0]/n_graphs:.2e}, Graph Construction Efficiency: {graph_construction_efficiency:.3f}"
-            + "\n"
-            f"Mean graph size: {mean_graph_size:.2e}, Signal Efficiency: {target_efficiency:.3f}",
+            atlas="Internal",
+            subtext=subtext + (
+                f"\n Mean graph size: {np.mean(graph_size):.2e} $\pm$ {np.std(graph_size):.2e} \n"
+                f"Global efficiency: {len(truth_positive) / len(truth) :.4f}"
+            )
         )
 
+        filename = f"edgewise_efficiency_{variable}.png"
+        fig.tight_layout()
         fig.savefig(os.path.join(config["stage_dir"], filename))
         print(
-            f'Finish plotting. Find the plot at {os.path.join(config["stage_dir"], filename)}'
+            "Finish plotting. Find the plot at"
+            f' {os.path.join(config["stage_dir"], filename)}'
         )
+        plt.close(fig)
+
+
+def edge_purity_1D(truths, truth_positives, positives, graph_size, config, plot_config, plot_params):
+
+    vars = plot_params["vars"]
+
+    for variable, variable_config in vars.items():
+
+        sf = variable_config.get("scale", 1)
+        truth_positive = truth_positives[variable] * sf
+        positive = positives[variable] * sf
+
+        xrange = variable_config.get("range")
+        nbins = variable_config.get("nbins", 50)
+        if variable_config.get("log"):
+            bins = np.logspace(np.log10(xrange[0]), np.log10(xrange[1]), nbins + 1)
+        else:
+            bins = np.linspace(xrange[0], xrange[1], nbins + 1)
+        pos_hist, _ = np.histogram(positive, bins=bins)
+        true_pos_hist, _ = np.histogram(truth_positive, bins=bins)
+
+        pur_hist, err = get_ratio(true_pos_hist, pos_hist)
+        fig, ax = plot_1d_histogram(
+            pur_hist,
+            bins,
+            err,
+            variable_config.get("x_label"),
+            plot_params["title"],
+            plot_params.get("ylim", [0, 0.6]),
+            "Purity",
+            logx=variable_config.get("log"),
+        )
+
+        if "subtext" in config:
+            subtext = config["subtext"][0]
+            for i in range(1, len(config["subtext"])):
+                subtext += "\n" + str(config["subtext"][i])
+        else:
+            subtext = (
+                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries"
+                r" $t \bar{t}$ and soft interactions)\n"
+                r"$p_T > 1$GeV, $|\eta| < 4$"
+            )
+        atlasify(
+            atlas="Internal",
+            subtext=subtext + (
+                f"\n Mean graph size: {np.mean(graph_size):.2e} $\pm$ {np.std(graph_size):.2e} \n"
+                f"Global purity: {len(truth_positive) / len(positive) :.4f}"
+            )
+        )
+
+        filename = f"edgewise_purity_{variable}.png"
+        fig.tight_layout()
+        fig.savefig(os.path.join(config["stage_dir"], filename))
+        print(
+            "Finish plotting. Find the plot at"
+            f' {os.path.join(config["stage_dir"], filename)}'
+        )
+
+
+def edge_efficiency_2D(truths, truth_positives, positives, graph_size, config, plot_config, plot_params):
+
+    vars = plot_params["vars"]
+
+    for variable, variable_config in vars.items():
+
+        var_x, var_y = variable.split("-")
+
+        sf = variable_config.get("scale", [1, 1])
+        truth_x = truths[var_x] * sf[0]
+        truth_positive_x = truth_positives[var_x] * sf[0]
+        truth_y = truths[var_y] * sf[1]
+        truth_positive_y = truth_positives[var_y] * sf[1]
+
+        xrange, yrange = variable_config.get("range")
+        xbins, ybins = variable_config.get("nbins", 50)
+        xlabel, ylabel = variable_config.get("labels", ["", ""])
+        logx, logy = variable_config.get("log", [False, False])
+        if logx:
+            xbins = np.logspace(np.log10(xrange[0]), np.log10(xrange[1]), xbins + 1)
+        else:
+            xbins = np.linspace(xrange[0], xrange[1], xbins + 1)
+        if logy:
+            ybins = np.logspace(np.log10(yrange[0]), np.log10(yrange[1]), ybins + 1)
+        else:
+            ybins = np.linspace(yrange[0], yrange[1], ybins + 1)
+
+        true_hist, _, _ = np.histogram2d(truth_x, truth_y, bins=(xbins, ybins))
+        true_pos_hist, _, _ = np.histogram2d(truth_positive_x, truth_positive_y, bins=(xbins, ybins))
+        eff_hist = (true_pos_hist / true_hist).T
+        fig, ax = plot_2d_histogram(
+            eff_hist,
+            xbins,
+            ybins,
+            xlabel,
+            ylabel,
+            plot_params["title"],
+            logx=logx,
+            logy=logy
+        )
+
+        if "subtext" in config:
+            subtext = config["subtext"][0]
+            for i in range(1, len(config["subtext"])):
+                subtext += "\n" + str(config["subtext"][i])
+        else:
+            subtext = (
+                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries"
+                r" $t \bar{t}$ and soft interactions)\n"
+                r"$p_T > 1$GeV, $|\eta| < 4$"
+            )
+        atlasify(
+            atlas="Internal",
+            subtext=subtext + (
+                f"\n Mean graph size: {np.mean(graph_size):.2e} $\pm$ {np.std(graph_size):.2e} \n"
+                f"Global efficiency: {len(truth_positive_x) / len(truth_x) :.4f}"
+            )
+        )
+
+        filename = f"edgewise_efficiency_{variable}.png"
+        fig.tight_layout()
+        fig.savefig(os.path.join(config["stage_dir"], filename))
+        print(
+            "Finish plotting. Find the plot at"
+            f' {os.path.join(config["stage_dir"], filename)}'
+        )
+        plt.close(fig)
+
+
+def edge_purity_2D(truths, truth_positives, positives, graph_size, config, plot_config, plot_params):
+
+    vars = plot_params["vars"]
+
+    for variable, variable_config in vars.items():
+
+        var_x, var_y = variable.split("-")
+
+        sf = variable_config.get("scale", [1, 1])
+        truth_positive_x = truth_positives[var_x] * sf[0]
+        positive_x = positives[var_x] * sf[0]
+        truth_positive_y = truth_positives[var_y] * sf[1]
+        positive_y = positives[var_y] * sf[0]
+
+        xrange, yrange = variable_config.get("range")
+        xbins, ybins = variable_config.get("nbins", 50)
+        xlabel, ylabel = variable_config.get("labels", ["", ""])
+        logx, logy = variable_config.get("log", [False, False])
+        if logx:
+            xbins = np.logspace(np.log10(xrange[0]), np.log10(xrange[1]), xbins + 1)
+        else:
+            xbins = np.linspace(xrange[0], xrange[1], xbins + 1)
+        if logy:
+            ybins = np.logspace(np.log10(yrange[0]), np.log10(yrange[1]), ybins + 1)
+        else:
+            ybins = np.linspace(yrange[0], yrange[1], ybins + 1)
+
+        pos_hist, _, _ = np.histogram2d(positive_x, positive_y, bins=(xbins, ybins))
+        true_pos_hist, _, _ = np.histogram2d(truth_positive_x, truth_positive_y, bins=(xbins, ybins))
+        pur_hist = (true_pos_hist / pos_hist).T
+        fig, ax = plot_2d_histogram(
+            pur_hist,
+            xbins,
+            ybins,
+            xlabel,
+            ylabel,
+            plot_params["title"],
+            zlim=plot_params.get("zlim", [0, 0.6]),
+            logx=logx,
+            logy=logy
+        )
+
+        if "subtext" in config:
+            subtext = config["subtext"][0]
+            for i in range(1, len(config["subtext"])):
+                subtext += "\n" + str(config["subtext"][i])
+        else:
+            subtext = (
+                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries"
+                r" $t \bar{t}$ and soft interactions)\n"
+                r"$p_T > 1$GeV, $|\eta| < 4$"
+            )
+        atlasify(
+            atlas="Internal",
+            subtext=subtext + (
+                f"\n Mean graph size: {np.mean(graph_size):.2e} $\pm$ {np.std(graph_size):.2e} \n"
+                f"Global purity: {len(truth_positive_x) / len(positive_x) :.4f}"
+            )
+        )
+
+        filename = f"edgewise_purity_{variable}.png"
+        fig.tight_layout()
+        fig.savefig(os.path.join(config["stage_dir"], filename))
+        print(
+            "Finish plotting. Find the plot at"
+            f' {os.path.join(config["stage_dir"], filename)}'
+        )
+        plt.close(fig)
+
+
+def graph_construction_visualization(lightning_module, plot_config, config):
+
+    outdir_rz = os.path.join(config["stage_dir"], "graph_visualization_rz")
+    os.makedirs(outdir_rz, exist_ok=True)
+    all_fig_rz, all_ax_rz = plt.subplots(figsize=(8, 6))
+    all_ax_rz.set_xlabel(r'$z$ [mm]', ha='right', x=0.95, fontsize=14)
+    all_ax_rz.set_ylabel(r'$r$ [mm]', ha='right', y=0.95, fontsize=14)
+
+    outdir_zx = os.path.join(config["stage_dir"], "graph_visualization_zx")
+    os.makedirs(outdir_zx, exist_ok=True)
+    all_fig_zx, all_ax_zx = plt.subplots(figsize=(8, 6))
+    all_ax_zx.set_xlabel(r'$z$ [mm]', ha='right', x=0.95, fontsize=14)
+    all_ax_zx.set_ylabel(r'$x$ [mm]', ha='right', y=0.95, fontsize=14)
+
+    outdir_xy = os.path.join(config["stage_dir"], "graph_visualization_xy")
+    os.makedirs(outdir_xy, exist_ok=True)
+    all_fig_xy, all_ax_xy = plt.subplots(figsize=(8, 6))
+    all_ax_xy.set_xlabel(r'$x$ [mm]', ha='right', x=0.95, fontsize=14)
+    all_ax_xy.set_ylabel(r'$y$ [mm]', ha='right', y=0.95, fontsize=14)
+
+    outdir_xyz = os.path.join(config["stage_dir"], "graph_visualization_xyz")
+    os.makedirs(outdir_xyz, exist_ok=True)
+    all_fig_xyz = plt.figure(figsize=(12, 12))
+    all_ax_xyz = all_fig_xyz.add_subplot(111, projection='3d')
+    all_ax_xyz.set_xlabel(r'$z$ [mm]', ha='right', x=0.95, fontsize=14)
+    all_ax_xyz.set_ylabel(r'$x$ [mm]', ha='right', y=0.95, fontsize=14)
+    all_ax_xyz.set_zlabel(r'$y$ [mm]', ha='right', y=0.95, fontsize=14)
+
+    if "subtext" in config:
+        subtext = config["subtext"][0]
+        for i in range(1, len(config["subtext"])):
+            subtext += "\n" + str(config["subtext"][i])
+    else:
+        subtext = (
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries"
+            r" $t \bar{t}$ and soft interactions)\n"
+            r"$p_T > 1$GeV, $|\eta| < 4$"
+        )
+
+    nEvents = plot_config.get("nEvents", len(lightning_module.testset))
+    for i, event in tqdm(enumerate(lightning_module.testset)):
+        if i == nEvents:
+            break
+
+        if "target_tracks" in config:
+            lightning_module.apply_target_conditions(event, config["target_tracks"])
+        else:
+            event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+
+        truth_edges = event.track_edges.T[event.target_mask].cpu().numpy()
+        predicted_edges = event.edge_index.T.cpu().numpy()
+        predicted_edges_truth_labels = event.y.cpu().numpy()
+        truth_positive_edges = predicted_edges[predicted_edges_truth_labels == 1]
+        false_positive_edges = predicted_edges[predicted_edges_truth_labels == 0]
+        space_points_x = event.x.cpu().numpy()# * 1000
+        space_points_z = event.z.cpu().numpy() * 1000
+        space_points_r = event.r.cpu().numpy() * 1000
+        space_points_phi = event.phi.cpu().numpy()
+        # space_points_x = space_points_r * np.cos(space_points_phi)
+        space_points_y = space_points_r * np.sin(space_points_phi)
+
+        event_id = event.event_id
+        while type(event_id) != str:
+            event_id = event_id[0]
+
+        all_fig_rz, all_ax_rz = plot_2D_graph(all_fig_rz, all_ax_rz, space_points_z, space_points_r, r'$z$ [mm]', r'$r$ [mm]', truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir_rz, event_id)
+        all_fig_zx, all_ax_zx = plot_2D_graph(all_fig_zx, all_ax_zx, space_points_z, space_points_x, r'$z$ [mm]', r'$x$ [mm]', truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir_zx, event_id)
+        all_fig_xy, all_ax_xy = plot_2D_graph(all_fig_xy, all_ax_xy, space_points_x, space_points_y, r'$x$ [mm]', r'$y$ [mm]', truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir_xy, event_id)
+        all_fig_xyz, all_ax_xyz = plot_3D_graph(all_fig_xyz, all_ax_xyz, space_points_z, space_points_x, space_points_y, r'$z$ [mm]', r'$x$ [mm]', r'$y$ [mm]', truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir_xyz, event_id)
+
+    atlasify(
+        atlas="Internal", axes=all_ax_rz,
+        subtext=subtext
+    )
+    all_fig_rz.savefig(os.path.join(outdir_rz, "all.png"))
+    atlasify(
+        atlas="Internal", axes=all_ax_zx,
+        subtext=subtext
+    )
+    all_fig_zx.savefig(os.path.join(outdir_zx, "all.png"))
+    atlasify(
+        atlas="Internal", axes=all_ax_xy,
+        subtext=subtext
+    )
+    all_fig_xy.savefig(os.path.join(outdir_xy, "all.png"))
+    all_fig_xyz.tight_layout()
+    all_fig_xyz.savefig(os.path.join(outdir_xyz, "all.png"))
+    plt.close(all_fig_xy)
+    plt.close(all_fig_xyz)
+
+
+def graph_scoring_visualization(lightning_module, plot_config, config):
+
+    outdir_rz = os.path.join(config["stage_dir"], "graph_visualization_rz")
+    os.makedirs(outdir_rz, exist_ok=True)
+    all_fig_rz, all_ax_rz = plt.subplots(figsize=(8, 6))
+    all_ax_rz.set_xlabel(r'$z$ [mm]', ha='right', x=0.95, fontsize=14)
+    all_ax_rz.set_ylabel(r'$r$ [mm]', ha='right', y=0.95, fontsize=14)
+
+    outdir_zx = os.path.join(config["stage_dir"], "graph_visualization_zx")
+    os.makedirs(outdir_zx, exist_ok=True)
+    all_fig_zx, all_ax_zx = plt.subplots(figsize=(8, 6))
+    all_ax_zx.set_xlabel(r'$z$ [mm]', ha='right', x=0.95, fontsize=14)
+    all_ax_zx.set_ylabel(r'$x$ [mm]', ha='right', y=0.95, fontsize=14)
+
+    outdir_xy = os.path.join(config["stage_dir"], "graph_visualization_xy")
+    os.makedirs(outdir_xy, exist_ok=True)
+    all_fig_xy, all_ax_xy = plt.subplots(figsize=(8, 6))
+    all_ax_xy.set_xlabel(r'$x$ [mm]', ha='right', x=0.95, fontsize=14)
+    all_ax_xy.set_ylabel(r'$y$ [mm]', ha='right', y=0.95, fontsize=14)
+
+    outdir_xyz = os.path.join(config["stage_dir"], "graph_visualization_xyz")
+    os.makedirs(outdir_xyz, exist_ok=True)
+    all_fig_xyz = plt.figure(figsize=(12, 12))
+    all_ax_xyz = all_fig_xyz.add_subplot(111, projection='3d')
+    all_ax_xyz.set_xlabel(r'$z$ [mm]', ha='right', x=0.95, fontsize=14)
+    all_ax_xyz.set_ylabel(r'$x$ [mm]', ha='right', y=0.95, fontsize=14)
+    all_ax_xyz.set_zlabel(r'$y$ [mm]', ha='right', y=0.95, fontsize=14)
+
+    if "subtext" in config:
+        subtext = config["subtext"][0]
+        for i in range(1, len(config["subtext"])):
+            subtext += "\n" + str(config["subtext"][i])
+    else:
+        subtext = (
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries"
+            r" $t \bar{t}$ and soft interactions)\n"
+            r"$p_T > 1$GeV, $|\eta| < 4$"
+        )
+
+    nEvents = plot_config.get("nEvents", len(lightning_module.testset))
+    for i, event in tqdm(enumerate(lightning_module.testset)):
+        if i == nEvents:
+            break
+
+        if "score_cut" in config:
+            lightning_module.apply_score_cut(event, config["score_cut"])
+        if "target_tracks" in config:
+            lightning_module.apply_target_conditions(event, config["target_tracks"])
+        else:
+            event.target_mask = torch.ones(event.truth_map.shape[0], dtype = torch.bool)
+
+        truth_edges = event.track_edges.T[event.target_mask].cpu().numpy()
+        predicted_edges = event.edge_index.T[event.scores > config["score_cut"]].cpu().numpy()
+        predicted_edges_truth_labels = event.y[event.scores > config["score_cut"]].cpu().numpy()
+        truth_positive_edges = predicted_edges[predicted_edges_truth_labels == 1]
+        false_positive_edges = predicted_edges[predicted_edges_truth_labels == 0]
+        space_points_x = event.x.cpu().numpy()# * 1000
+        space_points_z = event.z.cpu().numpy() * 1000
+        space_points_r = event.r.cpu().numpy() * 1000
+        space_points_phi = event.phi.cpu().numpy()
+        # space_points_x = space_points_r * np.cos(space_points_phi)
+        space_points_y = space_points_r * np.sin(space_points_phi)
+
+        event_id = event.event_id
+        while type(event_id) != str:
+            event_id = event_id[0]
+
+        all_fig_rz, all_ax_rz = plot_2D_graph(all_fig_rz, all_ax_rz, space_points_z, space_points_r, r'$z$ [mm]', r'$r$ [mm]', truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir_rz, event_id)
+        all_fig_zx, all_ax_zx = plot_2D_graph(all_fig_zx, all_ax_zx, space_points_z, space_points_x, r'$z$ [mm]', r'$x$ [mm]', truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir_zx, event_id)
+        all_fig_xy, all_ax_xy = plot_2D_graph(all_fig_xy, all_ax_xy, space_points_x, space_points_y, r'$x$ [mm]', r'$y$ [mm]', truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir_xy, event_id)
+        all_fig_xyz, all_ax_xyz = plot_3D_graph(all_fig_xyz, all_ax_xyz, space_points_z, space_points_x, space_points_y, r'$z$ [mm]', r'$x$ [mm]', r'$y$ [mm]', truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir_xyz, event_id)
+
+    atlasify(
+        atlas="Internal", axes=all_ax_rz,
+        subtext=subtext
+    )
+    all_fig_rz.savefig(os.path.join(outdir_rz, "all.png"))
+    atlasify(
+        atlas="Internal", axes=all_ax_zx,
+        subtext=subtext
+    )
+    all_fig_zx.savefig(os.path.join(outdir_zx, "all.png"))
+    atlasify(
+        atlas="Internal", axes=all_ax_xy,
+        subtext=subtext
+    )
+    all_fig_xy.savefig(os.path.join(outdir_xy, "all.png"))
+    all_fig_xyz.tight_layout()
+    all_fig_xyz.savefig(os.path.join(outdir_xyz, "all.png"))
+
+
+def plot_2D_graph(all_fig, all_ax, x, y, xlabel, ylabel, truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir, event_id):
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.scatter(x, y, s=24, color="black")
+    ax.plot(x[truth_edges.T], y[truth_edges.T], markersize=0, linestyle=":", color="black")#, linewidth=1)
+    ax.plot(x[truth_positive_edges.T], y[truth_positive_edges.T], markersize=0, linestyle=":", color="green")#, linewidth=1)
+    ax.plot(x[false_positive_edges.T], y[false_positive_edges.T], markersize=0, linestyle=":", color="red")#, linewidth=1)
+
+    ax.set_xlabel(xlabel, ha='right', x=0.95, fontsize=14)
+    ax.set_ylabel(ylabel, ha='right', y=0.95, fontsize=14)
+
+    # Save the plot
+    atlasify(
+        atlas="Internal", axes=ax,
+        subtext=subtext + (
+            "\n" + f"Number of spacepoints: {len(x)}\n"
+            f"Number of truth edges: {len(truth_edges)}\n"
+            f"Number of predicted edges: {len(truth_positive_edges) + len(false_positive_edges)}\n"
+            f"Number of correctly predicted edges: {len(truth_positive_edges)}\n"
+            f"Number of wrongly predicted edges: {len(false_positive_edges)}\n"
+        )
+    )
+    fig.tight_layout()
+    fig.savefig(os.path.join(outdir, f"event{event_id}.png"))
+    plt.close(fig)
+
+    all_ax.scatter(x, y, s=24, color="black")
+    all_ax.plot(x[truth_edges.T], y[truth_edges.T], markersize=0, linestyle=":", color="black")#, linewidth=1)
+    all_ax.plot(x[truth_positive_edges.T], y[truth_positive_edges.T], markersize=0, linestyle=":", color="green")#, linewidth=1)
+    all_ax.plot(x[false_positive_edges.T], y[false_positive_edges.T], markersize=0, linestyle=":", color="red")#, linewidth=1)
+
+    return all_fig, all_ax
+
+
+def plot_3D_graph(all_fig, all_ax, x, y, z, xlabel, ylabel, zlabel, truth_edges, truth_positive_edges, false_positive_edges, plot_config, config, subtext, outdir, event_id):
+
+    fig = plt.figure(figsize=(12, 12))
+    ax = fig.add_subplot(111, projection='3d')
+    ax.scatter(x, y, z, s=24, color="black")
+    for j in range(len(truth_edges)):
+        ax.plot(x[truth_edges.T][:, j], y[truth_edges.T][:, j], z[truth_edges.T][:, j], markersize=0, linestyle=":", color="black")
+    for j in range(len(truth_positive_edges)):
+        ax.plot(x[truth_positive_edges.T][:, j], y[truth_positive_edges.T][:, j], z[truth_positive_edges.T][:, j], markersize=0, linestyle=":", color="green")
+    for j in range(len(false_positive_edges)):
+        ax.plot(x[false_positive_edges.T][:, j], y[false_positive_edges.T][:, j], z[false_positive_edges.T][:, j], markersize=0, linestyle=":", color="red")
+
+    ax.set_xlabel(xlabel, ha='right', x=0.95, fontsize=14)
+    ax.set_ylabel(ylabel, ha='right', y=0.95, fontsize=14)
+    ax.set_zlabel(zlabel, ha='right', y=0.95, fontsize=14)
+
+    fig.tight_layout()
+    fig.savefig(os.path.join(outdir, f"event{event_id}.png"))
+    plt.close(fig)
+
+    all_ax.scatter(x, y, z, s=24, color="black")
+    for j in range(len(truth_edges)):
+        all_ax.plot(x[truth_edges.T][:, j], y[truth_edges.T][:, j], z[truth_edges.T][:, j], markersize=0, linestyle=":", color="black")
+    for j in range(len(truth_positive_edges)):
+        all_ax.plot(x[truth_positive_edges.T][:, j], y[truth_positive_edges.T][:, j], z[truth_positive_edges.T][:, j], markersize=0, linestyle=":", color="green")
+    for j in range(len(false_positive_edges)):
+        all_ax.plot(x[false_positive_edges.T][:, j], y[false_positive_edges.T][:, j], z[false_positive_edges.T][:, j], markersize=0, linestyle=":", color="red")
+
+    return all_fig, all_ax
 
 
 def multi_edgecut_graph_scoring_efficiency(lightning_module, plot_config, config):

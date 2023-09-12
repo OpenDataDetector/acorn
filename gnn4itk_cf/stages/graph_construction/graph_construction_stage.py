@@ -82,19 +82,20 @@ class GraphConstructionStage:
         for data_name, data_num in zip(
             ["trainset", "valset", "testset"], self.hparams["data_split"]
         ):
-            dataset = self.dataset_class(
-                input_dir,
-                data_name,
-                data_num,
-                use_pyg=self.use_pyg,
-                use_csv=self.use_csv,
-                hparams=self.hparams,
-            )
-            setattr(self, data_name, dataset)
+            if data_num > 0:
+                dataset = self.dataset_class(
+                    input_dir,
+                    data_name,
+                    data_num,
+                    use_pyg=self.use_pyg,
+                    use_csv=self.use_csv,
+                    hparams=self.hparams,
+                )
+                setattr(self, data_name, dataset)
 
         print(
-            f"Loaded {len(self.trainset)} training events,"
-            f" {len(self.valset)} validation events and {len(self.testset)} testing"
+            f"Loaded {len(self.trainset) if self.trainset else 0} training events,"
+            f" {len(self.valset) if self.valset else 0} validation events and {len(self.testset) if self.testset else 0} testing"
             " events"
         )
 
@@ -116,7 +117,11 @@ class GraphConstructionStage:
         ]
 
         run_data_tests(
-            [self.trainset, self.valset, self.testset],
+            [
+                dataset
+                for dataset in [self.trainset, self.valset, self.testset]
+                if dataset is not None
+            ],
             required_features,
             optional_features,
         )
@@ -144,7 +149,7 @@ class GraphConstructionStage:
         graph_constructor.setup(stage="predict")
 
         for data_name in ["trainset", "valset", "testset"]:
-            if hasattr(graph_constructor, data_name):
+            if hasattr(graph_constructor, data_name) and getattr(graph_constructor, data_name):
                 graph_constructor.build_graphs(
                     dataset=getattr(graph_constructor, data_name), data_name=data_name
                 )
@@ -162,7 +167,7 @@ class GraphConstructionStage:
         """
 
         # Load data from testset directory
-        graph_constructor = cls(config).to(device)
+        graph_constructor = cls(config) #.to(device)
         graph_constructor.use_csv = False
         graph_constructor.setup(stage="test")
 
@@ -215,13 +220,13 @@ class GraphConstructionStage:
         Apply the target conditions to the event. This is used for the evaluation stage.
         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
         """
-        passing_tracks = torch.ones(event.truth_map.shape[0], dtype=torch.bool).to(
-            self.device
-        )
+        passing_tracks = torch.ones(event.truth_map.shape[0], dtype=torch.bool)#.to(
+            # self.device
+        # )
 
         for condition_key, condition_val in target_tracks.items():
             condition_lambda = get_condition_lambda(condition_key, condition_val)
-            passing_tracks = passing_tracks * condition_lambda(event).to(self.device)
+            passing_tracks = passing_tracks * condition_lambda(event)#.to(self.device)
 
         event.target_mask = passing_tracks
 

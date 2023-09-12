@@ -98,7 +98,11 @@ class TrackBuildingStage:
         ]
 
         run_data_tests(
-            [self.trainset, self.valset, self.testset],
+            [
+                dataset
+                for dataset in [self.trainset, self.valset, self.testset]
+                if dataset is not None
+            ],
             required_features,
             optional_features,
         )
@@ -113,8 +117,11 @@ class TrackBuildingStage:
 
         for data_name in ["trainset", "valset", "testset"]:
             if hasattr(graph_constructor, data_name):
+                dataset = getattr(graph_constructor, data_name)
+                if dataset is None:
+                    continue
                 graph_constructor.build_tracks(
-                    dataset=getattr(graph_constructor, data_name), data_name=data_name
+                    dataset=dataset, data_name=data_name
                 )
 
     def build_tracks(self, dataset, data_name):
@@ -136,11 +143,11 @@ class TrackBuildingStage:
         all_plots = config["plots"]
 
         # TODO: Handle the list of plots properly
-        for plot_function, plot_config in all_plots.items():
-            if hasattr(graph_constructor, plot_function):
-                getattr(graph_constructor, plot_function)(plot_config, config)
+        for plot_config in all_plots:
+            if hasattr(graph_constructor, plot_config["function"]):
+                getattr(graph_constructor, plot_config["function"])(plot_config, config)
             else:
-                print(f"Plot {plot_function} not implemented")
+                print(f"Plot {plot_config['function']} not implemented")
 
     def tracking_efficiency(self, plot_config, config):
         """
@@ -153,21 +160,23 @@ class TrackBuildingStage:
             evaluated_events.append(
                 utils.evaluate_labelled_graph(
                     event,
-                    matching_fraction=config["matching_fraction"],
-                    matching_style=config["matching_style"],
-                    min_track_length=config["min_track_length"],
-                    min_particle_length=config["min_particle_length"],
+                    matching_fraction=plot_config["matching_fraction"],
+                    matching_style=plot_config["matching_style"],
+                    min_track_length=plot_config["min_track_length"],
+                    min_particle_length=plot_config["min_particle_length"],
                 )
             )
 
         evaluated_events = pd.concat(evaluated_events)
+
+        evaluated_events.to_csv(self.hparams['stage_dir'] + "/labelled_tracks.csv")
 
         particles = evaluated_events[evaluated_events["is_reconstructable"]]
         reconstructed_particles = particles[
             particles["is_reconstructed"] & particles["is_matchable"]
         ]
         tracks = evaluated_events[evaluated_events["is_matchable"]]
-        matched_tracks = tracks[tracks["is_matched"]]
+        matched_tracks = tracks[tracks["is_matched"]] # & tracks["is_reconstructable"]? Otherwise a track can be matched to a not reconstructable particle
 
         n_particles = len(particles.drop_duplicates(subset=["event_id", "particle_id"]))
         n_reconstructed_particles = len(
@@ -201,27 +210,48 @@ class TrackBuildingStage:
         logging.info(f"Fake rate: {fake_rate:.3f}")
         logging.info(f"Duplication rate: {dup_rate:.3f}")
 
-        # First get the list of particles without duplicates
-        grouped_reco_particles = particles.groupby("particle_id")[
-            "is_reconstructed"
-        ].any()
-        # particles["is_reconstructed"] = particles["particle_id"].isin(grouped_reco_particles[grouped_reco_particles].index.values)
-        particles.loc[
-            particles["particle_id"].isin(
-                grouped_reco_particles[grouped_reco_particles].index.values
-            ),
-            "is_reconstructed",
-        ] = True
-        particles = particles.drop_duplicates(subset=["particle_id"])
 
+
+        print(f"Number of reconstructed particles: {n_reconstructed_particles}")
+        print(f"Number of particles: {n_particles}")
+        print(f"Number of matched tracks: {n_matched_tracks}")
+        print(f"Number of tracks: {n_tracks}")
+        print(
+            "Number of duplicate reconstructed particles:"
+            f" {n_dup_reconstructed_particles}"
+        )
+        print(f"Efficiency: {eff:.3f}")
+        print(f"Fake rate: {fake_rate:.3f}")
+        print(f"Duplication rate: {dup_rate:.3f}")
+
+        if "subtext" in config:
+            subtext = config["subtext"][0]
+            for i in range(1, len(config["subtext"])):
+                subtext += "\n" + str(config["subtext"][i])
+        else:
+            subtext = (
+                r"$\sqrt{s}=14$TeV, single-$t \bar{t}$, $\langle \mu \rangle = 200$, primaries"
+                r" $t \bar{t}$ and soft interactions)\n"
+                r"$p_T > 1$GeV, $|\eta| < 4$"
+            )
+        
         # Plot the results across pT and eta
-        pt_units = plot_config["pt_units"] if "pt_units" in plot_config else "GeV"
-        utils.plot_pt_eff(
-            particles,
-            pt_units,
-            save_path=os.path.join(
-                self.hparams["stage_dir"], "track_reconstruction_eff_vs_pt.png"
-            ),
+        # pt_units = plot_config["pt_units"] if "pt_units" in plot_config else "GeV"
+        # utils.plot_pt_eff(
+        #     particles,
+        #     pt_units,
+        #     save_path=os.path.join(
+        #         self.hparams["stage_dir"], "track_reconstruction_eff_vs_pt.png"
+        #     ),
+        #     subtext=subtext,
+        # )
+
+        utils.plot_eta_eff(
+            particles.drop_duplicates(subset=["event_id", "particle_id"]),
+            reconstructed_particles.drop_duplicates(subset=["event_id", "particle_id"]),
+            save_path=self.hparams["stage_dir"],
+            subtext=subtext,
+            matching_fraction=plot_config["matching_fraction"],
         )
 
     def apply_target_conditions(self, event, target_tracks):

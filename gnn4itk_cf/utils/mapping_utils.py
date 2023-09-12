@@ -173,9 +173,9 @@ def infer_input_type(
     If the input tensor cannot be matched to any of the provided types, it is assumed to be node-like.
     """
 
-    if num_nodes is not None and input_tensor.shape[0] == num_nodes:
-        return "node-like", input_tensor
-    elif num_edges is not None and num_edges in input_tensor.shape:
+    # if num_nodes is not None and input_tensor.shape[0] == num_nodes:
+    #     return "node-like", input_tensor
+    if num_edges is not None and num_edges in input_tensor.shape:
         return "edge-like", input_tensor
     elif num_track_edges is not None and num_track_edges in input_tensor.shape:
         return "track-like", input_tensor
@@ -358,28 +358,32 @@ def get_directed_prediction(event: Data, edge_pred, edge_index):
     """
     num_edges = edge_pred.shape[0]
 
-    # sort edge index by the node id of source node
-    inner_sorted_indices = torch.argsort(edge_index[1])
+    # # sort edge index by the node id of source node
+    # inner_sorted_indices = torch.argsort(edge_index[1])
 
-    # rearrange prediction and edge index by this order
-    edge_pred = edge_pred[inner_sorted_indices]
-    edge_index = edge_index[:, inner_sorted_indices]
+    # # rearrange prediction and edge index by this order
+    # edge_pred = edge_pred[inner_sorted_indices]
+    # edge_index = edge_index[:, inner_sorted_indices]
 
-    # sort edge index by the node id of destination node
-    outter_sorted_indices = torch.argsort(edge_index[0])
+    # # sort edge index by the node id of destination node
+    # outter_sorted_indices = torch.argsort(edge_index[0])
 
-    # rearrange
-    edge_pred = edge_pred[outter_sorted_indices]
-    event["edge_index"] = edge_index[:, outter_sorted_indices].T.view(-1, 2, 2)[:, 0].T
+    # # rearrange
+    # edge_pred = edge_pred[outter_sorted_indices]
+    # event["edge_index"] = edge_index[:, outter_sorted_indices].T.view(-1, 2, 2)[:, 0].T
+
+    event.edge_index = edge_index.T.view(2, -1, 2)[0].T
 
     # rearrange edge-level features as well
     for key in event.keys:
         if isinstance(event[key], torch.Tensor) and (
-            (event[key].shape[0] == num_edges)
+            (event[key].shape[0] == num_edges) and key in {'y', 'weights', 'scores'}
         ):
-            event[key] = event[key][inner_sorted_indices][outter_sorted_indices].view(
-                2, -1
-            )[0]
+            # print("OHHHH", key)
+            # event[key] = event[key][inner_sorted_indices][outter_sorted_indices].view(
+            #     -1, 2
+            # )[:, 0]
+            event[key] = event[key].view(2, -1)[0]
 
     # do paired prediction
     paired_pred = edge_pred.view(-1, 2)
