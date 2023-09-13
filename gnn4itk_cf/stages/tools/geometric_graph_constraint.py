@@ -13,11 +13,11 @@
 # limitations under the License.
 
 import os
+import logging
 
 import numpy as np
 import pandas as pd
 import yaml
-from typing import Union
 import glob
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
@@ -30,6 +30,9 @@ import torch
 import warnings
 from gnn4itk_cf.utils import load_datafiles_in_dir
 from gnn4itk_cf.stages.graph_construction.models.utils import graph_intersection
+
+# For debug plotting
+import matplotlib.pyplot as plt
 
 
 def _compute_z_intersect(event):
@@ -56,12 +59,12 @@ def _compute_closest_xy_distance(event):
     origin = torch.zeros_like(p1)
 
     direction = p2 - p1
-    
+
     def vecdot(a, b):
         return (a * b).sum(dim=1)
 
     t0 = vecdot(direction, origin - p1) / vecdot(direction, direction)
-    shift = t0.reshape(-1,1) * direction
+    shift = t0.reshape(-1, 1) * direction
     closest_point = p1 + shift
 
     return torch.sqrt(closest_point[:, 0] ** 2 + closest_point[:, 1] ** 2)
@@ -94,9 +97,14 @@ class GeometricGraphConstraint:
     """
 
     def __init__(self, config):
-        self.hparams = config        
+        self.hparams = config
         assert "max_abs_z_intersect" in self.hparams
-        assert "max_distance_origin_xy" in self.hparams
+        assert "max_impact_xy" in self.hparams
+        assert "regions" in self.hparams
+        assert "min_distance_nodes" in self.hparams
+
+        if type(self.hparams["regions"]) == int:
+            self.hparams["regions"] = [self.hparams["regions"]]
 
     @classmethod
     def infer(cls, config):
@@ -151,46 +159,119 @@ class GeometricGraphConstraint:
                 self._process_event(event, output_dir=output_dir)
 
     def _process_event(self, event, output_dir):
-        print(event)
         event.config.append(self.hparams)
+
+        # Only pick region 1 (= pixel barrel)
+        # is true if both nodes of an edge are in the same region
+        regions = torch.Tensor(self.hparams["regions"])
+        region_mask = torch.isin(
+            event.region[event.edge_index[0]], regions
+        ) & torch.isin(event.region[event.edge_index[1]], regions)
+
+        # Only valid for nodes with minimal distance
+        d = torch.hypot(
+            event.r[event.edge_index[0]] - event.r[event.edge_index[1]],
+            event.z[event.edge_index[0]] - event.z[event.edge_index[1]],
+        )
+        distance_mask = d < self.hparams["min_distance_nodes"]
 
         z_intersect = _compute_z_intersect(event)
         valid_z_intersect = abs(z_intersect) < self.hparams["max_abs_z_intersect"]
-        print(f"filter out {sum(~valid_z_intersect)} because of z-intersect")
+        valid_z_intersect = valid_z_intersect | ~(region_mask & distance_mask)
+        logging.info(f"filter out {sum(~valid_z_intersect)} because of z-intersect")
 
         xy_impact = _compute_closest_xy_distance(event)
-        valid_xy_impact = xy_impact < self.hparams["max_distance_origin_xy"]
-        print(f"filter out {sum(~valid_xy_impact)} because of xy-distance")
-        
+        valid_xy_impact = xy_impact < self.hparams["max_impact_xy"]
+        valid_xy_impact = valid_xy_impact | ~(region_mask & distance_mask)
+        logging.info(f"filter out {sum(~valid_xy_impact)} because of xy-distance")
+
         edge_index_mask = valid_z_intersect & valid_xy_impact
-        
+
+        n_removed = sum(~edge_index_mask)
+        # fmt: off
+        logging.info(f"INFO: Geometric cuts remove {n_removed} edges ({n_removed/len(edge_index_mask):.2%})")
+        # fmt: on
+
         # Check if target is affected
         if "target_tracks" in self.hparams:
             min_pt, max_pt = self.hparams["target_tracks"]["pt"]
             min_nhits, max_nhits = self.hparams["target_tracks"]["nhits"]
 
-            target_mask = (event.pt >= min_pt) & (event.pt < max_pt) & (event.nhits >= min_nhits) & (event.nhits < max_nhits)
+            target_mask = (
+                (event.pt >= min_pt)
+                & (event.pt < max_pt)
+                & (event.nhits >= min_nhits)
+                & (event.nhits < max_nhits)
+            )
 
             l = sum(target_mask)
-            target_mask = target_mask[ event.truth_map != -1 ]
-            print("base graph target eff: {:.2f}".format(sum(target_mask)/l))
+            target_mask_truth_map = target_mask[event.truth_map != -1]
+            # fmt: off
+            logging.info("base graph target eff: {:.2f}".format(sum(target_mask_truth_map) / l))
+            # fmt: on
 
-            edge_index_mask_truth_map = edge_index_mask[ event.truth_map[event.truth_map != -1] ]
-        
-            n_target = sum(target_mask)
-            n_invalid_target = sum(~edge_index_mask_truth_map & target_mask)
+            def apply_truth_map(tensor):
+                return tensor[event.truth_map[event.truth_map != -1]]
 
-            n_invalid_z_intersect_target = sum(~valid_z_intersect & target_mask)
-            n_invalid_xy_impact_target = sum(~valid_xy_impact & target_mask)
-            
+            n_target = sum(target_mask_truth_map)
+            n_invalid_target = sum(
+                ~apply_truth_map(edge_index_mask) & target_mask_truth_map
+            )
+
+            n_invalid_z_intersect_target = sum(
+                ~apply_truth_map(valid_z_intersect) & target_mask_truth_map
+            )
+            n_invalid_xy_impact_target = sum(
+                ~apply_truth_map(valid_xy_impact) & target_mask_truth_map
+            )
+
             if n_invalid_target > 0:
-                print(f"WARNING: Geometric cuts affect {n_invalid_target} target edges ({n_invalid_target/n_target:.2%})")
-                print(f"WARNING: {valid_z_intersect} because of z intersect")
-                print(f"WARNING: {valid_xy_impact} because of xy impact")
-                
-        n_removed = sum(~edge_index_mask)
-        print(f"INFO: Geometric cuts remove {n_removed} edges ({n_removed/len(edge_index_mask):.2%})")
-        assert False
+                # fmt: off
+                logging.info(f"WARNING: Geometric cuts affect {n_invalid_target} target edges ({n_invalid_target/n_target:.2%})")
+                logging.info(f"WARNING: remove {n_invalid_z_intersect_target} because of z intersect")
+                logging.info(f"WARNING: remove {n_invalid_xy_impact_target} because of xy impact")
+                # fmt: on
+
+            if "debug_plotting" in self.hparams and self.hparams["debug_plotting"]:
+                reverse_truth_map = torch.zeros_like(edge_index_mask)
+                reverse_truth_map[
+                    event.truth_map[(event.truth_map != -1) & target_mask]
+                ] = 1
+                edges_invalid_target = event.edge_index[
+                    :, ~edge_index_mask & reverse_truth_map
+                ]
+                logging.info("invalid edges target:", edges_invalid_target.shape)
+                fig, ax = plt.subplots(1, 2)
+
+                zi = self.hparams["max_abs_z_intersect"]
+                fig.suptitle(
+                    f"Affected target edges for |z_intersect| < {zi}\n"
+                    "Remove {n_removed} edges ({n_invalid_target} are target)"
+                )
+
+                # fmt: off
+                ax[0].add_patch(plt.Rectangle((-500, 0), 1000, 200, fill=None, color="black"))
+                ax[0].add_patch(plt.Rectangle((-1500, 0), 900, 200, fill=None, color="black"))
+                ax[0].add_patch(plt.Rectangle((600, 0), 900, 200, fill=None, color="black"))
+                ax[0].add_patch(plt.Rectangle((-zi, 0), 2 * zi, 3, fill="black", color="black"))
+                ax[1].add_patch(plt.Circle((0, 0), 200, fill=None, color="black"))
+                ax[1].add_patch(plt.Circle((0, 0),self.hparams["max_impact_xy"],color="black",fill="black",alpha=0.2,))
+                ax[1].scatter([0.0], [0.0], color="black", s=10)
+                ax[1].set_ylim(-200, 200)
+                ax[1].set_xlim(-200, 200)
+                # fmt: on
+
+                for a, b in edges_invalid_target.numpy().T:
+                    ax[0].plot([event.z[a], event.z[b]], [event.r[a], event.r[b]])
+                    ax[1].plot(
+                        [event.x[a], event.x[b]],
+                        [
+                            event.r[a] * np.sin(event.phi[a]),
+                            event.r[b] * np.sin(event.phi[b]),
+                        ],
+                    )
+
+                plt.show()
 
         # Apply mask
         edge_index = event.edge_index[:, edge_index_mask]
