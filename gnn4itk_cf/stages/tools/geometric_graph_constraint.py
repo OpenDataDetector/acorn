@@ -22,7 +22,7 @@ import glob
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
 from functools import partial
-from torch_geometric.data import Data as TorchGeometricDataset
+from torch_geometric.data import Dataset as TorchGeometricDataset
 import re
 from itertools import chain, product, combinations
 from torch_geometric.data import Data
@@ -136,7 +136,7 @@ class GeometricGraphConstraint:
         os.makedirs(output_dir, exist_ok=True)
 
         max_workers = (
-            self.hparams["max_workers"] if "max_workers" in self.hparams else None
+            self.hparams["max_workers"] if "max_workers" in self.hparams else 1
         )
         if max_workers != 1:
             process_map(
@@ -151,13 +151,16 @@ class GeometricGraphConstraint:
                 self._process_event(event, output_dir=output_dir)
 
     def _process_event(self, event, output_dir):
+        print(event)
         event.config.append(self.hparams)
 
         z_intersect = _compute_z_intersect(event)
         valid_z_intersect = abs(z_intersect) < self.hparams["max_abs_z_intersect"]
+        print(f"filter out {sum(~valid_z_intersect)} because of z-intersect")
 
         xy_impact = _compute_closest_xy_distance(event)
         valid_xy_impact = xy_impact < self.hparams["max_distance_origin_xy"]
+        print(f"filter out {sum(~valid_xy_impact)} because of xy-distance")
         
         edge_index_mask = valid_z_intersect & valid_xy_impact
         
@@ -165,20 +168,32 @@ class GeometricGraphConstraint:
         if "target_tracks" in self.hparams:
             min_pt, max_pt = self.hparams["target_tracks"]["pt"]
             min_nhits, max_nhits = self.hparams["target_tracks"]["nhits"]
+
             target_mask = (event.pt >= min_pt) & (event.pt < max_pt) & (event.nhits >= min_nhits) & (event.nhits < max_nhits)
+
+            l = sum(target_mask)
+            target_mask = target_mask[ event.truth_map != -1 ]
+            print("base graph target eff: {:.2f}".format(sum(target_mask)/l))
+
+            edge_index_mask_truth_map = edge_index_mask[ event.truth_map[event.truth_map != -1] ]
         
             n_target = sum(target_mask)
-            n_invalid_target = sum(~edge_index_mask & target_mask)
+            n_invalid_target = sum(~edge_index_mask_truth_map & target_mask)
+
+            n_invalid_z_intersect_target = sum(~valid_z_intersect & target_mask)
+            n_invalid_xy_impact_target = sum(~valid_xy_impact & target_mask)
             
             if n_invalid_target > 0:
                 print(f"WARNING: Geometric cuts affect {n_invalid_target} target edges ({n_invalid_target/n_target:.2%})")
+                print(f"WARNING: {valid_z_intersect} because of z intersect")
+                print(f"WARNING: {valid_xy_impact} because of xy impact")
                 
         n_removed = sum(~edge_index_mask)
         print(f"INFO: Geometric cuts remove {n_removed} edges ({n_removed/len(edge_index_mask):.2%})")
-            
+        assert False
 
         # Apply mask
-        edge_index = event.edge_index[edge_index_mask]
+        edge_index = event.edge_index[:, edge_index_mask]
         event.edge_index, event.y, event.truth_map = graph_intersection(
             edge_index,
             event.track_edges,

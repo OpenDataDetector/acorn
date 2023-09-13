@@ -255,7 +255,7 @@ class ActsReader(EventReader):
         # Add cluster information
         if self.use_cell_information:
             cells = pd.read_csv(event["cells"])
-            cells = cells.rename({"channel0": "ch0", "channel1": "ch1"}, axis=1)
+            cells = cells.rename({"channel0": "ch0", "channel1": "ch1", "measurement_id": "hit_id"}, axis=1)
             assert len(cells) > 0
 
             truth = truth[truth.measurement_id.isin(np.unique(cells.hit_id))]
