@@ -89,15 +89,14 @@ class Dataset(TorchGeometricDataset):
 
 
 class GeometricGraphConstraint:
-    """ """
+    """
+    Class for removing edges based on geometric cuts
+    """
 
     def __init__(self, config):
-        self.hparams = config
-        self.max_abs_z_intersect = config["max_abs_z_intersect"]
-        self.min_distance_origin_xy = config["max_distance_origin_xy"]
-        self.input_cut = config["input_cut"]
-        assert self.target_pur > 0.0
-        assert self.target_pur <= 1.0
+        self.hparams = config        
+        assert "max_abs_z_intersect" in self.hparams
+        assert "max_distance_origin_xy" in self.hparams
 
     @classmethod
     def infer(cls, config):
@@ -155,13 +154,31 @@ class GeometricGraphConstraint:
         event.config.append(self.hparams)
 
         z_intersect = _compute_z_intersect(event)
-        valid_z_intersect = abs(z_intersect) < self.max_abs_z_intersect
+        valid_z_intersect = abs(z_intersect) < self.hparams["max_abs_z_intersect"]
 
         xy_impact = _compute_closest_xy_distance(event)
-        valid_xy_impact = xy_impact < self.min_distance_origin_xy
+        valid_xy_impact = xy_impact < self.hparams["max_distance_origin_xy"]
+        
+        edge_index_mask = valid_z_intersect & valid_xy_impact
+        
+        # Check if target is affected
+        if "target_tracks" in self.hparams:
+            min_pt, max_pt = self.hparams["target_tracks"]["pt"]
+            min_nhits, max_nhits = self.hparams["target_tracks"]["nhits"]
+            target_mask = (event.pt >= min_pt) & (event.pt < max_pt) & (event.nhits >= min_nhits) & (event.nhits < max_nhits)
+        
+            n_target = sum(target_mask)
+            n_invalid_target = sum(~edge_index_mask & target_mask)
+            
+            if n_invalid_target > 0:
+                print(f"WARNING: Geometric cuts affect {n_invalid_target} target edges ({n_invalid_target/n_target:.2%})")
+                
+        n_removed = sum(~edge_index_mask)
+        print(f"INFO: Geometric cuts remove {n_removed} edges ({n_removed/len(edge_index_mask):.2%})")
+            
 
-        # Filter edges
-        edge_index = event.edge_index[valid_z_intersect & valid_xy_impact]
+        # Apply mask
+        edge_index = event.edge_index[edge_index_mask]
         event.edge_index, event.y, event.truth_map = graph_intersection(
             edge_index,
             event.track_edges,

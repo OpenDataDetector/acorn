@@ -13,7 +13,9 @@
 # limitations under the License.
 
 from .graph_modifier import GraphModifier
+from .geometric_graph_constraint import GeometricGraphConstraint
 
 __all__ = [
     'GraphModifier',
+    'GeometricGraphConstraint',
 ]
