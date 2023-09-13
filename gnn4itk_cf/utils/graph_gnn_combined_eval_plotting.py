@@ -1,4 +1,4 @@
-from atlasifyf import atlasify
+from atlasify import atlasify
 import matplotlib.pyplot as plt
 import numpy as np
 from gnn4itk_cf.utils.plotting_utils import get_ratio
@@ -52,6 +52,18 @@ gnn_file_full = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/unco
 gnn_full = []
 gnn_full = txt_to_list(gnn_file_full,gnn_full)
 
+graph_file_split32 = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/uncorrelated2023_split32/module_map/plot_eval_output.txt'
+graph_split32 = []
+graph_split32 = txt_to_list(graph_file_split32,graph_split32)
+
+gnn_file_split32 = '/scratch/bbhj/jareddb2/GNN4ITk/commonframework_data_output/uncorrelated2023_split32/gnn/plot_eval_output.txt'
+gnn_split32 = []
+gnn_split32 = txt_to_list(gnn_file_split32,gnn_split32)
+
+# pT Hist for Full Detector
+# Graph Edge-Wise Efficiency (Blue)
+# GNN Edge-Wise Efficiency (Red)
+# Combined Edge-Wise Efficiency (Green) - Product of Graph and GNN
 fig, ax = plt.subplots(figsize=(8, 6))
 ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_full[0])[1:], str_to_float_array(graph_full[0])[:-1])], 
             y=str_to_float_array(graph_full[3]), 
@@ -61,15 +73,23 @@ ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_full[0])[1:], str
             y=str_to_float_array(gnn_full[3]),
             xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_full[0])[1:], str_to_float_array(gnn_full[0])[:-1])],
             yerr=[str_to_float_array(gnn_full[4]),str_to_float_array(gnn_full[5])], fmt='o', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_full[0])[1:], str_to_float_array(gnn_full[0])[:-1])],
+            y=[str_to_float_array(graph_full[3])[i] * str_to_float_array(gnn_full[3])[i] for i in range(len(str_to_float_array(graph_full[3])))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_full[0])[1:], str_to_float_array(gnn_full[0])[:-1])], fmt='o', color='tab:green')
 ax.legend([f"Graph (Total Eff: {sum(str_to_int_array(graph_full[1]))/sum(str_to_int_array(graph_full[2])):.4f})",
-           f"GNN (Total Eff: {sum(str_to_int_array(gnn_full[1]))/sum(str_to_int_array(gnn_full[2])):.4f})"],loc='best')
+           f"GNN (Total Eff: {sum(str_to_int_array(gnn_full[1]))/sum(str_to_int_array(gnn_full[2])):.4f})",
+           f"Combined (Total Eff:{sum(str_to_int_array(graph_full[1]))/sum(str_to_int_array(graph_full[2]))*sum(str_to_int_array(gnn_full[1]))/sum(str_to_int_array(gnn_full[2])):.4f})"],loc='best')
 ax.set_xlabel('$p_T [MeV]$', ha='right', x=0.95, fontsize=14)
 ax.set_ylabel('Edge-Wise Efficiency', ha='right', y=0.95, fontsize=14)
 ax.set_xscale('log')
 ax.set_title('Full Detector Graphs (1000 Events) - Edge-wise Efficiency')
 atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$" +"\n" + r"primaries $t \bar{t}$ and soft interactions" + "\n" + r"Tracks: $p_T \geq 1$GeV, $|\eta| \leq 4$, $n_{hits} \geq 3$, $r \leq 260$mm, no $e^{\pm}$")
-fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_pt_edgewise_efficiency_full.png")
+fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_pt_edgewise_efficiency_full.png",bbox_inches='tight',dpi=500)
 
+# eta Hist for Full Detector
+# Graph Edge-Wise Efficiency (Blue)
+# GNN Edge-Wise Efficiency (Red)
+# Combined Edge-Wise Efficiency (Green) - Product of Graph and GNN
 fig, ax = plt.subplots(figsize=(8, 6))
 ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_full[6])[1:], str_to_float_array(graph_full[6])[:-1])],
             y=str_to_float_array(graph_full[9]),
@@ -79,10 +99,207 @@ ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_full[6])[1:], str
             y=str_to_float_array(gnn_full[9]),
             xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_full[6])[1:], str_to_float_array(gnn_full[6])[:-1])],
             yerr=[str_to_float_array(gnn_full[10]),str_to_float_array(gnn_full[11])], fmt='o', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_full[6])[1:], str_to_float_array(gnn_full[6])[:-1])],
+            y=[str_to_float_array(graph_full[9])[i] * str_to_float_array(gnn_full[9])[i] for i in range(len(str_to_float_array(graph_full[9])))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_full[6])[1:], str_to_float_array(gnn_full[6])[:-1])], fmt='o', color='tab:green')
 ax.legend([f"Graph (Total Eff: {sum(str_to_int_array(graph_full[7]))/sum(str_to_int_array(graph_full[8])):.4f})",
-           f"GNN (Total Eff: {sum(str_to_int_array(gnn_full[7]))/sum(str_to_int_array(gnn_full[8])):.4f})"],loc='best')
+           f"GNN (Total Eff: {sum(str_to_int_array(gnn_full[7]))/sum(str_to_int_array(gnn_full[8])):.4f})",
+           f"Combined (Total Eff:{sum(str_to_int_array(graph_full[7]))/sum(str_to_int_array(graph_full[8]))*sum(str_to_int_array(gnn_full[7]))/sum(str_to_int_array(gnn_full[8])):.4f})"],loc='best')
 ax.set_xlabel('$\eta$', ha='right', x=0.95, fontsize=14)
 ax.set_ylabel('Edge-Wise Efficiency', ha='right', y=0.95, fontsize=14)
 ax.set_title('Full Detector Graphs (1000 Events) - Edge-wise Efficiency')
 atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$" +"\n" + r"primaries $t \bar{t}$ and soft interactions" + "\n" + r"Tracks: $p_T \geq 1$GeV, $|\eta| \leq 4$, $n_{hits} \geq 3$, $r \leq 260$mm, no $e^{\pm}$")
-fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_eta_edgewise_efficiency_full.png")
+fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_eta_edgewise_efficiency_full.png",bbox_inches='tight',dpi=500)
+
+# pT Hist for 32 Phi-Regions Detector
+# Graph Edge-Wise Efficiency (Blue)
+# GNN Edge-Wise Efficiency (Red)
+# Combined Edge-Wise Efficiency (Green) - Product of Graph and GNN
+fig, ax = plt.subplots(figsize=(8, 6))
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_split32[0])[1:], str_to_float_array(graph_split32[0])[:-1])],
+            y=str_to_float_array(graph_split32[3]),
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(graph_split32[0])[1:], str_to_float_array(graph_split32[0])[:-1])],
+            yerr=[str_to_float_array(graph_split32[4]),str_to_float_array(graph_split32[5])], fmt='o', color='tab:blue')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])],
+            y=str_to_float_array(gnn_split32[3]),
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])],
+            yerr=[str_to_float_array(gnn_split32[4]),str_to_float_array(gnn_split32[5])], fmt='o', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])],
+            y=[str_to_float_array(graph_split32[3])[i] * str_to_float_array(gnn_split32[3])[i] for i in range(len(str_to_float_array(graph_split32[3])))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])], fmt='o', color='tab:green')
+ax.legend([f"Graph (Total Eff: {sum(str_to_int_array(graph_split32[1]))/sum(str_to_int_array(graph_split32[2])):.4f})",
+           f"GNN (Total Eff: {sum(str_to_int_array(gnn_split32[1]))/sum(str_to_int_array(gnn_split32[2])):.4f})",
+           f"Combined (Total Eff:{sum(str_to_int_array(graph_split32[1]))/sum(str_to_int_array(graph_split32[2]))*sum(str_to_int_array(gnn_split32[1]))/sum(str_to_int_array(gnn_split32[2])):.4f})"],loc='best')
+ax.set_xlabel('$p_T [MeV]$', ha='right', x=0.95, fontsize=14)
+ax.set_ylabel('Edge-Wise Efficiency', ha='right', y=0.95, fontsize=14)
+ax.set_xscale('log')
+ax.set_title('32 Phi-Region Detector Graphs (1000 Events) - Relative Edge-wise Efficiency')
+atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$" +"\n" + r"primaries $t \bar{t}$ and soft interactions" + "\n" + r"Tracks: $p_T \geq 1$GeV, $|\eta| \leq 4$, $n_{hits} \geq 3$, $r \leq 260$mm, no $e^{\pm}$")
+fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_pt_relative_edgewise_efficiency_split32.png",bbox_inches='tight',dpi=500)
+
+# eta Hist for 32 Phi-Region Detector
+# Graph Edge-Wise Efficiency (Blue)
+# GNN Edge-Wise Efficiency (Red)
+# Combined Edge-Wise Efficiency (Green) - Product of Graph and GNN
+fig, ax = plt.subplots(figsize=(8, 6))
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_split32[6])[1:], str_to_float_array(graph_split32[6])[:-1])],
+            y=str_to_float_array(graph_split32[9]),
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(graph_split32[6])[1:], str_to_float_array(graph_split32[6])[:-1])],
+            yerr=[str_to_float_array(graph_split32[10]),str_to_float_array(graph_split32[11])], fmt='o', color='tab:blue')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])],
+            y=str_to_float_array(gnn_split32[9]),
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])],
+            yerr=[str_to_float_array(gnn_split32[10]),str_to_float_array(gnn_split32[11])], fmt='o', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])],
+            y=[str_to_float_array(graph_split32[9])[i] * str_to_float_array(gnn_split32[9])[i] for i in range(len(str_to_float_array(graph_split32[9])))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])], fmt='o', color='tab:green')
+ax.legend([f"Graph (Total Eff: {sum(str_to_int_array(graph_split32[7]))/sum(str_to_int_array(graph_split32[8])):.4f})",
+           f"GNN (Total Eff: {sum(str_to_int_array(gnn_split32[7]))/sum(str_to_int_array(gnn_split32[8])):.4f})",
+           f"Combined (Total Eff:{sum(str_to_int_array(graph_split32[7]))/sum(str_to_int_array(graph_split32[8]))*sum(str_to_int_array(gnn_split32[7]))/sum(str_to_int_array(gnn_split32[8])):.4f})"],loc='best')
+ax.set_xlabel('$\eta$', ha='right', x=0.95, fontsize=14)
+ax.set_ylabel('Edge-Wise Efficiency', ha='right', y=0.95, fontsize=14)
+ax.set_title('32 Phi-Region Detector Graphs (1000 Events) - Relative Edge-wise Efficiency')
+atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$" +"\n" + r"primaries $t \bar{t}$ and soft interactions" + "\n" + r"Tracks: $p_T \geq 1$GeV, $|\eta| \leq 4$, $n_{hits} \geq 3$, $r \leq 260$mm, no $e^{\pm}$")
+fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_eta_relative_edgewise_efficiency_split32.png",bbox_inches='tight',dpi=500)
+
+# pT Hist for 32 Phi-Regions Detector
+# Graph Edge-Wise Efficiency (Blue)
+# GNN Edge-Wise Efficiency (Red)
+# Combined Edge-Wise Efficiency (Green) - Product of Graph and GNN
+graph_split32_global_eff, graph_split32_global_err = get_ratio(str_to_float_array(graph_split32[1]),str_to_float_array(graph_full[2]))
+gnn_split32_global_eff, gnn_split32_global_err = get_ratio(str_to_float_array(gnn_split32[1]),str_to_float_array(gnn_full[2]))
+
+fig, ax = plt.subplots(figsize=(8, 6))
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_split32[0])[1:], str_to_float_array(graph_split32[0])[:-1])],
+            y=graph_split32_global_eff,
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(graph_split32[0])[1:], str_to_float_array(graph_split32[0])[:-1])],
+            yerr=graph_split32_global_err, fmt='^', color='tab:blue')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])],
+            y=gnn_split32_global_eff,
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])],
+            yerr=gnn_split32_global_err, fmt='^', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])],
+            y=[graph_split32_global_eff[i] * gnn_split32_global_eff[i] for i in range(len(graph_split32_global_eff))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])], fmt='^', color='tab:green')
+ax.legend([f"Graph (Total Eff: {sum(str_to_int_array(graph_split32[1]))/sum(str_to_int_array(graph_full[2])):.4f})",
+           f"GNN (Total Eff: {sum(str_to_int_array(gnn_split32[1]))/sum(str_to_int_array(gnn_full[2])):.4f})",
+           f"Combined (Total Eff:{sum(str_to_int_array(graph_split32[1]))/sum(str_to_int_array(graph_full[2]))*sum(str_to_int_array(gnn_split32[1]))/sum(str_to_int_array(gnn_full[2])):.4f})"],loc='best')
+ax.set_xlabel('$p_T [MeV]$', ha='right', x=0.95, fontsize=14)
+ax.set_ylabel('Edge-Wise Efficiency', ha='right', y=0.95, fontsize=14)
+ax.set_xscale('log')
+ax.set_title('32 Phi-Region Detector Graphs (1000 Events) - Global Edge-wise Efficiency')
+atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$" +"\n" + r"primaries $t \bar{t}$ and soft interactions" + "\n" + r"Tracks: $p_T \geq 1$GeV, $|\eta| \leq 4$, $n_{hits} \geq 3$, $r \leq 260$mm, no $e^{\pm}$")
+fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_pt_global_edgewise_efficiency_split32.png",bbox_inches='tight',dpi=500)
+
+# eta Hist for 32 Phi-Regions Detector
+# Graph Edge-Wise Efficiency (Blue)
+# GNN Edge-Wise Efficiency (Red)
+# Combined Edge-Wise Efficiency (Green) - Product of Graph and GNN
+graph_split32_global_eff, graph_split32_global_err = get_ratio(str_to_float_array(graph_split32[7]),str_to_float_array(graph_full[8]))
+gnn_split32_global_eff, gnn_split32_global_err = get_ratio(str_to_float_array(gnn_split32[7]),str_to_float_array(gnn_full[8]))
+
+fig, ax = plt.subplots(figsize=(8, 6))
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_split32[6])[1:], str_to_float_array(graph_split32[6])[:-1])],
+            y=graph_split32_global_eff,
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(graph_split32[6])[1:], str_to_float_array(graph_split32[6])[:-1])],
+            yerr=graph_split32_global_err, fmt='^', color='tab:blue')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])],
+            y=gnn_split32_global_eff,
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])],
+            yerr=gnn_split32_global_err, fmt='^', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])],
+            y=[graph_split32_global_eff[i] * gnn_split32_global_eff[i] for i in range(len(graph_split32_global_eff))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])], fmt='^', color='tab:green')
+ax.legend([f"Graph (Total Eff: {sum(str_to_int_array(graph_split32[7]))/sum(str_to_int_array(graph_full[8])):.4f})",
+           f"GNN (Total Eff: {sum(str_to_int_array(gnn_split32[7]))/sum(str_to_int_array(gnn_full[8])):.4f})",
+           f"Combined (Total Eff:{sum(str_to_int_array(graph_split32[7]))/sum(str_to_int_array(graph_full[8]))*sum(str_to_int_array(gnn_split32[7]))/sum(str_to_int_array(gnn_full[8])):.4f})"],loc='best')
+ax.set_xlabel('$\eta$', ha='right', x=0.95, fontsize=14)
+ax.set_ylabel('Edge-Wise Efficiency', ha='right', y=0.95, fontsize=14)
+ax.set_title('32 Phi-Region Detector Graphs (1000 Events) - Global Edge-wise Efficiency')
+atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$" +"\n" + r"primaries $t \bar{t}$ and soft interactions" + "\n" + r"Tracks: $p_T \geq 1$GeV, $|\eta| \leq 4$, $n_{hits} \geq 3$, $r \leq 260$mm, no $e^{\pm}$")
+fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_eta_global_edgewise_efficiency_split32.png",bbox_inches='tight',dpi=500)
+
+# pT Hist for 32 Phi-Regions and Full Detector
+# Graph Edge-Wise Efficiency (Blue)
+# GNN Edge-Wise Efficiency (Red)
+# Combined Edge-Wise Efficiency (Green) - Product of Graph and GNN
+graph_split32_global_eff, graph_split32_global_err = get_ratio(str_to_float_array(graph_split32[1]),str_to_float_array(graph_full[2]))
+gnn_split32_global_eff, gnn_split32_global_err = get_ratio(str_to_float_array(gnn_split32[1]),str_to_float_array(gnn_full[2]))
+
+fig, ax = plt.subplots(figsize=(8, 6))
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_full[0])[1:], str_to_float_array(graph_full[0])[:-1])],
+            y=str_to_float_array(graph_full[3]),
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(graph_full[0])[1:], str_to_float_array(graph_full[0])[:-1])],
+            yerr=[str_to_float_array(graph_full[4]),str_to_float_array(graph_full[5])], fmt='o', color='tab:blue')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_split32[0])[1:], str_to_float_array(graph_split32[0])[:-1])],
+            y=graph_split32_global_eff,
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(graph_split32[0])[1:], str_to_float_array(graph_split32[0])[:-1])],
+            yerr=graph_split32_global_err, fmt='^', color='tab:blue')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_full[0])[1:], str_to_float_array(gnn_full[0])[:-1])],
+            y=str_to_float_array(gnn_full[3]),
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_full[0])[1:], str_to_float_array(gnn_full[0])[:-1])],
+            yerr=[str_to_float_array(gnn_full[4]),str_to_float_array(gnn_full[5])], fmt='o', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])],
+            y=gnn_split32_global_eff,
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])],
+            yerr=gnn_split32_global_err, fmt='^', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_full[0])[1:], str_to_float_array(gnn_full[0])[:-1])],
+            y=[str_to_float_array(graph_full[3])[i] * str_to_float_array(gnn_full[3])[i] for i in range(len(str_to_float_array(graph_full[3])))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_full[0])[1:], str_to_float_array(gnn_full[0])[:-1])], fmt='o', color='tab:green')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])],
+            y=[graph_split32_global_eff[i] * gnn_split32_global_eff[i] for i in range(len(graph_split32_global_eff))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[0])[1:], str_to_float_array(gnn_split32[0])[:-1])], fmt='^', color='tab:green')
+ax.legend([f"Full Graph (Total Eff: {sum(str_to_int_array(graph_full[1]))/sum(str_to_int_array(graph_full[2])):.4f})",
+           f"Region Graph (Total Eff: {sum(str_to_int_array(graph_split32[1]))/sum(str_to_int_array(graph_full[2])):.4f})",
+           f"Full GNN (Total Eff: {sum(str_to_int_array(gnn_full[1]))/sum(str_to_int_array(gnn_full[2])):.4f})",
+           f"Region GNN (Total Eff: {sum(str_to_int_array(gnn_split32[1]))/sum(str_to_int_array(gnn_full[2])):.4f})",
+           f"Full Combined (Total Eff:{sum(str_to_int_array(graph_full[1]))/sum(str_to_int_array(graph_full[2]))*sum(str_to_int_array(gnn_full[1]))/sum(str_to_int_array(gnn_full[2])):.4f})",
+           f"Region Combined (Total Eff:{sum(str_to_int_array(graph_split32[1]))/sum(str_to_int_array(graph_full[2]))*sum(str_to_int_array(gnn_split32[1]))/sum(str_to_int_array(gnn_full[2])):.4f})"],bbox_to_anchor=(0.5,-0.05))
+ax.set_xlabel('$p_T [MeV]$', ha='right', x=0.95, fontsize=14)
+ax.set_ylabel('Edge-Wise Efficiency', ha='right', y=0.95, fontsize=14)
+ax.set_xscale('log')
+ax.set_title('Comparison of Full Detector and 32 Phi-Region Detector Graphs (1000 Events) - Global Edge-wise Efficiency')
+atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$" +"\n" + r"primaries $t \bar{t}$ and soft interactions" + "\n" + r"Tracks: $p_T \geq 1$GeV, $|\eta| \leq 4$, $n_{hits} \geq 3$, $r \leq 260$mm, no $e^{\pm}$")
+fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_pt_global_edgewise_efficiency_total.png",bbox_inches='tight',dpi=500)
+
+# eta Hist for 32 Phi-Regions and Full Detector
+# Graph Edge-Wise Efficiency (Blue)
+# GNN Edge-Wise Efficiency (Red)
+# Combined Edge-Wise Efficiency (Green) - Product of Graph and GNN
+graph_split32_global_eff, graph_split32_global_err = get_ratio(str_to_float_array(graph_split32[7]),str_to_float_array(graph_full[8]))
+gnn_split32_global_eff, gnn_split32_global_err = get_ratio(str_to_float_array(gnn_split32[7]),str_to_float_array(gnn_full[8]))
+
+fig, ax = plt.subplots(figsize=(8, 6))
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_full[6])[1:], str_to_float_array(graph_full[6])[:-1])],
+            y=str_to_float_array(graph_full[9]),
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(graph_full[6])[1:], str_to_float_array(graph_full[6])[:-1])],
+            yerr=[str_to_float_array(graph_full[10]),str_to_float_array(graph_full[11])], fmt='o', color='tab:blue')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(graph_split32[6])[1:], str_to_float_array(graph_split32[6])[:-1])],
+            y=graph_split32_global_eff,
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(graph_split32[6])[1:], str_to_float_array(graph_split32[6])[:-1])],
+            yerr=graph_split32_global_err, fmt='^', color='tab:blue')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_full[6])[1:], str_to_float_array(gnn_full[6])[:-1])],
+            y=str_to_float_array(gnn_full[9]),
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_full[6])[1:], str_to_float_array(gnn_full[6])[:-1])],
+            yerr=[str_to_float_array(gnn_full[10]),str_to_float_array(gnn_full[11])], fmt='o', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])],
+            y=gnn_split32_global_eff,
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])],
+            yerr=gnn_split32_global_err, fmt='^', color='tab:red')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_full[6])[1:], str_to_float_array(gnn_full[6])[:-1])],
+            y=[str_to_float_array(graph_full[9])[i] * str_to_float_array(gnn_full[9])[i] for i in range(len(str_to_float_array(graph_full[9])))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_full[6])[1:], str_to_float_array(gnn_full[6])[:-1])], fmt='o', color='tab:green')
+ax.errorbar(x=[(a+b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])],
+            y=[graph_split32_global_eff[i] * gnn_split32_global_eff[i] for i in range(len(graph_split32_global_eff))],
+            xerr=[(a-b)/2.0 for a,b in zip(str_to_float_array(gnn_split32[6])[1:], str_to_float_array(gnn_split32[6])[:-1])], fmt='^', color='tab:green')
+ax.legend([f"Full Graph (Total Eff: {sum(str_to_int_array(graph_full[7]))/sum(str_to_int_array(graph_full[8])):.4f})",
+           f"Region Graph (Total Eff: {sum(str_to_int_array(graph_split32[7]))/sum(str_to_int_array(graph_full[8])):.4f})",
+           f"Full GNN (Total Eff: {sum(str_to_int_array(gnn_full[7]))/sum(str_to_int_array(gnn_full[8])):.4f})",
+           f"Region GNN (Total Eff: {sum(str_to_int_array(gnn_split32[7]))/sum(str_to_int_array(gnn_full[8])):.4f})",
+           f"Full Combined (Total Eff:{sum(str_to_int_array(graph_full[7]))/sum(str_to_int_array(graph_full[8]))*sum(str_to_int_array(gnn_full[7]))/sum(str_to_int_array(gnn_full[8])):.4f})",
+           f"Region Combined (Total Eff:{sum(str_to_int_array(graph_split32[7]))/sum(str_to_int_array(graph_full[8]))*sum(str_to_int_array(gnn_split32[7]))/sum(str_to_int_array(gnn_full[8])):.4f})"],bbox_to_anchor=(0.5,-0.05))
+ax.set_xlabel('$\eta$', ha='right', x=0.95, fontsize=14)
+ax.set_ylabel('Edge-Wise Efficiency', ha='right', y=0.95, fontsize=14)
+ax.set_title('Comparison of Full Detector and 32 Phi-Region Detector Graphs (1000 Events) - Global Edge-wise Efficiency')
+atlasify(atlas="Internal",subtext=r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$" +"\n" + r"primaries $t \bar{t}$ and soft interactions" + "\n" + r"Tracks: $p_T \geq 1$GeV, $|\eta| \leq 4$, $n_{hits} \geq 3$, $r \leq 260$mm, no $e^{\pm}$")
+fig.savefig("/u/jareddb2/GNN4ITk/plots/uncorrelated2023_combined_eta_global_edgewise_efficiency_total.png",bbox_inches='tight',dpi=500)
