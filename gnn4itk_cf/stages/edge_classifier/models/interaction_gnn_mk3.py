@@ -1,0 +1,280 @@
+# Copyright (C) 2023 CERN for the benefit of the ATLAS collaboration
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import torch
+import torch.nn as nn
+from torch.utils.checkpoint import checkpoint
+from torch_geometric.nn import aggr
+
+from gnn4itk_cf.utils import make_mlp
+from .interaction_gnn import InteractionGNN
+
+
+class InteractionGNN3(InteractionGNN):
+    def __init__(self, hparams):
+        super().__init__(hparams)
+        """
+        A prototype of a hybrid between Berkeley GNN (Interaction 1) and L2IT (Interaction 2).
+        The goal is to take the best of each. 
+        Interaction 1:
+            - Arbitrary aggregation functions
+            - Lightweight messaging and updating functions
+        Interaction 2:
+            - Input edge features
+            - Concatentation to input features
+            - Simpler output function
+        New features:
+            - Extra "difference" edge features
+            - Initial "node-neighborhood" feature generation
+        """
+
+        # Setup input network
+        if self.hparams.get("neighborhood_features", True):
+            if self.hparams.get("undirected", False):
+                self.input_node_encoder_shape = 4 * len(hparams["node_features"])
+            else:
+                self.input_node_encoder_shape = 7 * len(hparams["node_features"])
+        else:
+            self.input_node_encoder_shape = len(hparams["node_features"])
+
+        self.hidden_node_encoder_shape = max(
+            2 * self.input_node_encoder_shape, hparams["hidden"]
+        )
+
+        self.node_encoder = make_mlp(
+            self.input_node_encoder_shape,
+            [self.hidden_node_encoder_shape] * hparams["nb_node_layer"]
+            + [hparams["hidden"]],
+            output_activation=hparams["output_activation"],
+            hidden_activation=hparams["hidden_activation"],
+            layer_norm=hparams["layernorm"],
+            batch_norm=hparams["batchnorm"],
+        )
+
+        self.input_node_network_shape = (
+            2 * self.network_input_size
+            if self.hparams.get("concat", False)
+            else self.network_input_size
+        )
+
+        if not hparams.get("node_net_recurrent", True):
+            self.node_networks = nn.ModuleList(
+                [
+                    make_mlp(
+                        self.input_node_network_shape,
+                        [hparams["hidden"]] * hparams["nb_node_layer"],
+                        output_activation=hparams["output_activation"],
+                        hidden_activation=hparams["hidden_activation"],
+                        layer_norm=hparams["layernorm"],
+                        batch_norm=hparams["batchnorm"],
+                    )
+                    for _ in range(hparams["n_graph_iters"])
+                ]
+            )
+        else:
+            self.node_network = make_mlp(
+                self.input_node_network_shape,
+                [hparams["hidden"]] * hparams["nb_node_layer"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+            )
+
+        self.input_edge_encoder_shape = 3 * hparams["hidden"] + len(
+            hparams["edge_features"]
+        )
+        self.edge_encoder = make_mlp(
+            self.input_edge_encoder_shape,
+            [hparams["hidden"]] * hparams["nb_edge_layer"],
+            layer_norm=hparams["layernorm"],
+            batch_norm=hparams["batchnorm"],
+            output_activation=hparams["output_activation"],
+            hidden_activation=hparams["hidden_activation"],
+        )
+
+        self.input_edge_network_shape = (
+            5 * hparams["hidden"]
+            if self.hparams.get("concat", False)
+            else 4 * hparams["hidden"]
+        )
+        if not hparams.get("edge_net_recurrent", True):
+            self.edge_networks = nn.ModuleList(
+                [
+                    make_mlp(
+                        self.input_edge_network_shape,
+                        [hparams["hidden"]] * hparams["nb_edge_layer"],
+                        layer_norm=hparams["layernorm"],
+                        batch_norm=hparams["batchnorm"],
+                        output_activation=hparams["output_activation"],
+                        hidden_activation=hparams["hidden_activation"],
+                    )
+                    for _ in range(hparams["n_graph_iters"])
+                ]
+            )
+        else:
+            self.edge_network = make_mlp(
+                self.input_edge_network_shape,
+                [hparams["hidden"]] * hparams["nb_edge_layer"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+            )
+
+        self.output_edge_classifier = make_mlp(
+            hparams["hidden"],
+            [hparams["hidden"]] * hparams["nb_edge_layer"] + [1],
+            layer_norm=hparams["layernorm"],
+            batch_norm=hparams["batchnorm"],
+            output_activation=None,
+            hidden_activation=hparams["hidden_activation"],
+        )
+
+        self.save_hyperparameters(hparams)
+
+    def forward(self, batch, **kwargs):
+        # Get edge features
+        edge_attr = self.edge_feature_generator(batch)
+
+        start, end = batch.edge_index
+        if self.hparams.get("undirected", False):
+            edge_attr = torch.cat([edge_attr, edge_attr], dim=0)
+            start, end = torch.cat([start, end], dim=0), torch.cat([end, start], dim=0)
+
+        # Get node features
+        x = self.node_feature_generator(batch, start, end)
+
+        # Encode graph features into the hidden space
+        x = (
+            checkpoint(self.node_encoder, x, use_reentrant=False)
+            if self.hparams.get("checkpoint", True)
+            else self.node_encoder(x)
+        )
+        edge_inputs = torch.cat(
+            [x[start], x[end], x[start] - x[end], edge_attr], dim=-1
+        )
+        e = (
+            checkpoint(self.edge_encoder, edge_inputs, use_reentrant=False)
+            if self.hparams.get("checkpoint", True)
+            else self.edge_encoder(edge_inputs)
+        )
+
+        # Save inputs for concatenation
+        input_x, input_e = x, e
+
+        # Loop over iterations of edge and node networks
+        for i in range(self.hparams["n_graph_iters"]):
+            if self.hparams.get("concat", False):
+                x = torch.cat([x, input_x], dim=-1)
+                e = torch.cat([e, input_e], dim=-1)
+
+            x, e = (
+                checkpoint(self.message_step, x, start, end, e, i, use_reentrant=False)
+                if self.hparams.get("checkpoint", True)
+                else self.message_step(x, start, end, e, i)
+            )
+
+        return self.output_step(e)
+
+    def message_step(self, x, start, end, e, i):
+        # Compute new node features
+        edge_messages = torch.cat(
+            [
+                self.aggregation(e, end, dim_size=x.shape[0]),
+                self.aggregation(e, start, dim_size=x.shape[0]),
+            ],
+            dim=-1,
+        )
+
+        node_inputs = torch.cat([x, edge_messages], dim=-1)
+
+        if not self.hparams.get("node_net_recurrent", True):
+            x_out = self.node_networks[i](node_inputs)
+        else:
+            x_out = self.node_network(node_inputs)
+
+        # Compute new edge features
+        edge_inputs = torch.cat(
+            [x_out[start], x_out[end], x_out[start] - x_out[end], e], dim=-1
+        )
+        if not self.hparams.get("edge_net_recurrent", True):
+            e_out = self.edge_networks[i](edge_inputs)
+        else:
+            e_out = self.edge_network(edge_inputs)
+
+        return x_out, e_out
+
+    def output_step(self, e):
+        output = self.output_edge_classifier(e).squeeze(-1)
+
+        if self.hparams.get("undirected", False):
+            output = torch.mean(output.view(2, -1), dim=0)
+
+        return output
+
+    def node_feature_generator(self, batch, start, end):
+        # Start with those node features in the config file
+        x = torch.stack(
+            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
+
+        # Add neighborhood features
+        if self.hparams.get("neighborhood_features", True):
+            x = torch.cat(
+                [
+                    self.neighborhood_feature_generator(x, batch, start, end),
+                    x,
+                ],
+                dim=-1,
+            )
+
+        return x
+
+    def edge_feature_generator(self, batch):
+        if len(self.hparams.get("edge_features", [])) > 0:
+            edge_attr = torch.stack(
+                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
+            ).float()
+        else:
+            # edge_attr is empty tensor
+            edge_attr = torch.empty(
+                (batch.edge_index.shape[1], 0), device=batch.edge_index.device
+            )
+
+        return edge_attr
+
+    def neighborhood_feature_generator(self, x, batch, start, end):
+        """Gets the mean, max and std of the node features for each node's neighborhood
+        """
+
+        # Use the aggr module to get the neighborhood features
+        neighborhood_features = aggr.MultiAggregation(
+            ["mean", "max", "std"], mode="cat"
+        )(x[start], end, dim_size=x.shape[0])
+
+        if self.hparams.get("undirected", False):
+            return neighborhood_features
+
+        neighborhood_features = torch.cat(
+            [
+                neighborhood_features,
+                aggr.MultiAggregation(["mean", "max", "std"], mode="cat")(
+                    x[end], start, dim_size=x.shape[0]
+                ),
+            ],
+            dim=-1,
+        )
+
+        return neighborhood_features
