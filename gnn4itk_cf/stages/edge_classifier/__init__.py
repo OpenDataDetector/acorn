@@ -17,6 +17,13 @@ from .models.interaction_gnn import (
     InteractionGNN2,
     InteractionGNNWithPyG,
 )
+from .models.interaction_gnn_mk2 import InteractionGNN3
 from .models.filter import Filter
 
-__all__ = ["InteractionGNN", "InteractionGNN2", "Filter", "InteractionGNNWithPyG"]
+__all__ = [
+    "InteractionGNN",
+    "InteractionGNN2",
+    "Filter",
+    "InteractionGNNWithPyG",
+    "InteractionGNN3",
+]

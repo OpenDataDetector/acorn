@@ -510,7 +510,7 @@ class InteractionGNN2(EdgeClassifierStage):
         x = torch.stack(
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
         ).float()
-        if "edge_features" in self.hparams and len(self.hparams) != 0:
+        if "edge_features" in self.hparams and len(self.hparams["edge_features"]) != 0:
             edge_attr = torch.stack(
                 [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
             ).float()
