@@ -40,7 +40,7 @@ class InteractionGNN3(InteractionGNN):
         """
 
         # Setup input network
-        if self.hparams.get("neighborhood_features", True):
+        if self.hparams.get("neighborhood_features", False):
             if self.hparams.get("undirected", False):
                 self.input_node_encoder_shape = 4 * len(hparams["node_features"])
             else:
@@ -231,7 +231,7 @@ class InteractionGNN3(InteractionGNN):
         ).float()
 
         # Add neighborhood features
-        if self.hparams.get("neighborhood_features", True):
+        if self.hparams.get("neighborhood_features", False):
             x = torch.cat(
                 [
                     self.neighborhood_feature_generator(x, batch, start, end),
