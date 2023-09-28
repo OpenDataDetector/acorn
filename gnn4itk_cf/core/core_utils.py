@@ -101,6 +101,7 @@ def get_trainer(config, default_root_dir):
         devices=devices,
         num_nodes=config["nodes"],
         max_epochs=config["max_epochs"],
+        max_time=config["max_time"] if "max_time" in config else None,
         callbacks=[checkpoint_callback],
         logger=logger,
         strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
