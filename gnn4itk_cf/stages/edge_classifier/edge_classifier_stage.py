@@ -194,25 +194,37 @@ class EdgeClassifierStage(LightningModule):
         return optimizer, scheduler
 
     def training_step(self, batch, batch_idx):
-        if batch.edge_index.shape[1] < self.hparams.get(
-            "max_training_graph_size", 2800000
-        ):
-            output = self(batch)
-            loss = self.loss_function(output, batch)
-            self.log(
-                "train_loss",
-                loss,
-                on_step=False,
-                on_epoch=True,
-                batch_size=1,
-                sync_dist=True,
-            )
+        output = self(batch)
+        loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
-            return loss
-        else:
-            return None
+        self.log(
+            "train_loss",
+            loss,
+            on_step=False,
+            on_epoch=True,
+            batch_size=1,
+            sync_dist=True,
+        )
+        self.log(
+            "train_pos_loss",
+            pos_loss,
+            on_step=False,
+            on_epoch=True,
+            batch_size=1,
+            sync_dist=True,
+        )
+        self.log(
+            "train_neg_loss",
+            neg_loss,
+            on_step=False,
+            on_epoch=True,
+            batch_size=1,
+            sync_dist=True,
+        )
 
-    def loss_function(self, output, batch):
+        return loss
+
+    def loss_function(self, output, batch, balance="proportional"):
         """
         Applies the loss function to the output of the model and the truth labels.
         To balance the positive and negative contribution, simply take the means of each separately.
@@ -229,31 +241,45 @@ class EdgeClassifierStage(LightningModule):
             " weighting is handled in preprocessing."
         )
 
-        if self.hparams.get("loss_balancing", False):
-            negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (
-                batch.weights < 0
+        if balance not in ["equal", "proportional"]:
+            balance = "proportional"
+
+        negative_mask = ((batch.y == 0) & (batch.weights != 0)) | (batch.weights < 0)
+
+        negative_loss = F.binary_cross_entropy_with_logits(
+            output[negative_mask],
+            torch.zeros_like(output[negative_mask]),
+            weight=batch.weights[negative_mask].abs(),
+            reduction="sum",
+        )
+
+        positive_mask = (batch.y == 1) & (batch.weights > 0)
+        positive_loss = F.binary_cross_entropy_with_logits(
+            output[positive_mask],
+            torch.ones_like(output[positive_mask]),
+            weight=batch.weights[positive_mask].abs(),
+            reduction="sum",
+        )
+
+        if balance == "proportional":
+            n = positive_mask.sum() + negative_mask.sum()
+            return (
+                (positive_loss + negative_loss) / n,
+                positive_loss.detach() / n,
+                negative_loss.detach() / n,
             )
-            negative_loss = F.binary_cross_entropy_with_logits(
-                output[negative_mask],
-                torch.zeros_like(output[negative_mask]),
-                weight=batch.weights[negative_mask].abs(),
-            )
-            positive_mask = (batch.y == 1) & (batch.weights > 0)
-            positive_loss = F.binary_cross_entropy_with_logits(
-                output[positive_mask],
-                torch.ones_like(output[positive_mask]),
-                weight=batch.weights[positive_mask].abs(),
-            )
-            return positive_loss + negative_loss
         else:
-            loss = F.binary_cross_entropy_with_logits(
-                output, batch.y.float(), weight=batch.weights.abs()
+            n_pos, n_neg = positive_mask.sum(), negative_mask.sum()
+            n = n_pos + n_neg
+            return (
+                positive_loss / n_pos + negative_loss / n_neg,
+                positive_loss.detach() / n,
+                negative_loss.detach() / n,
             )
-        return loss
 
     def shared_evaluation(self, batch, batch_idx):
         output = self(batch)
-        loss = self.loss_function(output, batch)
+        loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         scores = torch.sigmoid(output)
         batch.scores = scores.detach()
@@ -267,6 +293,8 @@ class EdgeClassifierStage(LightningModule):
             "target_truth": target_truth,
             "output": scores.detach(),
             "batch": batch,
+            "pos_loss": pos_loss,
+            "neg_loss": neg_loss,
         }
 
     def validation_step(self, batch, batch_idx):
@@ -280,6 +308,22 @@ class EdgeClassifierStage(LightningModule):
         self.log(
             "val_loss",
             output_dict["loss"],
+            on_step=False,
+            on_epoch=True,
+            batch_size=1,
+            sync_dist=True,
+        )
+        self.log(
+            "val_pos_loss",
+            output_dict["pos_loss"],
+            on_step=False,
+            on_epoch=True,
+            batch_size=1,
+            sync_dist=True,
+        )
+        self.log(
+            "val_neg_loss",
+            output_dict["neg_loss"],
             on_step=False,
             on_epoch=True,
             batch_size=1,
