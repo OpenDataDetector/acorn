@@ -120,18 +120,19 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
             f' {os.path.join(config["stage_dir"], filename)}'
         )
 
-
 def graph_scoring_efficiency(lightning_module, plot_config, config):
     """
     Plot the graph construction efficiency vs. pT of the edge.
     """
     print("Plotting efficiency against pT and eta")
-    true_positive, target_pt, target_eta = [], [], []
+    true_positive, target_pt, target_eta, target_phi, target_dphi = [], [], [], [], []
     pred = []
     graph_truth = []
+    n_regions = float(config["n_regions"])
 
     for event in tqdm(lightning_module.testset):
         event = event.to(lightning_module.device)
+        region = float(event.region_id[0])
 
         # Need to apply score cut and remap the truth_map
         if "score_cut" in config:
@@ -147,6 +148,14 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
         target_pt.append(event.pt[event.target_mask].cpu())
         # target_eta.append(event.eta[event.target_mask])
         target_eta.append(event.eta[event.track_edges[:, event.target_mask][0]])
+        target_phi.append(event.phi[event.track_edges[:, event.target_mask][0]])
+        if(region == 0.0):
+            phi_center = 0.0
+        else:
+            phi_center = -np.pi+np.pi/n_regions*(2.0*region-1.0)
+        dphi = [x - phi_center for x in event.phi[event.track_edges[:, event.target_mask][0]]]
+        target_dphi.append(event.phi[event.track_edges[:, event.target_mask][0]] - phi_center)
+
         # get all edges passing edge cut
         if "scores" in event.keys:
             pred.append((event.scores >= config["score_cut"]).cpu())
@@ -158,6 +167,8 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
     # concat all target pt and eta
     target_pt = torch.cat(target_pt).cpu().numpy()
     target_eta = torch.cat(target_eta).cpu().numpy()
+    target_phi = torch.cat(target_phi).cpu().numpy()
+    target_dphi = torch.cat(target_dphi).cpu().numpy()
 
     # get all true positive
     true_positive = torch.cat(true_positive).cpu().numpy()
@@ -177,9 +188,15 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
     # get mean target efficiency
     target_efficiency = true_positive.sum() / len(target_pt)
     target_purity = true_positive.sum() / pred.sum()
+    print('=======================================================')
+    print('Score Cut:',config['score_cut'])
+    print('Target Efficiency (All):',target_efficiency)
+    print('Target Purity (All):',target_purity)
 
     # get graph construction efficiency
     graph_construction_efficiency = graph_truth.mean()
+    print('Graph Construction Efficiency (All):',graph_construction_efficiency)
+    print('=======================================================')
 
     # Get the edgewise efficiency
     # Build a histogram of true pTs, and a histogram of true-positive pTs
@@ -187,43 +204,43 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
     if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
         pt_min, pt_max = pt_min * 1000, pt_max * 1000
     pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
-
     eta_bins = np.linspace(-4, 4)
+    phi_bins = np.linspace(-np.pi, np.pi, 128)
+    dphi_bins = np.linspace(-np.pi/n_regions, np.pi/n_regions, 64)
 
     true_pt_hist, true_pt_bins = np.histogram(target_pt, bins=pt_bins)
     true_pos_pt_hist, _ = np.histogram(target_pt[true_positive], bins=pt_bins)
 
     true_eta_hist, true_eta_bins = np.histogram(target_eta, bins=eta_bins)
     true_pos_eta_hist, _ = np.histogram(target_eta[true_positive], bins=eta_bins)
-    
+
+    true_phi_hist, true_phi_bins = np.histogram(target_phi, bins=phi_bins)
+    true_pos_phi_hist, _ = np.histogram(target_phi[true_positive], bins=phi_bins)
+
+    true_dphi_hist, true_dphi_bins = np.histogram(target_dphi, bins=dphi_bins)
+    true_pos_dphi_hist, _ = np.histogram(target_dphi[true_positive], bins=dphi_bins)
+
     pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
 
     filename = plot_config.get("filename", "edgewise_efficiency")
 
     for true_pos_hist, true_hist, bins, xlabel, logx, filename in zip(
-        [true_pos_pt_hist, true_pos_eta_hist],
-        [true_pt_hist, true_eta_hist],
-        [true_pt_bins, true_eta_bins],
-        [f"$p_T [{pt_units}]$", r"$\eta$"],
-        [True, False],
-        [f"{filename}_pt.png", f"{filename}_eta.png"],
+        [true_pos_pt_hist, true_pos_eta_hist, true_pos_phi_hist, true_pos_dphi_hist],
+        [true_pt_hist, true_eta_hist, true_phi_hist, true_dphi_hist],
+        [true_pt_bins, true_eta_bins, true_phi_bins, true_dphi_bins],
+        [f"$p_T [{pt_units}]$", r"$\eta$", r"$\phi$ (rad)", r"$\Delta\phi_{center}$ (rad)"],
+        [True, False, False, False],
+        [f"{filename}_pt.png", f"{filename}_eta.png", f"{filename}_phi.png", f"{filename}_dphi.png"],
     ):
         # Divide the two histograms to get the edgewise efficiency
         hist, err = get_ratio(true_pos_hist, true_hist)
-
-        with open(os.path.join(config["stage_dir"],'plot_eval_output.txt'), 'a') as f:
-            if filename == "edgewise_efficiency_pt.png":
-                f.write('pT bins:'+str(bins)+'\n')
-                f.write('pT True-Positive Hist:'+str(true_pos_hist)+'\n')
-                f.write('pT True Hist:'+str(true_hist)+'\n')
-                f.write('pT Efficiency Hist:'+str(hist)+'\n')
-                f.write('pT Error Hist:'+str(err)+'\n')
-            if filename == "edgewise_efficiency_eta.png":
-                f.write('eta bins:'+str(bins)+'\n')
-                f.write('eta True-Positive Hist:'+str(true_pos_hist)+'\n')
-                f.write('eta True Hist:'+str(true_hist)+'\n')
-                f.write('eta Efficiency Hist:'+str(hist)+'\n')
-                f.write('eta Error Hist:'+str(err)+'\n')
+	
+        with open(os.path.join(config["stage_dir"],f"{filename}_hist.txt"), 'w') as f:
+            f.write('Bins:'+str(bins)+'\n')
+            f.write('True-Positive Hist:'+str(true_pos_hist)+'\n')
+            f.write('True Hist:'+str(true_hist)+'\n')
+            f.write('Efficiency Hist:'+str(hist)+'\n')
+            f.write('Error Hist:'+str(err)+'\n')
 
         fig, ax = plot_1d_histogram(
             hist,
@@ -231,8 +248,8 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
             err,
             xlabel,
             plot_config["title"],
-            plot_config.get("ylim", [0.9, 1.04]),
             "Efficiency",
+            plot_config.get("ylim", [0.8, 1.04]),
             logx=logx,
         )
 
@@ -252,7 +269,6 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
         print(
             f'Finish plotting. Find the plot at {os.path.join(config["stage_dir"], filename)}'
         )
-
 
 def multi_edgecut_graph_scoring_efficiency(lightning_module, plot_config, config):
     """Plot graph scoring efficiency across multiple score cuts
@@ -381,7 +397,6 @@ def graph_region_efficiency_purity(lightning_module, plot_config, config):
         f' {os.path.join(config["stage_dir"], "region_eff_pur.png")}'
     )
 
-
 def gnn_efficiency_rz(lightning_module, plot_config: dict, config: dict):
     """_summary_
 
@@ -442,7 +457,9 @@ def gnn_efficiency_rz(lightning_module, plot_config: dict, config: dict):
                 [true_positive[key], event[key][target_true_positive_edges[0]]], dim=0
             )
 
-    fig, ax = plot_efficiency_rz(target["z"], target["r"], true_positive["z"], true_positive["r"], plot_config)
+    fig, ax = plot_efficiency_rz(
+        target["z"], target["r"], true_positive["z"], true_positive["r"], plot_config
+    )
     # Save the plot
     atlasify(
         "Internal",
@@ -477,7 +494,9 @@ def gnn_efficiency_rz(lightning_module, plot_config: dict, config: dict):
         r"Edge score cut: " + str(config["score_cut"]) + "\n",
     )
     plt.tight_layout()
-    save_dir = os.path.join(config["stage_dir"], "cumulative_edgewise_efficiency_rz.png")
+    save_dir = os.path.join(
+        config["stage_dir"], "cumulative_edgewise_efficiency_rz.png"
+    )
     fig.savefig(save_dir)
     print(f"Finish plotting. Find the plot at {save_dir}")
     plt.close()
@@ -495,18 +514,16 @@ def gnn_purity_rz(lightning_module, plot_config: dict, config: dict):
 
     print("Plotting GNN edgewise efficiency as a function of rz")
 
-    true_positive = {}
-    for key in ["z_tight", "r_tight", "z_loose", "r_loose", "z", "r"]:
-        true_positive[key] = torch.empty(0)
+    true_positive = {
+        key: torch.empty(0).to(lightning_module.device) for key in ["z", "r"]
+    }
+    target_true_positive = true_positive.copy()
+
     pred = true_positive.copy()
+    masked_pred = true_positive.copy()
 
     for event in tqdm(lightning_module.testset):
         event = event.to(lightning_module.device)
-        if config.get("reprocess_classifier"):
-            with torch.no_grad():
-                eval_dict = lightning_module.shared_evaluation(event, 0)
-            event = eval_dict["batch"]
-            event.scores = torch.sigmoid(eval_dict["output"])
         # Need to apply score cut and remap the truth_map
         if "score_cut" in config:
             lightning_module.apply_score_cut(event, config["score_cut"])
@@ -522,45 +539,77 @@ def gnn_purity_rz(lightning_module, plot_config: dict, config: dict):
         # flip edges that point inward if not undirected, since if undirected is True, lightning_module.apply_score_cut takes care of this
         event.edge_index = rearrange_by_distance(event, event.edge_index)
         event.track_edges = rearrange_by_distance(event, event.track_edges)
-        event = event.cpu()
+        # event = event.cpu()
 
-        # indices of all positive edges
-        positive_edges = event.edge_index[:, event.pred]
-
-        # indices of all target edges included in the graph
-        # is_present_and_target = event.target_mask & (event.graph_truth_map > -1)
-        all_included_target_edges = event.track_edges[
-            :, event.target_mask & (event.graph_truth_map > -1)
-        ]
-        all_included_target_hits = all_included_target_edges.view(-1)
-        target_hit_edge_mask = torch.isin(
-            event.edge_index, all_included_target_hits
-        ).any(dim=0)
-
-        # indices of all true positive target edges
+        # target true positive edge indices, used as nominator of target purity and purity
         target_true_positive_edges = event.track_edges[
             :, event.target_mask & (event.truth_map > -1)
         ]
+
+        # true positive edge indices, used as nominator of total purity
+        true_positive_edges = event.track_edges[:, (event.truth_map > -1)]
+
+        # all positive edges, used as denominator of total and target purity
         positive_edges = event.edge_index[:, event.pred]
+
+        # masked positive edge indices, including true positive target edges and all false positive edges
+        # first get all non-target true positive edges
+        non_target_true_positive_indices = event.truth_map[
+            (~event.target_mask) & (event.truth_map > -1)
+        ]
+        # masking non-target true positive
+        non_target_true_positive_mask = torch.isin(
+            torch.arange(event.edge_index[:, event.pred].size(1)).to(
+                lightning_module.device
+            ),
+            non_target_true_positive_indices,
+        )
+        # get masked positive edges
+        masked_positive_edges = event.edge_index[:, event.pred][
+            :, ~non_target_true_positive_mask
+        ]
+
         for key in ["r", "z"]:
+            target_true_positive[key] = torch.cat(
+                [target_true_positive[key], event[key][target_true_positive_edges[0]]],
+                dim=0,
+            )
             true_positive[key] = torch.cat(
-                [true_positive[key], event[key][target_true_positive_edges[0]]], dim=0
+                [true_positive[key], event[key][true_positive_edges[0]]], dim=0
             )
             pred[key] = torch.cat([pred[key], event[key][positive_edges[0]]], dim=0)
+            masked_pred[key] = torch.cat(
+                [masked_pred[key], event[key][masked_positive_edges[0]]], dim=0
+            )
 
-    fig, ax = plot_efficiency_rz(
-        pred["z"], pred["r"], true_positive["z"], true_positive["r"], plot_config
-    )
-    # Save the plot
-    atlasify(
-        "Internal",
-        r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-        r" \bar{t}$ and soft interactions) " + "\n"
-        r"$p_T > 1$ GeV, $ | \eta | < 4$" + "\n"
-        r"Edge score cut: " + str(config["score_cut"]) + "\n",
-    )
-    plt.tight_layout()
-    save_dir = os.path.join(config["stage_dir"], "edgewise_purity_rz.png")
-    fig.savefig(save_dir)
-    print(f"Finish plotting. Find the plot at {save_dir}")
-    plt.close()
+    for nominator, denominator, suffix in zip(
+        [true_positive, target_true_positive, target_true_positive],
+        [pred, pred, masked_pred],
+        ["total_purity", "target_purity", "masked_purity"],
+    ):
+        fig, ax = plot_efficiency_rz(
+            denominator["z"].cpu(),
+            denominator["r"].cpu(),
+            nominator["z"].cpu(),
+            nominator["r"].cpu(),
+            plot_config,
+        )
+        # Save the plot
+        atlasify(
+            "Internal",
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+            r" \bar{t}$ and soft interactions) " + "\n"
+            r"$p_T > 1$ GeV, $ | \eta | < 4$" + "\n"
+            r"Edge score cut: " + str(config["score_cut"]) + "\n"
+            r"Global purity: "
+            + f"{nominator['z'].size(0) / denominator['z'].size(0) : .5f}",
+        )
+        plt.tight_layout()
+        save_dir = os.path.join(
+            config["stage_dir"],
+            f"{plot_config.get('filename', 'edgewise')}_{suffix}_rz.png",
+        )
+        fig.savefig(save_dir)
+        print(f"Finish plotting. Find the plot at {save_dir}")
+        plt.close()
+
