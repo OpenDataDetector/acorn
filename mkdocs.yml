@@ -33,10 +33,11 @@ theme:
 
 nav:
   - Home: 'index.md'
-  - Setup: 'setup.md'
-  - Preprocessing: 'preprocessing.md'
-  - Training: 'training.md'
-  - Evaluation: 'evaluation.md'
+  # - Setup: 'setup.md'
+  # - Preprocessing: 'preprocessing.md'
+  - Data: 'data.md'
+  # - Training: 'training.md'
+  # - Evaluation: 'evaluation.md'
   - Model Cards: 'model_cards.md'
 
 plugins:
