@@ -35,9 +35,10 @@ theme:
         name: Switch to system preference
 
 nav:
-  - Home: 'index.md'
-  # - Setup: 'setup.md'
-  # - Preprocessing: 'preprocessing.md'
+  - Home:
+    - Getting Started: 'index.md'
+    - Framework Structure: 'framework_structure.md'
+    - Examples: 'examples.md'
   - Data:
     - Athena Data: 'athena_data.md'
   - Training:
