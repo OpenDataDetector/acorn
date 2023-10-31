@@ -9,6 +9,9 @@ edit_uri: 'tree/dev/docs'
 
 theme:
   name: material
+  features:
+    - navigation.tabs
+    - navigation.instant
   palette:
 
     # Palette toggle for automatic mode
