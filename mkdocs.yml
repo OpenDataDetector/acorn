@@ -38,9 +38,11 @@ nav:
   - Home: 'index.md'
   # - Setup: 'setup.md'
   # - Preprocessing: 'preprocessing.md'
-  - Data: 'data.md'
-  # - Training: 'training.md'
-  # - Evaluation: 'evaluation.md'
+  - Data:
+    - Athena Data: 'athena_data.md'
+  - Training:
+  - Evaluation:
+    - Fitting: 'fitting.md'
   - Model Cards: 'model_cards.md'
 
 plugins:

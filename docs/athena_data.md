@@ -1,8 +1,6 @@
-# Guide to Datasets and Data Formats
+# ATLAS Athena Data
 
-## ATLAS Athena Data
-
-### Event Features
+## Event Features
 
 Once processed by the `AthenaDataReader` stage, the data is stored in both `.csv` format (for readability by the `ModuleMap` stage) and `.pyg` format (which is used in all other stages). An event has many features that can be used for training and calculating other features. Here is an example `Data` object:
 
