@@ -41,7 +41,6 @@ nav:
     - Examples: 'examples.md'
   - Data:
     - Athena Data: 'athena_data.md'
-  - Training:
   - Evaluation:
     - Fitting: 'fitting.md'
   - Model Cards: 'model_cards.md'
