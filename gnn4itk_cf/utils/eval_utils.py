@@ -125,14 +125,18 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
     Plot the graph construction efficiency vs. pT of the edge.
     """
     print("Plotting efficiency against pT and eta")
-    true_positive, target_pt, target_eta, target_phi, target_dphi = [], [], [], [], []
+    true_positive, target_pt, target_eta, target_deta, target_phi, target_dphi, target_deltaR = [], [], [], [], [], [], []
     pred = []
     graph_truth = []
-    n_regions = float(config["n_regions"])
+    n_phi_regions = float(config["n_phi_regions"])
+    n_eta_regions = float(config["n_eta_regions"])
+    overlap_value = float(config["overlap_value"])
+    #overlap_value = 2.0*np.pi/n_regions*overlap
 
     for event in tqdm(lightning_module.testset):
         event = event.to(lightning_module.device)
-        region = float(event.region_id[0])
+        phi_region = float(event.phi_region_id[0])
+        eta_region = float(event.eta_region_id[0])
 
         # Need to apply score cut and remap the truth_map
         if "score_cut" in config:
@@ -148,13 +152,16 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
         target_pt.append(event.pt[event.target_mask].cpu())
         # target_eta.append(event.eta[event.target_mask])
         target_eta.append(event.eta[event.track_edges[:, event.target_mask][0]])
+        if(eta_region == 0.0): eta_center = 0.0
+        else: eta_center = -4.0+4.0/n_eta_regions*(2.0*eta_region-1.0)
+        target_deta.append(event.eta[event.track_edges[:, event.target_mask][0]] - eta_center)
+
         target_phi.append(event.phi[event.track_edges[:, event.target_mask][0]])
-        if(region == 0.0):
-            phi_center = 0.0
-        else:
-            phi_center = -np.pi+np.pi/n_regions*(2.0*region-1.0)
-        dphi = [x - phi_center for x in event.phi[event.track_edges[:, event.target_mask][0]]]
+        if(phi_region == 0.0): phi_center = 0.0
+        else: phi_center = -np.pi+np.pi/n_phi_regions*(2.0*phi_region-1.0)
         target_dphi.append(event.phi[event.track_edges[:, event.target_mask][0]] - phi_center)
+
+        target_deltaR.append(np.sqrt((event.phi[event.track_edges[:, event.target_mask][0]] - phi_center)**2 + (event.eta[event.track_edges[:, event.target_mask][0]] - eta_center)**2))
 
         # get all edges passing edge cut
         if "scores" in event.keys:
@@ -169,6 +176,8 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
     target_eta = torch.cat(target_eta).cpu().numpy()
     target_phi = torch.cat(target_phi).cpu().numpy()
     target_dphi = torch.cat(target_dphi).cpu().numpy()
+    target_deta = torch.cat(target_deta).cpu().numpy()
+    target_deltaR = torch.cat(target_deltaR).cpu().numpy()
 
     # get all true positive
     true_positive = torch.cat(true_positive).cpu().numpy()
@@ -205,8 +214,10 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
         pt_min, pt_max = pt_min * 1000, pt_max * 1000
     pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
     eta_bins = np.linspace(-4, 4)
+    deta_bins = np.linspace(-4.0/n_eta_regions-overlap_value, 4.0/n_eta_regions+overlap_value, 64)
     phi_bins = np.linspace(-np.pi, np.pi, 128)
-    dphi_bins = np.linspace(-np.pi/n_regions, np.pi/n_regions, 64)
+    dphi_bins = np.linspace(-np.pi/n_phi_regions-overlap_value, np.pi/n_phi_regions+overlap_value, 64)
+    deltaR_bins = np.linspace(0.0,np.sqrt((4.0/n_eta_regions+overlap_value)**2+(np.pi/n_phi_regions+overlap_value)**2),64)
 
     true_pt_hist, true_pt_bins = np.histogram(target_pt, bins=pt_bins)
     true_pos_pt_hist, _ = np.histogram(target_pt[true_positive], bins=pt_bins)
@@ -214,23 +225,50 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
     true_eta_hist, true_eta_bins = np.histogram(target_eta, bins=eta_bins)
     true_pos_eta_hist, _ = np.histogram(target_eta[true_positive], bins=eta_bins)
 
+    true_deta_hist, true_deta_bins = np.histogram(target_deta, bins=deta_bins)
+    true_pos_deta_hist, _ = np.histogram(target_deta[true_positive], bins=deta_bins)
+
     true_phi_hist, true_phi_bins = np.histogram(target_phi, bins=phi_bins)
     true_pos_phi_hist, _ = np.histogram(target_phi[true_positive], bins=phi_bins)
 
     true_dphi_hist, true_dphi_bins = np.histogram(target_dphi, bins=dphi_bins)
     true_pos_dphi_hist, _ = np.histogram(target_dphi[true_positive], bins=dphi_bins)
 
+    true_dphi_deta_hist, true_dphi_bins, true_deta_bins = np.histogram2d(target_dphi, target_deta, bins=[dphi_bins,deta_bins])
+    true_pos_dphi_deta_hist, _, _ = np.histogram2d(target_dphi[true_positive], target_deta[true_positive], bins=[dphi_bins,deta_bins])
+
+    true_deltaR_hist, true_deltaR_bins = np.histogram(target_deltaR, bins=deltaR_bins)
+    true_pos_deltaR_hist, _ = np.histogram(target_deltaR[true_positive], bins=deltaR_bins)
+
+    # 2d dphi_deta plot - clean this up later
+    tot_hist, tot_err = [], []
+    for i in range(len(true_pos_dphi_deta_hist)):
+        temp_hist, temp_err = get_ratio(true_pos_dphi_deta_hist[i], true_dphi_deta_hist[i])
+        tot_hist.append(temp_hist)
+        tot_err.append(temp_err)
+    
+    tot_hist = np.array(tot_hist)
+
+    fig, ax = plt.subplots(1, 1, figsize=plot_config.get("fig_size", (12, 6)))
+    c = ax.pcolormesh(true_dphi_bins, true_deta_bins, tot_hist.T, cmap='jet_r')
+    fig.colorbar(c,ax=ax)
+    ax.set_xlabel(r"$\Delta\phi_{center}$ (rad)")
+    ax.set_ylabel(r"$\Delta\eta_{center}$")
+    ax.set_title("GNN Edge-wise Efficiency")
+    fig.savefig(os.path.join(config["stage_dir"], "edgewise_efficiency_dphi_deta.png"))
+
+
     pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
 
     filename = plot_config.get("filename", "edgewise_efficiency")
 
     for true_pos_hist, true_hist, bins, xlabel, logx, filename in zip(
-        [true_pos_pt_hist, true_pos_eta_hist, true_pos_phi_hist, true_pos_dphi_hist],
-        [true_pt_hist, true_eta_hist, true_phi_hist, true_dphi_hist],
-        [true_pt_bins, true_eta_bins, true_phi_bins, true_dphi_bins],
-        [f"$p_T [{pt_units}]$", r"$\eta$", r"$\phi$ (rad)", r"$\Delta\phi_{center}$ (rad)"],
-        [True, False, False, False],
-        [f"{filename}_pt.png", f"{filename}_eta.png", f"{filename}_phi.png", f"{filename}_dphi.png"],
+        [true_pos_pt_hist, true_pos_eta_hist, true_pos_phi_hist, true_pos_dphi_hist, true_pos_deltaR_hist, true_pos_deta_hist],
+        [true_pt_hist, true_eta_hist, true_phi_hist, true_dphi_hist, true_deltaR_hist, true_deta_hist],
+        [true_pt_bins, true_eta_bins, true_phi_bins, true_dphi_bins, true_deltaR_bins, true_deta_bins],
+        [f"$p_T [{pt_units}]$", r"$\eta$", r"$\phi$ (rad)", r"$\Delta\phi_{center}$ (rad)", r"$\Delta R_{center} = \sqrt{(\Delta\phi_{center})^2 + (\Delta\eta_{center})^2}$", r"$\Delta\eta_{center}$"],
+        [True, False, False, False, False, False],
+        [f"{filename}_pt", f"{filename}_eta", f"{filename}_phi", f"{filename}_dphi", f"{filename}_deltaR", f"{filename}_deta"],
     ):
         # Divide the two histograms to get the edgewise efficiency
         hist, err = get_ratio(true_pos_hist, true_hist)
@@ -265,7 +303,7 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
             f"Mean graph size: {mean_graph_size:.2e}, Signal Efficiency: {target_efficiency:.3f}",
         )
 
-        fig.savefig(os.path.join(config["stage_dir"], filename))
+        fig.savefig(os.path.join(config["stage_dir"], filename+".png"))
         print(
             f'Finish plotting. Find the plot at {os.path.join(config["stage_dir"], filename)}'
         )
