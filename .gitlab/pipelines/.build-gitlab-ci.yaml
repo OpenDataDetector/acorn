@@ -2,7 +2,7 @@ build_docker_test:
   stage: build
   needs: []
   tags:
-  - docker-privileged-xl
+  - docker-gpu-nvidia
   image: docker:20.10.16
   services:
   - docker:20.10.16-dind
