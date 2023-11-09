@@ -314,7 +314,7 @@ def graph_roc_curve(lightning_module, plot_config, config):
     ax.set_ylabel("Count", ha="right", y=0.95, fontsize=14)
     atlasify(
         "Internal",
-        f"Score Distribution \n"
+        "Score Distribution \n"
         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
         r" \bar{t}$ and soft interactions) " + "\n"
         r"$p_T > 1$GeV, $|\eta| < 4$",
