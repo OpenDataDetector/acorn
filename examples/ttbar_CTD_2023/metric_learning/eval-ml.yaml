@@ -1,0 +1,23 @@
+# CommonFramework configuration
+stage: graph_construction
+model: MetricLearning
+input_dir: /global/cfs/cdirs/m2616/pmtuan/inferred_data/feature_sets/ # Should contain the files used in training and inference
+stage_dir: /global/cfs/cdirs/m2616/pmtuan/GNN4ITK/CommonFrameworkExamples/2023_ttbar_CTD23/metric_learning # A directory to be created that will store logs, artifacts, and output data
+project: example_ctd23 # Used in logging
+
+data_split: [500, 100, 100]
+
+# Evaluation parameters
+target_tracks: 
+  pt: [1000., .inf]
+  nhits: [3., .inf]
+  primary: true
+  pdgId: [not_in, [11, -11]]
+
+# Plotting parameters
+plots:
+  graph_construction_efficiency: 
+    title: Metric Learning Edge-wise Efficiency
+    pt_units: MeV
+    ylim: [0.97, 1.01]
+    filename: no_radius_splitedge

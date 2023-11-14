@@ -1,0 +1,15 @@
+# CommonFramework configuration
+stage: graph_construction
+model: MetricLearning
+input_dir: /global/cfs/cdirs/m2616/pmtuan/inferred_data/feature_sets/ # Should contain the files used in training and inference
+stage_dir: /global/cfs/cdirs/m2616/pmtuan/GNN4ITK/CommonFrameworkExamples/2023_ttbar_CTD23/metric_learning # A directory to be created that will store logs, artifacts, and output data
+project: example_ctd23 # Used in logging
+gpus: 4
+nodes: 1
+
+data_split: [500, 100, 100]
+checkpoint: false
+
+# Model inference parameters
+r_infer: 0.11
+knn_infer: 1000
