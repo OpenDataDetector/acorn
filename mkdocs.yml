@@ -43,6 +43,7 @@ nav:
     - Athena Data: 'athena_data.md'
   - Evaluation:
     - Fitting: 'fitting.md'
+    - Plotting: 'idpvm.md'
   - Model Cards: 'model_cards.md'
 
 plugins:

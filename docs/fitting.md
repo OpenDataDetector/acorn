@@ -112,7 +112,3 @@ Comment on the following:
 from TrkDumpAlgs.TrkDumpAlgsConf import DumpObjects
 topSequence += DumpObjects(name = "DumpObjects")
 ```
-
-<!-- Make an iframe to show a video -->
-
-<iframe src="https://cernbox.cern.ch/s/DI5CDbudBNBUgBf" width="640" height="480" frameborder="0" allowfullscreen="allowfullscreen"></iframe>
