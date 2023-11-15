@@ -44,6 +44,7 @@ hidden_activation: SiLU
 output_activation: Null
 layernorm: True
 batchnorm: False
+embedding_norm: True
 n_graph_iters: 4
 aggregation: [sum]
 knn_train: 10

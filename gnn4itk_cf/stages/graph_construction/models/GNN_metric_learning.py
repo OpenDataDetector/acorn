@@ -104,7 +104,8 @@ class GNNMetricLearning(GraphConstructionStage, LightningModule):
         ).float()
 
         x = self.node_encoder(x)
-        x = F.normalize(x)
+        if self.hparams["embedding_norm"]:
+            x = F.normalize(x)
 
         # Loop over iterations of edge and node networks
         for i in range(self.hparams["n_graph_iters"]):
@@ -123,7 +124,8 @@ class GNNMetricLearning(GraphConstructionStage, LightningModule):
                 x = self.node_networks[i](x)
             else:
                 x = self.node_network(x)
-            x = F.normalize(x)
+            if self.hparams["embedding_norm"]:
+                x = F.normalize(x)
 
         return x
 
