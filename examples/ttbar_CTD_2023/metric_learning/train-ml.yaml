@@ -70,3 +70,4 @@ max_epochs: 5
 metric_to_monitor: signal_eff
 metric_mode: max
 save_top_k: -1
+num_workers: [8,8,8]
