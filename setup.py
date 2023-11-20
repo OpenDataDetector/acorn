@@ -28,7 +28,7 @@ setup(
     version="0.0.1",
     description="A common framework for GNN4ITK",
     author="GNN4ITK Team",
-    install_requires=dependencies,
+    # install_requires=dependencies,
     packages=find_packages(include=["gnn4itk_cf", "gnn4itk_cf.*"]),
     entry_points={
         "console_scripts": [
