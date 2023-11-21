@@ -105,13 +105,24 @@ def get_logger(config):
 
 
 def get_trainer(config, default_root_dir):
-    metric_to_monitor = (
-        config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
-    )
+    metric_to_monitor = config["metric_to_monitor"] if "metric_to_monitor" in config else "val_loss"
     metric_mode = config["metric_mode"] if "metric_mode" in config else "min"
 
     logging.info(f"Setting default root dir: {default_root_dir}")
     resume = "allow"
+    
+    if len([k for k in os.environ if "RAY" in k]) > 0:
+        from ray.tune.integration.pytorch_lightning import TuneReportCallback, TuneReportCheckpointCallback
+        callbacks = [TuneReportCheckpointCallback()]
+    else:
+        callbacks = [ModelCheckpoint(
+            dirpath=os.path.join(config["stage_dir"], "artifacts"),
+            filename='best',
+            monitor=metric_to_monitor, 
+            mode=metric_mode, 
+            save_top_k=1, 
+            save_last=True
+        )]
 
     logger = get_logger(config)
 
@@ -144,11 +155,11 @@ def get_trainer(config, default_root_dir):
         devices=devices,
         num_nodes=config["nodes"],
         max_epochs=config["max_epochs"],
-        callbacks=[checkpoint_callback],
+        callbacks=callbacks,
         logger=logger,
         precision=config.get("precision", 32),
-        strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
-        default_root_dir=default_root_dir,
+        strategy=DDPStrategy(find_unused_parameters=False, static_graph=True) if devices > 1 else None,
+        default_root_dir=default_root_dir
     )
 
 

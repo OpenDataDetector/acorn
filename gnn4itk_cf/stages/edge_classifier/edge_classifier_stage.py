@@ -14,6 +14,7 @@
 
 import importlib
 import os
+import pickle
 import warnings
 from itertools import product
 from pytorch_lightning import LightningModule
@@ -23,6 +24,7 @@ from torch_geometric.data import Dataset, Data
 from torch_geometric.loader import DataLoader
 from sklearn.metrics import roc_auc_score
 import torch
+import numpy as np
 from class_resolver import ClassResolver
 
 from gnn4itk_cf.stages.track_building.utils import rearrange_by_distance
@@ -56,6 +58,7 @@ class EdgeClassifierStage(LightningModule):
 
         # Assign hyperparameters
         self.trainset, self.valset, self.testset = None, None, None
+
         self.dataset_resolver = ClassResolver(
             [
                 GraphDataset,
@@ -67,6 +70,13 @@ class EdgeClassifierStage(LightningModule):
             default=GraphDataset,
         )
 
+        self.performance_surrogate = 1
+        if hparams.get("performance_surrogate", None):
+            with open(hparams["performance_surrogate"], 'rb') as file:
+                features, stage_1, stage_2 = pickle.load(file)
+                features = np.array([hparams[feature] for feature in features if feature] + [1_331_334])
+                self.performance_surrogate = stage_2.predict(stage_1.transform(features[None, :])).item()
+        
     def setup(self, stage="fit"):
         """
         The setup logic of the stage.
@@ -364,6 +374,12 @@ class EdgeClassifierStage(LightningModule):
         purity = target_true_positive / true_and_fake_positive
         current_lr = self.optimizers().param_groups[0]["lr"]
 
+        eff_estimate = (0.3 / 0.5) * target_eff 
+        pur_estimate = ((target_pur - 0.7) / 0.3)
+        pur_estimate = torch.clamp(pur_estimate, 0.0, 1.0) ** 2
+        graph_estimate = (eff_estimate + pur_estimate) / 2.0
+        price_performance = graph_estimate / self.performance_surrogate
+
         self.log_dict(
             {
                 "current_lr": current_lr,
@@ -372,6 +388,7 @@ class EdgeClassifierStage(LightningModule):
                 "total_pur": total_pur,
                 "pur": purity,
                 "auc": target_auc,
+                "price_performance": price_performance
             },  # type: ignore
             sync_dist=True,
             batch_size=1,
