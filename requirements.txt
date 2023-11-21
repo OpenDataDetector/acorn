@@ -1,0 +1,14 @@
+tqdm
+ipykernel
+atlasify
+git+https://github.com/LAL/trackml-library.git
+networkx
+seaborn
+pyyaml
+click
+pytorch-lightning
+pytest
+pytest-cov
+torch-geometric
+uproot
+class-resolver
