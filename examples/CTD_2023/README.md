@@ -108,7 +108,7 @@ Inference will:
 The CTD_2023 Module Map can be found here : 
 
 ```bash
-/eos/user/s/scaillou/CTD_2023/model_store/module_map/Mtriplet_1GeV_3hits_noE__merged__sorted.txt
+/eos/user/s/scaillou/CTD_2023/model_store/module_map/MMtriplet_1GeV_3hits_noE__merged__sorted.txt
 ```
 
 Please copy the Module Map in :

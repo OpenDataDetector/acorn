@@ -49,11 +49,18 @@ class AthenaRootReader(EventReader):
         for dataset_name, evt_list_fname in input_sets.items():
             with open(evt_list_fname) as evt_list_file:
                 for line in evt_list_file:
+                    if line[:-1] == "":
+                        continue
                     # we ignore the run number
                     items = line.split()
                     evt = int(items[1])
                     entry = int(items[2])
                     root_fname = str(items[3])
+                    if evt in self.evtsmap:
+                        existing_dataset_name = self.evtsmap[evt]["dataset_name"]
+                        raise ValueError(
+                            f"Event number {evt} already exists in {existing_dataset_name}."
+                        )
                     self.evtsmap[evt] = {
                         "fname": root_fname,
                         "entry": entry,
