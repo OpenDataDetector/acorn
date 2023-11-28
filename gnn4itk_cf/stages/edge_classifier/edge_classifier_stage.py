@@ -375,7 +375,7 @@ class EdgeClassifierStage(LightningModule):
         current_lr = self.optimizers().param_groups[0]["lr"]
 
         eff_estimate = (0.3 / 0.5) * target_eff 
-        pur_estimate = ((target_pur - 0.7) / 0.3)
+        pur_estimate = ((purity - 0.7) / 0.3)
         pur_estimate = torch.clamp(pur_estimate, 0.0, 1.0) ** 2
         graph_estimate = (eff_estimate + pur_estimate) / 2.0
         price_performance = graph_estimate / self.performance_surrogate
