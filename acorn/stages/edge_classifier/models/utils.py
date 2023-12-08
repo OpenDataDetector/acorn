@@ -175,7 +175,7 @@ class LargeDataset(Dataset):
         if (
             ("input_cut" in self.hparams.keys())
             and (self.hparams["input_cut"] is not None)
-            and "scores" in event.keys()
+            and "scores" in get_pyg_data_keys(event)
         ):
             score_mask = event.scores > self.hparams["input_cut"]
             for edge_attr in ["edge_index", "y", "y_pid", "pid_signal", "scores"]:

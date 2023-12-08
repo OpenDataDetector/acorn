@@ -76,7 +76,7 @@ def run_data_tests(datasets: List, required_features, optional_features):
         for feature in required_features:
             assert feature in sample_event or f"x_{feature}" in sample_event, (
                 f"Feature [{feature}] not found in data, this is REQUIRED. Features"
-                f" found: {sample_event.keys()}"
+                f" found: {get_pyg_data_keys(sample_event)}"
             )
 
         missing_optional_features = [
@@ -139,8 +139,8 @@ def handle_hard_cuts(event, hard_cuts_config):
 
     for condition_key, condition_val in hard_cuts_config.items():
         assert (
-            condition_key in event.keys()
-        ), f"Condition key {condition_key} not found in event keys {event.keys()}"
+            condition_key in get_pyg_data_keys(event)
+        ), f"Condition key {condition_key} not found in event keys {get_pyg_data_keys(event)}"
         condition_lambda = get_condition_lambda(condition_key, condition_val)
         value_mask = condition_lambda(event)
         true_track_mask = true_track_mask * value_mask
@@ -173,15 +173,15 @@ def handle_hard_node_cuts(event, hard_cuts_config):
     Remap the track_edges to the new node list.
     """
     node_like_feature = [
-        event[feature] for feature in event.keys() if event.is_node_attr(feature)
+        event[feature] for feature in get_pyg_data_keys(event) if event.is_node_attr(feature)
     ][0]
     node_mask = torch.ones_like(node_like_feature, dtype=torch.bool)
 
     # TODO: Refactor this to simply trim the true tracks and check which nodes are in the true tracks
     for condition_key, condition_val in hard_cuts_config.items():
         assert (
-            condition_key in event.keys()
-        ), f"Condition key {condition_key} not found in event keys {event.keys()}"
+            condition_key in get_pyg_data_keys(event)
+        ), f"Condition key {condition_key} not found in event keys {get_pyg_data_keys(event)}"
         condition_lambda = get_condition_lambda(condition_key, condition_val)
         value_mask = condition_lambda(event)
         node_val_mask = map_tensor_handler(
@@ -233,17 +233,17 @@ def handle_edge_features(event, edge_features):
     src, dst = event.edge_index
 
     for edge_feature in edge_features:
-        if "dr" in edge_features and not ("dr" in event.keys()):
+        if "dr" in edge_features and not ("dr" in get_pyg_data_keys(event)):
             event.dr = event.r[dst] - event.r[src]
-        if "dphi" in edge_features and not ("dphi" in event.keys()):
+        if "dphi" in edge_features and not ("dphi" in get_pyg_data_keys(event)):
             event.dphi = (
                 reset_angle((event.phi[dst] - event.phi[src]) * torch.pi) / torch.pi
             )
-        if "dz" in edge_features and not ("dz" in event.keys()):
+        if "dz" in edge_features and not ("dz" in get_pyg_data_keys(event)):
             event.dz = event.z[dst] - event.z[src]
-        if "deta" in edge_features and not ("deta" in event.keys()):
+        if "deta" in edge_features and not ("deta" in get_pyg_data_keys(event)):
             event.deta = event.eta[dst] - event.eta[src]
-        if "phislope" in edge_features and not ("phislope" in event.keys()):
+        if "phislope" in edge_features and not ("phislope" in get_pyg_data_keys(event)):
             dr = event.r[dst] - event.r[src]
             dphi = reset_angle((event.phi[dst] - event.phi[src]) * torch.pi) / torch.pi
             phislope = dphi / dr
@@ -253,7 +253,7 @@ def handle_edge_features(event, edge_features):
                 event.phislope, nan=0.0, posinf=100, neginf=-100
             )
             event.phislope = torch.clamp(event.phislope, -100, 100)
-        if "rphislope" in edge_features and not ("rphislope" in event.keys()):
+        if "rphislope" in edge_features and not ("rphislope" in get_pyg_data_keys(event)):
             r_ = (event.r[dst] + event.r[src]) / 2.0
             dr = event.r[dst] - event.r[src]
             dphi = reset_angle((event.phi[dst] - event.phi[src]) * torch.pi) / torch.pi
@@ -271,8 +271,8 @@ def get_weight_mask(event, weight_conditions):
 
     for condition_key, condition_val in weight_conditions.items():
         assert (
-            condition_key in event.keys()
-        ), f"Condition key {condition_key} not found in event keys {event.keys()}"
+            condition_key in get_pyg_data_keys(event)
+        ), f"Condition key {condition_key} not found in event keys {get_pyg_data_keys(event)}"
         condition_lambda = get_condition_lambda(condition_key, condition_val)
         value_mask = condition_lambda(event)
         graph_mask = graph_mask * map_tensor_handler(
