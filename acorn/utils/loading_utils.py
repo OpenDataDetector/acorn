@@ -22,6 +22,16 @@ from pathlib import Path
 
 from .mapping_utils import get_condition_lambda, map_tensor_handler, remap_from_mask
 
+import torch_geometric
+
+def get_pyg_data_keys(event: Data):
+    """
+    Get the keys of the pyG data object.
+    """
+    if torch_geometric.__version__ < "2.4.0":
+        return event.keys
+    else:
+        return event.keys()
 
 def load_datafiles_in_dir(input_dir, data_name=None, data_num=None):
     if data_name is not None:
@@ -78,7 +88,7 @@ def run_data_tests(datasets: List, required_features, optional_features):
             warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
 
         # Check that the number of nodes is compatible with the edge indexing
-        if "edge_index" in sample_event.keys() and "x" in sample_event.keys():
+        if "edge_index" in get_pyg_data_keys(sample_event) and "x" in get_pyg_data_keys(sample_event):
             assert (
                 sample_event.x.shape[0] >= sample_event.edge_index.max().item() + 1
             ), (
@@ -141,7 +151,7 @@ def handle_hard_cuts(event, hard_cuts_config):
     remap_from_mask(event, graph_mask)
 
     num_edges = event.edge_index.shape[1]
-    for edge_key in event.keys():
+    for edge_key in get_pyg_data_keys(event):
         if (
             isinstance(event[edge_key], torch.Tensor)
             and num_edges in event[edge_key].shape
@@ -149,7 +159,7 @@ def handle_hard_cuts(event, hard_cuts_config):
             event[edge_key] = event[edge_key][..., graph_mask]
 
     num_track_edges = event.track_edges.shape[1]
-    for track_feature in event.keys():
+    for track_feature in get_pyg_data_keys(event):
         if (
             isinstance(event[track_feature], torch.Tensor)
             and num_track_edges in event[track_feature].shape
@@ -190,7 +200,7 @@ def handle_hard_node_cuts(event, hard_cuts_config):
 
     # TODO: Refactor the below to use the remap_from_mask function
     num_nodes = event.num_nodes
-    for feature in event.keys():
+    for feature in get_pyg_data_keys(event):
         if (
             isinstance(event[feature], torch.Tensor)
             and event[feature].shape
@@ -201,7 +211,7 @@ def handle_hard_node_cuts(event, hard_cuts_config):
     num_tracks = event.track_edges.shape[1]
     track_mask = node_mask[event.track_edges].all(0)
     node_lookup = torch.cumsum(node_mask, dim=0) - 1
-    for feature in event.keys():
+    for feature in get_pyg_data_keys(event):
         if (
             isinstance(event[feature], torch.Tensor)
             and event[feature].shape

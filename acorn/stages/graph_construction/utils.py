@@ -13,7 +13,7 @@
 # limitations under the License.
 
 import torch
-
+from acorn.utils.loading_utils import get_pyg_data_keys
 
 def build_signal_edges(event, weighting_config, true_edges):
     signal_mask = torch.zeros_like(true_edges[0], dtype=torch.bool)
@@ -128,11 +128,11 @@ def handle_hard_cuts(event, hard_cuts_config):
     remap_from_mask(event, graph_mask)
 
     for edge_key in ["edge_index", "y", "weight", "scores"]:
-        if edge_key in event.keys():
+        if edge_key in get_pyg_data_keys(event):
             event[edge_key] = event[edge_key][..., graph_mask]
 
     num_track_edges = event.track_edges.shape[1]
-    for track_feature in event.keys():
+    for track_feature in get_pyg_data_keys(event):
         if isinstance(event[track_feature], torch.Tensor) and (
             event[track_feature].shape[-1] == num_track_edges
         ):
