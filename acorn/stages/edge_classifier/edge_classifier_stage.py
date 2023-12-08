@@ -27,7 +27,7 @@ from class_resolver import ClassResolver
 
 from acorn.stages.track_building.utils import rearrange_by_distance
 from acorn.utils import eval_utils
-from acorn.utils.loading_utils import get_pyg_data_keys
+from acorn.utils.version_utils import get_pyg_data_keys
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 

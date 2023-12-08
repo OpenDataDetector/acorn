@@ -20,7 +20,7 @@ from atlasify import atlasify
 import matplotlib.pyplot as plt
 
 from acorn.utils import get_ratio
-from acorn.utils.loading_utils import get_pyg_data_keys
+from acorn.utils.version_utils import get_pyg_data_keys
 
 # ------------- MATCHING UTILS ----------------
 

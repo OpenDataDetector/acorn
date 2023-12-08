@@ -19,7 +19,7 @@ import torch
 
 from tqdm import tqdm
 from torch_geometric.data import Dataset
-from acorn.utils.loading_utils import get_pyg_data_keys
+from acorn.utils.version_utils import get_pyg_data_keys
 
 # ---------------------------- Dataset Processing -------------------------
 

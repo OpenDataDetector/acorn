@@ -13,7 +13,7 @@
 # limitations under the License.
 
 import torch
-from acorn.utils.loading_utils import get_pyg_data_keys
+from acorn.utils.version_utils import get_pyg_data_keys
 
 def build_signal_edges(event, weighting_config, true_edges):
     signal_mask = torch.zeros_like(true_edges[0], dtype=torch.bool)

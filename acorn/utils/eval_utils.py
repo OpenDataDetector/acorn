@@ -16,7 +16,7 @@ from acorn.utils.plotting_utils import (
     plot_efficiency_rz,
     plot_score_histogram,
 )
-from acorn.utils.loading_utils import get_pyg_data_keys
+from acorn.utils.version_utils import get_pyg_data_keys
 
 def graph_construction_efficiency(lightning_module, plot_config, config):
     """
