@@ -107,7 +107,7 @@ class EventReader:
 
         # Build CSV files, optionally with multiprocessing
         max_workers = (
-            self.config["max_workers"] if "max_workers" in self.config else None
+            self.config["max_workers"] if "max_workers" in self.config else 1
         )
         if max_workers != 1:
             process_map(
