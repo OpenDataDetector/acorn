@@ -21,6 +21,7 @@ from torch_geometric.data import Data
 from pathlib import Path
 
 from .mapping_utils import get_condition_lambda, map_tensor_handler, remap_from_mask
+from .version_utils import get_pyg_data_keys
 
 
 def load_datafiles_in_dir(input_dir, data_name=None, data_num=None):
