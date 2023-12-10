@@ -22,18 +22,6 @@ from pathlib import Path
 
 from .mapping_utils import get_condition_lambda, map_tensor_handler, remap_from_mask
 
-import torch_geometric
-
-
-def get_pyg_data_keys(event: Data):
-    """
-    Get the keys of the pyG data object.
-    """
-    if torch_geometric.__version__ < "2.4.0":
-        return event.keys
-    else:
-        return event.keys()
-
 
 def load_datafiles_in_dir(input_dir, data_name=None, data_num=None):
     if data_name is not None:
