@@ -214,7 +214,9 @@ default_eta_configs = {
 }
 
 
-def plot_eff(particles, var: str, varconf: Dict, save_path="track_reconstruction_eff_vs_XXX.png"):
+def plot_eff(
+    particles, var: str, varconf: Dict, save_path="track_reconstruction_eff_vs_XXX.png"
+):
     if var not in ["pt", "eta"]:
         raise ValueError(f"Unsupported variable {var}, should be either `pt` or `eta`.")
 
@@ -285,7 +287,9 @@ def plot_eff(particles, var: str, varconf: Dict, save_path="track_reconstruction
 
 
 def rearrange_by_distance(event, edge_index):
-    assert "r" in get_pyg_data_keys(event) and "z" in get_pyg_data_keys(event), "event must contain r and z"
+    assert "r" in get_pyg_data_keys(event) and "z" in get_pyg_data_keys(
+        event
+    ), "event must contain r and z"
     distance = event.r**2 + event.z**2
 
     # flip edges that are pointing inward

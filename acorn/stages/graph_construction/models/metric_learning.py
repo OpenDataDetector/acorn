@@ -616,7 +616,9 @@ class GraphDataset(Dataset):
                 self.hparams["node_scales"], list
             ), "Feature scaling must be a list of ints or floats"
             for i, feature in enumerate(self.hparams["node_features"]):
-                assert feature in get_pyg_data_keys(event), f"Feature {feature} not found in event"
+                assert feature in get_pyg_data_keys(
+                    event
+                ), f"Feature {feature} not found in event"
                 event[feature] = event[feature] / self.hparams["node_scales"][i]
 
     def unscale_features(self, event):
@@ -633,7 +635,9 @@ class GraphDataset(Dataset):
                 self.hparams["node_scales"], list
             ), "Feature scaling must be a list of ints or floats"
             for i, feature in enumerate(self.hparams["node_features"]):
-                assert feature in get_pyg_data_keys(event), f"Feature {feature} not found in event"
+                assert feature in get_pyg_data_keys(
+                    event
+                ), f"Feature {feature} not found in event"
                 event[feature] = event[feature] * self.hparams["node_scales"][i]
 
     def handle_edge_list(self, event):

@@ -167,7 +167,7 @@ class LargeDataset(Dataset):
         # if ("delta_eta" in self.hparams.keys()) and ((self.subdir == "train") or (self.subdir == "val" and self.hparams["n_graph_iters"] == 0)):
         if "delta_eta" in self.hparams.keys():
             # eta_mask = hard_eta_edge_slice(self.hparams["delta_eta"], event)
-            eta_mask = None 
+            eta_mask = None
             for edge_attr in ["edge_index", "y", "y_pid", "pid_signal", "scores"]:
                 if edge_attr in get_pyg_data_keys(event):
                     event[edge_attr] = event[edge_attr][..., eta_mask]
