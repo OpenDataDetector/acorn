@@ -24,6 +24,7 @@ from .mapping_utils import get_condition_lambda, map_tensor_handler, remap_from_
 
 import torch_geometric
 
+
 def get_pyg_data_keys(event: Data):
     """
     Get the keys of the pyG data object.
@@ -32,6 +33,7 @@ def get_pyg_data_keys(event: Data):
         return event.keys
     else:
         return event.keys()
+
 
 def load_datafiles_in_dir(input_dir, data_name=None, data_num=None):
     if data_name is not None:
@@ -88,7 +90,9 @@ def run_data_tests(datasets: List, required_features, optional_features):
             warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
 
         # Check that the number of nodes is compatible with the edge indexing
-        if "edge_index" in get_pyg_data_keys(sample_event) and "x" in get_pyg_data_keys(sample_event):
+        if "edge_index" in get_pyg_data_keys(sample_event) and "x" in get_pyg_data_keys(
+            sample_event
+        ):
             assert (
                 sample_event.x.shape[0] >= sample_event.edge_index.max().item() + 1
             ), (
@@ -138,8 +142,8 @@ def handle_hard_cuts(event, hard_cuts_config):
     true_track_mask = torch.ones_like(event.truth_map, dtype=torch.bool)
 
     for condition_key, condition_val in hard_cuts_config.items():
-        assert (
-            condition_key in get_pyg_data_keys(event)
+        assert condition_key in get_pyg_data_keys(
+            event
         ), f"Condition key {condition_key} not found in event keys {get_pyg_data_keys(event)}"
         condition_lambda = get_condition_lambda(condition_key, condition_val)
         value_mask = condition_lambda(event)
@@ -173,14 +177,16 @@ def handle_hard_node_cuts(event, hard_cuts_config):
     Remap the track_edges to the new node list.
     """
     node_like_feature = [
-        event[feature] for feature in get_pyg_data_keys(event) if event.is_node_attr(feature)
+        event[feature]
+        for feature in get_pyg_data_keys(event)
+        if event.is_node_attr(feature)
     ][0]
     node_mask = torch.ones_like(node_like_feature, dtype=torch.bool)
 
     # TODO: Refactor this to simply trim the true tracks and check which nodes are in the true tracks
     for condition_key, condition_val in hard_cuts_config.items():
-        assert (
-            condition_key in get_pyg_data_keys(event)
+        assert condition_key in get_pyg_data_keys(
+            event
         ), f"Condition key {condition_key} not found in event keys {get_pyg_data_keys(event)}"
         condition_lambda = get_condition_lambda(condition_key, condition_val)
         value_mask = condition_lambda(event)
@@ -253,7 +259,9 @@ def handle_edge_features(event, edge_features):
                 event.phislope, nan=0.0, posinf=100, neginf=-100
             )
             event.phislope = torch.clamp(event.phislope, -100, 100)
-        if "rphislope" in edge_features and not ("rphislope" in get_pyg_data_keys(event)):
+        if "rphislope" in edge_features and not (
+            "rphislope" in get_pyg_data_keys(event)
+        ):
             r_ = (event.r[dst] + event.r[src]) / 2.0
             dr = event.r[dst] - event.r[src]
             dphi = reset_angle((event.phi[dst] - event.phi[src]) * torch.pi) / torch.pi
@@ -270,8 +278,8 @@ def get_weight_mask(event, weight_conditions):
     graph_mask = torch.ones_like(event.y)
 
     for condition_key, condition_val in weight_conditions.items():
-        assert (
-            condition_key in get_pyg_data_keys(event)
+        assert condition_key in get_pyg_data_keys(
+            event
         ), f"Condition key {condition_key} not found in event keys {get_pyg_data_keys(event)}"
         condition_lambda = get_condition_lambda(condition_key, condition_val)
         value_mask = condition_lambda(event)

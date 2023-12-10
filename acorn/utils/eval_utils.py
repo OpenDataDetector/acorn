@@ -18,6 +18,7 @@ from acorn.utils.plotting_utils import (
 )
 from acorn.utils.version_utils import get_pyg_data_keys
 
+
 def graph_construction_efficiency(lightning_module, plot_config, config):
     """
     Plot the graph construction efficiency vs. pT of the edge.

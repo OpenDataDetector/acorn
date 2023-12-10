@@ -11,6 +11,7 @@
 import torch_geometric
 from torch_geometric.data import Data
 
+
 def get_pyg_data_keys(event: Data):
     """
     Get the keys of the pyG data object.
