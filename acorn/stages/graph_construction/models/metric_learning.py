@@ -56,7 +56,10 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
     def forward(self, x):
         x_out = self.network(x)
-        return F.normalize(x_out)
+        if self.hparams.get("normalize_output", True):
+            return F.normalize(x_out)
+        else:
+            return x_out
 
     def train_dataloader(self):
         if self.trainset is None:
@@ -319,9 +322,61 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         d = self.get_distances(embedding, pred_edges)
 
-        return self.weighted_hinge_loss(truth, d, weights)
+        if self.hparams.get("hinge_type", "vanilla") == "vanilla":
+            return self.weighted_vanilla_hinge_loss(truth, d, weights)
+        elif self.hparams.get("hinge_type", "vanilla") == "corrected":
+            return self.weighted_corrected_hinge_loss(truth, d, weights)
+        elif self.hparams.get("hinge_type", "vanilla") == "linear":
+            return self.weighted_linear_hinge_loss(truth, d, weights)
+        elif self.hparams.get("hinge_type", "vanilla") == "semilinear":
+            return self.weighted_semilinear_hinge_loss(truth, d, weights)
 
-    def weighted_hinge_loss(self, truth, d, weights):
+    def weighted_vanilla_hinge_loss(self, truth, d, weights):
+        """
+        Calculates the weighted hinge loss
+
+        Given a set of edges, we partition into signal true (truth=1, weight>0), background true (truth=1, weight=0 or weight<0) and false (truth=0).
+        The choice of weights for each set (as specified in the weighting config) defines how these are treated. Weights of 0 are simply masked from the loss function.
+        Weights below 0 are treated as false, such that background true edges can be treated as false edges. The same behavior is used in calculating metrics.
+
+        Args:
+            truth (``torch.tensor``, required): The truth tensor of composed of 0s and 1s, of shape (E,)
+            d (``torch.tensor``, required): The distance tensor between nodes at edges[0] and edges[1] of shape (E,)
+            weights (``torch.tensor``, required): The weight tensor of shape (E,)
+        Returns:
+            ``torch.tensor`` The weighted hinge loss mean as a tensor
+        """
+
+        # Handle negative weights
+        negative_mask = ((truth == 0) & (weights != 0)) | (weights < 0)
+
+        # Handle negative loss, but don't reduce vector
+        negative_loss = torch.nn.functional.hinge_embedding_loss(
+            d[negative_mask],
+            torch.ones_like(d[negative_mask]) * -1,
+            margin=self.hparams["margin"] ** 2,
+            reduction="none",
+        )
+
+        # Now reduce the vector with non-zero weights
+        negative_loss = torch.mean(negative_loss * weights[negative_mask].abs())
+
+        positive_mask = (truth == 1) & (weights > 0)
+
+        # Handle positive loss, but don't reduce vector
+        positive_loss = torch.nn.functional.hinge_embedding_loss(
+            d[positive_mask],
+            torch.ones_like(d[positive_mask]),
+            margin=self.hparams["margin"] ** 2,
+            reduction="none",
+        )
+
+        # Now reduce the vector with non-zero weights
+        positive_loss = torch.mean(positive_loss * weights[positive_mask].abs())
+
+        return negative_loss + positive_loss
+
+    def weighted_corrected_hinge_loss(self, truth, d, weights):
         """
         Calculates the weighted hinge loss
 
@@ -369,6 +424,102 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         return negative_loss + positive_loss
 
+    def weighted_linear_hinge_loss(self, truth, d, weights):
+        """
+        Calculates the weighted hinge loss
+
+        Given a set of edges, we partition into signal true (truth=1, weight>0), background true (truth=1, weight=0 or weight<0) and false (truth=0).
+        The choice of weights for each set (as specified in the weighting config) defines how these are treated. Weights of 0 are simply masked from the loss function.
+        Weights below 0 are treated as false, such that background true edges can be treated as false edges. The same behavior is used in calculating metrics.
+
+        Args:
+            truth (``torch.tensor``, required): The truth tensor of composed of 0s and 1s, of shape (E,)
+            d (``torch.tensor``, required): The distance tensor between nodes at edges[0] and edges[1] of shape (E,)
+            weights (``torch.tensor``, required): The weight tensor of shape (E,)
+        Returns:
+            ``torch.tensor`` The weighted hinge loss mean as a tensor
+        """
+
+        # Take the sqrt of d to get the linear distance
+        d = torch.sqrt(d + 1e-12)
+
+        # Handle negative weights
+        negative_mask = ((truth == 0) & (weights != 0)) | (weights < 0)
+
+        # Handle negative loss, but don't reduce vector
+        negative_loss = torch.nn.functional.hinge_embedding_loss(
+            d[negative_mask],
+            torch.ones_like(d[negative_mask]) * -1,
+            margin=self.hparams["margin"],
+            reduction="none",
+        )
+
+        # Now reduce the vector with non-zero weights
+        negative_loss = torch.mean(negative_loss * weights[negative_mask].abs())
+
+        positive_mask = (truth == 1) & (weights > 0)
+
+        # Handle positive loss, but don't reduce vector
+        positive_loss = torch.nn.functional.hinge_embedding_loss(
+            d[positive_mask],
+            torch.ones_like(d[positive_mask]),
+            margin=self.hparams["margin"],
+            reduction="none",
+        )
+
+        # Now reduce the vector with non-zero weights
+        positive_loss = torch.mean(positive_loss * weights[positive_mask].abs())
+
+        return negative_loss + positive_loss
+
+    def weighted_semilinear_hinge_loss(self, truth, d, weights):
+        """
+        Calculates the weighted hinge loss
+
+        Given a set of edges, we partition into signal true (truth=1, weight>0), background true (truth=1, weight=0 or weight<0) and false (truth=0).
+        The choice of weights for each set (as specified in the weighting config) defines how these are treated. Weights of 0 are simply masked from the loss function.
+        Weights below 0 are treated as false, such that background true edges can be treated as false edges. The same behavior is used in calculating metrics.
+
+        Args:
+            truth (``torch.tensor``, required): The truth tensor of composed of 0s and 1s, of shape (E,)
+            d (``torch.tensor``, required): The distance tensor between nodes at edges[0] and edges[1] of shape (E,)
+            weights (``torch.tensor``, required): The weight tensor of shape (E,)
+        Returns:
+            ``torch.tensor`` The weighted hinge loss mean as a tensor
+        """
+
+        # Take the sqrt of d to get the linear distance
+        d = torch.sqrt(d + 1e-12)
+
+        # Handle negative weights
+        negative_mask = ((truth == 0) & (weights != 0)) | (weights < 0)
+
+        # Handle negative loss, but don't reduce vector
+        negative_loss = torch.nn.functional.hinge_embedding_loss(
+            d[negative_mask],
+            torch.ones_like(d[negative_mask]) * -1,
+            margin=self.hparams["margin"],
+            reduction="none",
+        )
+
+        # Now reduce the vector with non-zero weights
+        negative_loss = torch.mean(negative_loss * weights[negative_mask].abs())
+
+        positive_mask = (truth == 1) & (weights > 0)
+
+        # Handle positive loss, but don't reduce vector
+        positive_loss = torch.nn.functional.hinge_embedding_loss(
+            d[positive_mask],
+            torch.ones_like(d[positive_mask]),
+            margin=self.hparams["margin"],
+            reduction="none",
+        ).pow(2)
+
+        # Now reduce the vector with non-zero weights
+        positive_loss = torch.mean(positive_loss * weights[positive_mask].abs())
+
+        return negative_loss + positive_loss
+
     def shared_evaluation(self, batch, knn_radius, knn_num):
         embedding = self.apply_embedding(batch)
 
@@ -391,7 +542,14 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         d = self.get_distances(embedding, batch.edge_index)
 
-        loss = self.weighted_hinge_loss(batch.y, d, weights)
+        if self.hparams.get("hinge_type", "vanilla") == "vanilla":
+            loss = self.weighted_vanilla_hinge_loss(batch.y, d, weights)
+        elif self.hparams.get("hinge_type", "vanilla") == "corrected":
+            loss = self.weighted_corrected_hinge_loss(batch.y, d, weights)
+        elif self.hparams.get("hinge_type", "vanilla") == "linear":
+            loss = self.weighted_linear_hinge_loss(batch.y, d, weights)
+        elif self.hparams.get("hinge_type", "vanilla") == "semilinear":
+            loss = self.weighted_semilinear_hinge_loss(batch.y, d, weights)
 
         if hasattr(self, "trainer") and self.trainer.state.stage in [
             "train",
@@ -443,7 +601,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         Step to evaluate the model's performance
         """
         knn_val = 500 if "knn_val" not in self.hparams else self.hparams["knn_val"]
-        outputs = self.shared_evaluation(batch, self.hparams["r_train"], knn_val)
+        outputs = self.shared_evaluation(
+            batch, self.hparams.get("r_val", self.hparams["r_train"]), knn_val
+        )
 
         return outputs["loss"]
 
