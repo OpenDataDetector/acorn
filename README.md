@@ -29,20 +29,23 @@ To get started, run the setup commands (Install instructions section below), the
 To install ACORN, assuming GPU capability and a conda environment named as `acorn`, run the following commands. 
 For NERSC users, the default `cudatoolkit` is 11.7 as of writing (12/13/2023). Please switch it to 12.2 by running `module load cudatoolkit/12.2`, then run the following commands.
 
-```
+```bash
+# make sure cuda is updated to >= 12.2.
 git checkout --recurse-submodules ssh://git@gitlab.cern.ch:7999/gnn4itkteam/acorn.git
 conda activate acorn
 
+# need to install torch first, otherwise `torch-scatter` will complain.
 pip install torch
-pip install --extra-index-url=https://pypi.nvidia.com cudf-cu12 cugraph-cu12
 
+# install the rest of the dependencies
 pip install --no-cache-dir -r requirements.txt
+
+# the flag -e is for editable mode, which allows you to modify the code and have the changes reflected in your environment without having to reinstall the package. Good for development.
 pip install -e .
 ```
-The flag `-e` is for editable mode, which allows you to modify the code and have the changes reflected in your environment without having to reinstall the package. Good for development.
 
 It is optionally to install `FRNN` for faster nearest neighbor search. To do so, run
-```
+```bash
 pip install git+https://github.com/asnaylor/prefix_sum.git
 pip install git+https://github.com/xju2/FRNN.git
 ```
