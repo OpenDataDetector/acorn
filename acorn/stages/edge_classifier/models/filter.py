@@ -263,9 +263,30 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
         output = self(x, batch.edge_index, batch.adj_t)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
-        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
-        self.log("train_pos_loss", pos_loss, on_step=False, on_epoch=True, batch_size=1)
-        self.log("train_neg_loss", neg_loss, on_step=False, on_epoch=True, batch_size=1)
+        self.log(
+            "train_loss",
+            loss,
+            on_step=False,
+            on_epoch=True,
+            batch_size=1,
+            sync_dist=True,
+        )
+        self.log(
+            "train_pos_loss",
+            pos_loss,
+            on_step=False,
+            on_epoch=True,
+            batch_size=1,
+            sync_dist=True,
+        )
+        self.log(
+            "train_neg_loss",
+            neg_loss,
+            on_step=False,
+            on_epoch=True,
+            batch_size=1,
+            sync_dist=True,
+        )
 
         return loss
 

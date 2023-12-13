@@ -21,6 +21,7 @@ This script:
 5. Tests the output
 """
 import os
+import re
 import yaml
 import click
 
@@ -105,6 +106,12 @@ def lightning_train(
         checkpoint_resume_dir=checkpoint_resume_dir,
     )
     trainer = get_trainer(config, default_root_dir)
+    # specify checkpoint=hpc so that trainer resumes from previous epoch
+    if isinstance(default_root_dir, str) and os.path.exists(default_root_dir):
+        for f in os.listdir(checkpoint_resume_dir):
+            if re.search("hpc_ckpt_", f):
+                checkpoint = "hpc"
+                break
     trainer.fit(stage_module)
 
 

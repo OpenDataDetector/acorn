@@ -151,6 +151,8 @@ def get_trainer(config, default_root_dir):
         mode=metric_mode,
         save_top_k=config.get("save_top_k", 1),
         save_last=True,
+        verbose=True,
+        save_on_train_epoch_end=False,
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
 
@@ -195,7 +197,10 @@ def get_stage_module(
 
     # Load a checkpoint if checkpoint_path is not None
     if checkpoint_path is not None:
-        stage_module, config = load_module(checkpoint_path, stage_module_class)
+        stage_module, ckpt_config = load_module(checkpoint_path, stage_module_class)
+        config = {**ckpt_config, **config}
+        for _ in stage_module.hparams:
+            stage_module.hparams[_] = config[_]
     else:
         stage_module = stage_module_class(config)
     return stage_module, config, default_root_dir
