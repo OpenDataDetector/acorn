@@ -336,6 +336,8 @@ class EdgeClassifierStage(LightningModule):
             batch_size=1,
             sync_dist=True,
         )
+        # explicitly delete to save memory
+        del output_dict
 
     def test_step(self, batch, batch_idx):
         return self.shared_evaluation(batch, batch_idx)
