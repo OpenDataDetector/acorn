@@ -26,13 +26,47 @@ To get started, run the setup commands (Install instructions section below), the
 
 **IMPORTANT! Please use the `dev` branch to run all Examples: it is the latest version and is fully supported!**
 
-To install ACORN, assuming GPU capability, run
+To install ACORN, assuming GPU capability and a conda environment named as `acorn`, run the following commands. 
+For NERSC users, the default `cudatoolkit` is 11.7 as of writing (12/13/2023). Please switch it to 12.2 by running `module load cudatoolkit/12.2`, then run the following commands.
 
 ```
-git checkout dev
-conda env create -f gpu_environment.yml
+git checkout --recurse-submodules ssh://git@gitlab.cern.ch:7999/gnn4itkteam/acorn.git
 conda activate acorn
+
+pip install torch
+pip install --extra-index-url=https://pypi.nvidia.com cudf-cu12 cugraph-cu12
+
+pip install --no-cache-dir -r requirements.txt
 pip install -e .
+```
+The flag `-e` is for editable mode, which allows you to modify the code and have the changes reflected in your environment without having to reinstall the package. Good for development.
+
+It is optionally to install `FRNN` for faster nearest neighbor search. To do so, run
+```
+pip install git+https://github.com/asnaylor/prefix_sum.git
+pip install git+https://github.com/xju2/FRNN.git
+```
+
+To check if the installation is successful, run `python check_acorn.py`. If you see the following output, you are good to go!
+```text
+python interpreter:  path-to-conda-env/bin/python
+torch:  2.1.1+cu121
+torch cuda:  True
+torch cuda device count:  1
+torch cuda device name:  NVIDIA A100-PCIE-40GB
+torch cuda device capability:  (8, 0)
+torch distributed     : True
+pytorch_lightning:  2.1.2
+pyg:  2.4.0
+frnn found
+cugraph:  23.12.00
+cudf:  23.12.01
+torch_scatter:  2.1.2
+Test scatter_max in cuda.
+out: tensor([[0, 0, 4, 3, 2, 0],
+        [2, 4, 3, 0, 0, 0]], device='cuda:0')
+argmax: tensor([[5, 5, 3, 4, 0, 1],
+        [1, 4, 3, 5, 5, 5]], device='cuda:0')
 ```
 
 ---

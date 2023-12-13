@@ -5,30 +5,11 @@ from setuptools import setup, find_packages
 def read(fname):
     return open(os.path.join(os.path.dirname(__file__), fname)).read()
 
-
-dependencies = [
-    "tqdm",
-    "ipykernel",
-    "atlasify",
-    "trackml@ https://github.com/LAL/trackml-library/tarball/master#egg=trackml-3",
-    "networkx",
-    "seaborn",
-    "pyyaml",
-    "click",
-    "pytorch-lightning===2.1.2",
-    "pytest",
-    "pytest-cov",
-    "torch-geometric==2.4.0",
-    "uproot",
-    "class-resolver",
-]
-
 setup(
     name="acorn",
     version="0.0.1",
     description="A common framework for GNN4ITK",
     author="GNN4ITK Team",
-    install_requires=dependencies,
     packages=find_packages(include=["acorn", "acorn.*"]),
     entry_points={
         "console_scripts": [
