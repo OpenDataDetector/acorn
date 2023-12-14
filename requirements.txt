@@ -9,8 +9,9 @@ click
 lightning===2.1.2
 pytest
 pytest-cov
-torch-scatter -f https://data.pyg.org/whl/torch-2.1.2+cu121.html
 torch-geometric==2.4.0
+torch-scatter -f https://data.pyg.org/whl/torch-2.1.2+cu121.html
+torch-cluster -f https://data.pyg.org/whl/torch-2.1.2+cu121.html
 uproot
 class-resolver
 --extra-index-url=https://pypi.nvidia.com
