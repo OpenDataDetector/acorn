@@ -127,6 +127,20 @@ def get_optimizers(parameters, hparams):
                 "frequency": 1,
             }
         ]
+    elif hparams["scheduler"] == "CyclicLR":
+        scheduler = [
+            {
+                "scheduler": torch.optim.lr_scheduler.CyclicLR(
+                    optimizer[0],
+                    base_lr=hparams["lr"] / 100,
+                    max_lr=hparams["lr"],
+                    step_size_up=hparams["patience"],
+                    cycle_momentum=False,
+                ),
+                "interval": "step",
+                "frequency": 1,
+            }
+        ]
     else:
         raise ValueError(f"Unknown scheduler: {hparams['scheduler']}")
 
