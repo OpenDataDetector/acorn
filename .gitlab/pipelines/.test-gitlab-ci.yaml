@@ -5,6 +5,7 @@ run tests:
   before_script:
     - apt-get update
     - apt-get install zip unzip
+    - source activate gnn4itk
   script:
     - cd tests
     - ls -la
