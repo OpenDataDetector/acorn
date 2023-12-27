@@ -29,6 +29,7 @@ from acorn.utils import (
     load_datafiles_in_dir,
     handle_hard_node_cuts,
     handle_weighting,
+    get_optimizers,
 )
 
 
@@ -105,26 +106,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         ]
 
     def configure_optimizers(self):
-        optimizer = [
-            torch.optim.AdamW(
-                self.parameters(),
-                lr=(self.hparams["lr"]),
-                betas=(0.9, 0.999),
-                eps=1e-08,
-                amsgrad=True,
-            )
-        ]
-        scheduler = [
-            {
-                "scheduler": torch.optim.lr_scheduler.StepLR(
-                    optimizer[0],
-                    step_size=self.hparams["patience"],
-                    gamma=self.hparams["factor"],
-                ),
-                "interval": "epoch",
-                "frequency": 1,
-            }
-        ]
+        optimizer, scheduler = get_optimizers(self.parameters(), self.hparams)
         return optimizer, scheduler
 
     def on_train_start(self):
@@ -551,20 +533,19 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         elif self.hparams.get("hinge_type", "vanilla") == "semilinear":
             loss = self.weighted_semilinear_hinge_loss(batch.y, d, weights)
 
-        if hasattr(self, "trainer") and self.trainer.state.stage in [
-            "train",
-            "validate",
-        ]:
-            self.log_metrics(
-                batch, loss, batch.edge_index, true_edges, batch.y, weights
-            )
+        metrics = self.log_metrics(
+            batch, loss, batch.edge_index, true_edges, batch.y, weights
+        )
 
-        return {
+        outputs = {
             "loss": loss,
             "distances": d,
             "preds": embedding,
             "truth_graph": true_edges,
         }
+
+        outputs.update(metrics)
+        return outputs
 
     def log_metrics(self, batch, loss, pred_edges, true_edges, truth, weights):
         signal_true_edges = build_signal_edges(
@@ -579,7 +560,11 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         signal_pur = signal_true_pred_edges.shape[1] / pred_edges.shape[1]
         f1 = 2 * (signal_eff * signal_pur) / (signal_eff + signal_pur)
 
-        current_lr = self.optimizers().param_groups[0]["lr"]
+        try:
+            current_lr = self.optimizers().param_groups[0]["lr"]
+        except AttributeError:
+            current_lr = 0
+
         self.log_dict(
             {
                 "val_loss": loss,
@@ -595,6 +580,14 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             on_step=False,
             sync_dist=True,
         )
+
+        return {
+            "total_eff": total_eff,
+            "total_pur": total_pur,
+            "signal_eff": signal_eff,
+            "signal_pur": signal_pur,
+            "f1": f1,
+        }
 
     def validation_step(self, batch, batch_idx):
         """

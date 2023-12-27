@@ -137,7 +137,7 @@ def get_optimizers(parameters, hparams):
                     step_size_up=hparams["patience"],
                     cycle_momentum=False,
                 ),
-                "interval": "step",
+                "interval": "epoch",
                 "frequency": 1,
             }
         ]
