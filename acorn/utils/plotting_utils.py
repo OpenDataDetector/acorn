@@ -36,7 +36,10 @@ def clopper_pearson(passed: float, total: float, level: float = 0.68):
         if passed < total
         else 1.0
     )
-    average = passed / total
+    if total == 0:
+        average = 0
+    else:    
+        average = passed / total
     return (average - lo, hi - average)
 
 

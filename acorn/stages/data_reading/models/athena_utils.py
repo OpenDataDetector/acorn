@@ -15,6 +15,7 @@
 import pandas as pd
 import numpy as np
 import warnings
+import sys
 
 
 def read_particles(filename):
@@ -213,29 +214,33 @@ def split_cluster_entries(clusters_raw, particles, column_lookup):
 
     clusters_processed = pd.DataFrame()
 
-    # First read the co-ordinates of each cluster
-    clusters_processed[column_lookup["coordinates"]] = clusters_raw[
-        "coordinates"
-    ].str.split(",", expand=True)
+    try: 
+        # First read the co-ordinates of each cluster
+        clusters_processed[column_lookup["coordinates"]] = clusters_raw[
+            "coordinates"
+        ].str.split(",", expand=True)
 
-    # Split the detector geometry information
-    clusters_processed[column_lookup["region"]] = clusters_raw["region"].str.split(
-        ",", expand=True
-    )
+        # Split the detector geometry information
+        clusters_processed[column_lookup["region"]] = clusters_raw["region"].str.split(
+            ",", expand=True
+        )
 
-    # Split the module norms
-    clusters_processed[column_lookup["norms"]] = clusters_raw["norms"].str.split(
-        ",", expand=True
-    )
+        # Split the module norms
+        clusters_processed[column_lookup["norms"]] = clusters_raw["norms"].str.split(
+            ",", expand=True
+        )
 
-    # Handle the two versions of dumpObjects - one with more shape information
-    cluster_shape = clusters_raw["shape"].str.split(",", expand=True)
-    if cluster_shape.shape[1] == 2:
-        shape_list = column_lookup["shape_b"]
-    elif cluster_shape.shape[1] == 14:
-        shape_list = column_lookup["shape_a"]
-    else:
-        raise ValueError("Unknown shape information")
+        # Handle the two versions of dumpObjects - one with more shape information
+        cluster_shape = clusters_raw["shape"].str.split(",", expand=True)
+        if cluster_shape.shape[1] == 2:
+            shape_list = column_lookup["shape_b"]
+        elif cluster_shape.shape[1] == 14:
+            shape_list = column_lookup["shape_a"]
+        else:
+            raise ValueError("Unknown shape information")
+    except KeyError as e:
+        print("athena_utils - splitcluster entries: Undefined property in yaml file", e.str())
+        sys.exit(1)
     clusters_processed[shape_list] = cluster_shape
 
     # Split the particle IDs

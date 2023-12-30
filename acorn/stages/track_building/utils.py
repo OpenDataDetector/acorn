@@ -221,15 +221,21 @@ def plot_eff(particles, var, varconf, save_path="track_reconstruction_eff_vs_XXX
         if "x_bins" in varconf:
             x_bins = varconf["x_bins"]
         else:
-            x_bins = np.logspace(
-                np.log10(varconf["x_lim"][0]), np.log10(varconf["x_lim"][1]), 10
-            )
+            if "x_lims" in varconf:
+                x_bins = np.logspace(
+                    np.log10(varconf["x_lim"][0]), np.log10(varconf["x_lim"][1]), 10
+                )
+            else:
+                x_bins = [0,0]
     elif var == "eta":
         x = particles.eta_particle.values
         if "x_bins" in varconf:
             x_bins = varconf["x_bins"]
         else:
-            x_bins = np.arange(varconf["x_lim"][0], varconf["x_lim"][1], step=0.4)
+            if "x_lims" in varconf:
+                x_bins = np.arange(varconf["x_lim"][0], varconf["x_lim"][1], step=0.4)
+            else:
+                x_bins = [0,0]
 
     if "x_scale" in varconf:
         x = x * varconf["x_scale"]
