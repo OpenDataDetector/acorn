@@ -1,0 +1,44 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python: Debug Metric Learning train_stage",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/acorn/core/train_stage.py",
+            "args": [
+                "examples/Example_3/metric_learning_train.yaml",
+            ],
+            "console": "integratedTerminal",
+            "cwd" : "${workspaceFolder}",
+            "python": "/local/anaconda3/envs/gnn4itk_phil/bin/python",
+            "justMyCode": true,
+        },
+        {
+            "name": "Python: Debug Metric Learning infer_stage",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/acorn/core/infer_stage.py",
+            "args": [
+                "examples/Example_3/metric_learning_infer.yaml",
+            ],
+            "console": "integratedTerminal",
+            "cwd" : "${workspaceFolder}",
+            "python": "/local/anaconda3/envs/gnn4itk_phil/bin/python",
+            "justMyCode": true,
+        },
+        {
+            "name": "Python: Debug GNN train_stage",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/acorn/core/train_stage.py",
+            "args": [
+                "examples/Example_3/gnn_train.yaml",
+            ],
+            "console": "integratedTerminal",
+            "cwd" : "${workspaceFolder}",
+            "python": "/local/anaconda3/envs/gnn4itk_phil/bin/python",
+            "justMyCode": true,
+        }
+    ]
+}
