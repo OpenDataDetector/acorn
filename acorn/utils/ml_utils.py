@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import torch.nn as nn
+import brevitas.nn as qnn
 import torch
 
 
@@ -27,7 +28,7 @@ def make_mlp(
     output_batch_norm=False,
     input_dropout=0,
     hidden_dropout=0,
-    track_running_stats=False,
+    quantize=True,
 ):
     """Construct an MLP with specified fully-connected layers."""
     hidden_activation = getattr(nn, hidden_activation)
@@ -39,34 +40,41 @@ def make_mlp(
     # Hidden layers
     for i in range(n_layers - 1):
         if i == 0 and input_dropout > 0:
-            layers.append(nn.Dropout(input_dropout))
-        layers.append(nn.Linear(sizes[i], sizes[i + 1]))
+            if quantize:
+                layers.append(qnn.QuantDropout(input_dropout))
+            else:
+                layers.append(nn.Dropout(input_dropout))
+
+        if quantize:
+            layers.append(qnn.QuantLinear(sizes[i], sizes[i + 1], bias=True))
+        else:
+            layers.append(nn.Linear(sizes[i], sizes[i + 1]))
         if layer_norm:  # hidden_layer_norm
             layers.append(nn.LayerNorm(sizes[i + 1], elementwise_affine=False))
         if batch_norm:  # hidden_batch_norm
             layers.append(
                 nn.BatchNorm1d(
-                    sizes[i + 1],
-                    eps=6e-05,
-                    track_running_stats=track_running_stats,
-                    affine=True,
+                    sizes[i + 1], eps=6e-05, track_running_stats=False, affine=True
                 )  # TODO : Set BatchNorm and LayerNorm parameters in config file ?
             )
         layers.append(hidden_activation())
         if hidden_dropout > 0:
-            layers.append(nn.Dropout(hidden_dropout))
+            if quantize:
+                layers.append(qnn.QuantDropout(hidden_dropout))
+            else:
+                layers.append(nn.Dropout(hidden_dropout))
     # Final layer
-    layers.append(nn.Linear(sizes[-2], sizes[-1]))
+    if quantize:
+        layers.append(qnn.QuantLinear(sizes[-2], sizes[-1], bias=True))
+    else:
+        layers.append(nn.Linear(sizes[-2], sizes[-1]))
     if output_activation is not None:
         if output_layer_norm:
             layers.append(nn.LayerNorm(sizes[-1], elementwise_affine=False))
         if output_batch_norm:
             layers.append(
                 nn.BatchNorm1d(
-                    sizes[-1],
-                    eps=6e-05,
-                    track_running_stats=track_running_stats,
-                    affine=True,
+                    sizes[-1], eps=6e-05, track_running_stats=False, affine=True
                 )  # TODO : Set BatchNorm and LayerNorm parameters in config file ?
             )
         layers.append(output_activation())
