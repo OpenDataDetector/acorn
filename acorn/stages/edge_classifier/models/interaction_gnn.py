@@ -199,6 +199,8 @@ class InteractionGNN(EdgeClassifierStage):
         return scores
 
     def forward(self, batch, **kwargs):
+        torch.save(batch, "batch.pt")
+
         x = torch.stack(
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
         ).float()
