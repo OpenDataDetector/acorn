@@ -112,7 +112,7 @@ def lightning_train(
             if re.search("hpc_ckpt_", f):
                 checkpoint = "hpc"
                 break
-    trainer.fit(stage_module)
+    trainer.fit(stage_module, ckpt_path=checkpoint)
 
 
 if __name__ == "__main__":
