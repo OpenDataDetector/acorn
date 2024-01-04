@@ -23,6 +23,7 @@ This script:
 import os
 import yaml
 import click
+import torch
 
 try:
     import wandb
@@ -31,8 +32,8 @@ except ImportError:
 
 from pytorch_lightning import LightningModule
 
-from .core_utils import str_to_class, get_trainer, get_stage_module
-
+#from .core_utils import str_to_class, get_trainer, get_stage_module
+from acorn.core.core_utils import str_to_class, get_trainer, get_stage_module
 
 @click.command()
 @click.argument("config_file")
@@ -103,6 +104,12 @@ def lightning_train(
         stage_module_class,
         checkpoint_path=checkpoint,
         checkpoint_resume_dir=checkpoint_resume_dir,
+    )
+    dummy_input = torch.load("batch.pt")
+    torch.onnx.export(
+        stage_module,
+        dummy_input,
+        "model.onnx",
     )
     trainer = get_trainer(config, default_root_dir)
     trainer.fit(stage_module)
