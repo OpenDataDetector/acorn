@@ -4,4 +4,4 @@ def test_stage_load():
     """
     from acorn.core.train_stage import train
 
-    train("../stages/edge_classifier/test_gnn_config.yaml")
+    train("stages/edge_classifier/test_gnn_config.yaml")
