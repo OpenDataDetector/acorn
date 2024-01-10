@@ -57,8 +57,9 @@ def check():
     except ImportError:
         print("cugraph not found")
 
-    try: 
+    try:
         import cudf
+
         print("cudf: ", cudf.__version__)
     except ImportError:
         print("cudf not found")

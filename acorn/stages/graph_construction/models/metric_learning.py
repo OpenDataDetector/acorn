@@ -308,7 +308,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         self, batch, embedding, weights=None, pred_edges=None, truth=None
     ):
         if pred_edges is None:
-            assert "edge_index" in get_pyg_data_keys(batch), "Must provide pred_edges if not in batch"
+            assert "edge_index" in get_pyg_data_keys(
+                batch
+            ), "Must provide pred_edges if not in batch"
             pred_edges = batch.edge_index
 
         if truth is None:
