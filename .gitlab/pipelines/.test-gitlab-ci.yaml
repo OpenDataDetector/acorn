@@ -13,6 +13,7 @@ run tests:
     - unzip test_files.zip 2>&1 >& /dev/null
     - source activate gnn4itk
     - which python
+    - wandb disabled
     - pytest --cov --cov-report term --cov-report xml:coverage.xml
     - ls -la
   coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
