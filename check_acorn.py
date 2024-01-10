@@ -44,7 +44,7 @@ def check():
         print("pyg not found")
 
     try:
-        import frnn
+        import frnn   # noqa
 
         print("frnn found")
     except ImportError:
