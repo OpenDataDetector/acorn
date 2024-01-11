@@ -27,6 +27,7 @@ from .gnn_submodule.updater import (
     HeteroNodeConv,
     HeteroEdgeConv,
     EdgeUpdater,
+    NodeUpdater,
 )
 from .gnn_submodule.igcn import InteractionConv, InteractionConv2
 from .gnn_submodule.decoder import HeteroEdgeDecoder
@@ -448,6 +449,8 @@ class InteractionGNN2(EdgeClassifierStage):
             batch_norm=hparams["batchnorm"],
             output_batch_norm=hparams["output_batch_norm"],
             track_running_stats=hparams["track_running_stats"],
+            input_dropout=hparams.get("node_encoder_input_dropout", 0),
+            hidden_dropout=hparams.get("node_encoder_hidden_dropout", 0),
         )
         # edge encoder
         if "edge_features" in hparams and len(hparams["edge_features"]) != 0:
@@ -460,6 +463,8 @@ class InteractionGNN2(EdgeClassifierStage):
                 batch_norm=hparams["batchnorm"],
                 output_batch_norm=hparams["output_batch_norm"],
                 track_running_stats=hparams["track_running_stats"],
+                input_dropout=hparams.get("edge_encoder_input_dropout", 0),
+                hidden_dropout=hparams.get("edge_encoder_hidden_dropout", 0),
             )
         else:
             self.edge_encoder = make_mlp(
@@ -471,6 +476,8 @@ class InteractionGNN2(EdgeClassifierStage):
                 batch_norm=hparams["batchnorm"],
                 output_batch_norm=hparams["output_batch_norm"],
                 track_running_stats=hparams["track_running_stats"],
+                input_dropout=hparams.get("edge_encoder_input_dropout", 0),
+                hidden_dropout=hparams.get("edge_encoder_hidden_dropout", 0),
             )
 
         # edge network
@@ -484,6 +491,8 @@ class InteractionGNN2(EdgeClassifierStage):
                 batch_norm=hparams["batchnorm"],
                 output_batch_norm=hparams["output_batch_norm"],
                 track_running_stats=hparams["track_running_stats"],
+                input_dropout=hparams.get("edge_network_input_dropout", 0),
+                hidden_dropout=hparams.get("edge_network_hidden_dropout", 0),
             )
         else:
             self.edge_network = nn.ModuleList(
@@ -497,6 +506,8 @@ class InteractionGNN2(EdgeClassifierStage):
                         batch_norm=hparams["batchnorm"],
                         output_batch_norm=hparams["output_batch_norm"],
                         track_running_stats=hparams["track_running_stats"],
+                        input_dropout=hparams.get("edge_network_input_dropout", 0),
+                        hidden_dropout=hparams.get("edge_network_hidden_dropout", 0),
                     )
                     for i in range(hparams["n_graph_iters"])
                 ]
@@ -512,6 +523,8 @@ class InteractionGNN2(EdgeClassifierStage):
                 batch_norm=hparams["batchnorm"],
                 output_batch_norm=hparams["output_batch_norm"],
                 track_running_stats=hparams["track_running_stats"],
+                input_dropout=hparams.get("node_network_input_dropout", 0),
+                hidden_dropout=hparams.get("node_network_hidden_dropout", 0),
             )
         else:
             self.node_network = nn.ModuleList(
@@ -525,6 +538,8 @@ class InteractionGNN2(EdgeClassifierStage):
                         batch_norm=hparams["batchnorm"],
                         output_batch_norm=hparams["output_batch_norm"],
                         track_running_stats=hparams["track_running_stats"],
+                        input_dropout=hparams.get("node_network_input_dropout", 0),
+                        hidden_dropout=hparams.get("node_network_hidden_dropout", 0),
                     )
                     for i in range(hparams["n_graph_iters"])
                 ]
@@ -540,6 +555,8 @@ class InteractionGNN2(EdgeClassifierStage):
             batch_norm=hparams["batchnorm"],
             output_batch_norm=hparams["output_batch_norm"],
             track_running_stats=hparams["track_running_stats"],
+            input_dropout=hparams.get("edge_decoder_input_dropout", 0),
+            hidden_dropout=hparams.get("edge_decoder_hidden_dropout", 0),
         )
         # edge output transform layer
         self.edge_output_transform = make_mlp(
@@ -551,12 +568,9 @@ class InteractionGNN2(EdgeClassifierStage):
             batch_norm=hparams["batchnorm"],
             output_batch_norm=hparams["edge_output_transform_final_batch_norm"],
             track_running_stats=hparams["track_running_stats"],
+            input_dropout=hparams.get("edge_output_transform_input_dropout", 0),
+            hidden_dropout=hparams.get("edge_output_transform_hidden_dropout", 0),
         )
-
-        # dropout layer
-        self.dropout = nn.Dropout(p=0.1)
-        # hyperparams
-        # self.hparams = hparams
 
     def forward(self, batch):
         x = torch.stack(
@@ -595,9 +609,6 @@ class InteractionGNN2(EdgeClassifierStage):
                 e = self.edge_encoder(edge_attr)
             else:
                 e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
-        # Apply dropout
-        # x = self.dropout(x)
-        # e = self.dropout(e)
 
         # memorize initial encodings for concatenate in the gnn loop if request
         if self.hparams["concat"]:
@@ -757,8 +768,9 @@ class HeteroMixin:
     Mixin methods specifically for Heterogeneous GNN. These include initiation methods to create heterogeneous modules in the network.
     """
 
-    def __init__(self, hparams):
-        self.hparams = hparams
+    # def __init__(self, hparams):
+    #     self.hparams = hparams
+    #     print(self.hparams.keys())
 
     def make_coding_module(self, module, params={}):
         hparams = self.hparams.copy()

@@ -98,6 +98,10 @@ class InteractionConv2(InteractionConv):
         batchnorm=False,
         track_running_stats=False,
         aggr="add",
+        node_network_input_dropout=0,
+        node_network_hidden_dropout=0,
+        edge_network_input_dropout=0,
+        edge_network_hidden_dropout=0,
         *,
         aggr_kwargs={},
         flow: str = "source_to_target",
@@ -130,6 +134,8 @@ class InteractionConv2(InteractionConv):
             layer_norm=layernorm,
             batch_norm=batchnorm,
             track_running_stats=track_running_stats,
+            input_dropout=node_network_input_dropout,
+            hidden_dropout=node_network_hidden_dropout,
         )
 
         self.edge_network = make_mlp(
@@ -140,6 +146,8 @@ class InteractionConv2(InteractionConv):
             layer_norm=layernorm,
             batch_norm=batchnorm,
             track_running_stats=track_running_stats,
+            input_dropout=edge_network_input_dropout,
+            hidden_dropout=edge_network_hidden_dropout,
         )
 
     def aggregate(

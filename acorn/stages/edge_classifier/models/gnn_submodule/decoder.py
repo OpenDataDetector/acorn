@@ -48,7 +48,8 @@ class HeteroEdgeDecoder(torch.nn.Module):
         self.region_ids = region_ids
         self.checkpoint = checkpoint
         decoders = {}
-        if self.hparams["hetero_level"] < 4:
+        print(self.hparams.keys())
+        if hetero_level < 4:
             decoder = make_mlp(
                 3 * hidden,
                 [hidden] * nb_edge_layer + [1],
