@@ -1,0 +1,25 @@
+# CommonFramework configuration
+stage: graph_construction
+model: PyModuleMap
+input_dir: /work/users/santoshp/uiuc/full_2023_ttbar/frature_store/
+stage_dir: /work/users/santoshp/uiuc/full_2023_ttbar/module_map/
+
+# Dataset parameters
+data_split: [0, 1000, 1000] # Number of [training, validation, testing] examples
+
+# Evaluation parameters
+target_tracks: 
+  pt: [1000, .inf]
+  nhits: [3, .inf]
+  primary: True
+  pdgId: [not_in, [11, -11]]
+  radius: [0., 260.]
+  eta_particle: [-4., 4.]
+  redundant_split_edges: False
+  
+
+# Plotting parameters
+plots:
+  graph_construction_efficiency: 
+    title: Module Map Edge-wise Efficiency
+    pt_units: MeV

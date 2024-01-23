@@ -191,3 +191,37 @@ def make_mlp(
             )
         layers.append(output_activation())
     return nn.Sequential(*layers)
+
+
+
+#------------------quantized---------____#
+def make_quantized_mlp(
+    input_size,
+    sizes,
+    hidden_activation="ReLU",
+    output_activation=None,
+    layer_norm=False,
+    batch_norm=False,
+):
+    hidden_activation = getattr(nn, hidden_activation)
+    if output_activation is not None:
+        output_activation = getattr(nn, output_activation)
+    layers = []
+    n_layers = len(sizes)
+    sizes = [input_size] + sizes
+
+    # ... (Existing hidden layer creation code)
+
+    # Replace Linear layers with QuantLinear and add QuantReLU
+    for i in range(n_layers - 1):
+        layers.append(QuantLinear(sizes[i], sizes[i + 1], weight_bit_width=8))
+        layers.append(hidden_activation())
+        if hidden_dropout > 0:
+            layers.append(nn.Dropout(hidden_dropout))
+
+    # Replace the final layer with QuantLinear and QuantReLU
+    layers.append(QuantLinear(sizes[-2], sizes[-1], weight_bit_width=8))
+    if output_activation is not None:
+        layers.append(output_activation())
+
+    return nn.Sequential(*layers)

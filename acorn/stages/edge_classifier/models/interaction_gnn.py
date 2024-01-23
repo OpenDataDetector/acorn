@@ -20,7 +20,21 @@ from torch.utils.checkpoint import checkpoint
 from torch_scatter import scatter_add
 from torch_geometric.nn import aggr
 
+from brevitas.nn import QuantLinear, QuantReLU, QuantSigmoid, QuantIdentity
+from brevitas.core.function_wrapper import TensorClamp
+from brevitas.quant.base import *
+from brevitas.quant.solver.weight import WeightQuantSolver
+from brevitas.quant.solver.bias import BiasQuantSolver
+from brevitas.quant.solver.act import ActQuantSolver
+from brevitas.quant.solver.trunc import TruncQuantSolver
+from brevitas.inject import ExtendedInjector
+from brevitas.inject.enum import ScalingImplType, StatsOp, RestrictValueType
+from torch.quantization import QuantStub, DeQuantStub
+
+
+
 from acorn.utils import make_mlp
+from acorn.utils import make_quantized_mlp
 from ..edge_classifier_stage import EdgeClassifierStage
 from .gnn_submodule.encoder import HeteroEdgeEncoder, HeteroNodeEncoder
 from .gnn_submodule.updater import (
@@ -663,6 +677,281 @@ class InteractionGNN2(EdgeClassifierStage):
 
     def concat(self, x, y):
         return torch.cat([x, y], dim=-1)
+
+class InteractionGNN2Quantized(EdgeClassifierStage):
+    """
+    Interaction Network (L2IT version).
+    Operates on directed graphs.
+    Aggregate and reduce (sum) separately incomming and outcoming edges latents.
+    """
+
+    def __init__(self, hparams):
+        super().__init__(hparams)
+
+        hparams["batchnorm"] = (
+            False if "batchnorm" not in hparams else hparams["batchnorm"]
+        )
+        hparams["output_batch_norm"] = hparams.get("output_batch_norm", False)
+        hparams["edge_output_transform_final_batch_norm"] = hparams.get(
+            "edge_output_transform_final_batch_norm", False
+        )
+        hparams["edge_output_transform_final_batch_norm"] = hparams.get(
+            "edge_output_transform_final_batch_norm", False
+        )
+        hparams["track_running_stats"] = (
+            False
+            if "track_running_stats" not in hparams
+            else hparams["track_running_stats"]
+        )
+
+        # TODO: Add equivalent check and default values for other model parameters ?
+        # TODO: Use get() method
+
+        # Define the dataset to be used, if not using the default
+        self.save_hyperparameters(hparams)
+
+        # self.setup_layer_sizes()
+        self.quant = QuantStub()
+
+        if hparams["concat"]:
+            if hparams["in_out_diff_agg"]:
+                in_node_net = hparams["hidden"] * 4
+            else:
+                in_node_net = hparams["hidden"] * 3
+            in_edge_net = hparams["hidden"] * 6
+        else:
+            if hparams["in_out_diff_agg"]:
+                in_node_net = hparams["hidden"] * 3
+            else:
+                in_node_net = hparams["hidden"] * 2
+            in_edge_net = hparams["hidden"] * 3
+        # node encoder
+        self.node_encoder = make_quantized_mlp(
+            input_size=len(hparams["node_features"]),
+            sizes=[hparams["hidden"]] * hparams["n_node_net_layers"],
+            output_activation=hparams["output_activation"],
+            hidden_activation=hparams["hidden_activation"],
+            layer_norm=hparams["layernorm"],
+            batch_norm=hparams["batchnorm"],
+            output_batch_norm=hparams["output_batch_norm"],
+            track_running_stats=hparams["track_running_stats"],
+        )
+        # edge encoder
+        if "edge_features" in hparams and len(hparams["edge_features"]) != 0:
+            self.edge_encoder = make_quantized_mlp(
+                input_size=len(hparams["edge_features"]),
+                sizes=[hparams["hidden"]] * hparams["n_edge_net_layers"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_batch_norm=hparams["output_batch_norm"],
+                track_running_stats=hparams["track_running_stats"],
+            )
+        else:
+            self.edge_encoder = make_quantized_mlp(
+                input_size=2 * hparams["hidden"],
+                sizes=[hparams["hidden"]] * hparams["n_edge_net_layers"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_batch_norm=hparams["output_batch_norm"],
+                track_running_stats=hparams["track_running_stats"],
+            )
+
+        # edge network
+        if hparams["edge_net_recurrent"]:
+            self.edge_network = make_quantized_mlp(
+                input_size=in_edge_net,
+                sizes=[hparams["hidden"]] * hparams["n_edge_net_layers"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_batch_norm=hparams["output_batch_norm"],
+                track_running_stats=hparams["track_running_stats"],
+            )
+        else:
+            self.edge_network = nn.ModuleList(
+                [
+                    make_quantized_mlp(
+                        input_size=in_edge_net,
+                        sizes=[hparams["hidden"]] * hparams["n_edge_net_layers"],
+                        output_activation=hparams["output_activation"],
+                        hidden_activation=hparams["hidden_activation"],
+                        layer_norm=hparams["layernorm"],
+                        batch_norm=hparams["batchnorm"],
+                        output_batch_norm=hparams["output_batch_norm"],
+                        track_running_stats=hparams["track_running_stats"],
+                    )
+                    for i in range(hparams["n_graph_iters"])
+                ]
+            )
+        # node network
+        if hparams["node_net_recurrent"]:
+            self.node_network = make_quantized_mlp(
+                input_size=in_node_net,
+                sizes=[hparams["hidden"]] * hparams["n_node_net_layers"],
+                output_activation=hparams["output_activation"],
+                hidden_activation=hparams["hidden_activation"],
+                layer_norm=hparams["layernorm"],
+                batch_norm=hparams["batchnorm"],
+                output_batch_norm=hparams["output_batch_norm"],
+                track_running_stats=hparams["track_running_stats"],
+            )
+        else:
+            self.node_network = nn.ModuleList(
+                [
+                    make_quantized_mlp(
+                        input_size=in_node_net,
+                        sizes=[hparams["hidden"]] * hparams["n_node_net_layers"],
+                        output_activation=hparams["output_activation"],
+                        hidden_activation=hparams["hidden_activation"],
+                        layer_norm=hparams["layernorm"],
+                        batch_norm=hparams["batchnorm"],
+                        output_batch_norm=hparams["output_batch_norm"],
+                        track_running_stats=hparams["track_running_stats"],
+                    )
+                    for i in range(hparams["n_graph_iters"])
+                ]
+            )
+
+        # edge decoder
+        self.edge_decoder = make_quantized_mlp(
+            input_size=hparams["hidden"],
+            sizes=[hparams["hidden"]] * hparams["n_edge_decoder_layers"],
+            output_activation=hparams["output_activation"],
+            hidden_activation=hparams["hidden_activation"],
+            layer_norm=hparams["layernorm"],
+            batch_norm=hparams["batchnorm"],
+            output_batch_norm=hparams["output_batch_norm"],
+            track_running_stats=hparams["track_running_stats"],
+        )
+        # edge output transform layer
+        self.edge_output_transform = make_quantized_mlp(
+            input_size=hparams["hidden"],
+            sizes=[hparams["hidden"], 1],
+            output_activation=hparams["edge_output_transform_final_activation"],
+            hidden_activation=hparams["hidden_activation"],
+            layer_norm=hparams["layernorm"],
+            batch_norm=hparams["batchnorm"],
+            output_batch_norm=hparams["edge_output_transform_final_batch_norm"],
+            track_running_stats=hparams["track_running_stats"],
+        )
+
+        # dropout layer
+        self.dropout = nn.Dropout(p=0.1)
+        # hyperparams
+        # self.hparams = hparams
+
+    def forward(self, batch):
+        x = torch.stack(
+            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
+
+        # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
+        mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
+        x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
+        # print(x[:, 8:12])
+
+        if "edge_features" in self.hparams and len(self.hparams) != 0:
+            edge_attr = torch.stack(
+                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
+            ).float()
+        else:
+            edge_attr = None
+
+        x.requires_grad = True
+        if edge_attr is not None:
+            edge_attr.requires_grad = True
+
+        # Get src and dst
+        src, dst = batch.edge_index
+
+        # Encode nodes and edges features into latent spaces
+        if self.hparams["checkpointing"]:
+            x = checkpoint(self.node_encoder, x)
+            if edge_attr is not None:
+                e = checkpoint(self.edge_encoder, edge_attr)
+            else:
+                e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
+        else:
+            x = self.node_encoder(x)
+            if edge_attr is not None:
+                e = self.edge_encoder(edge_attr)
+            else:
+                e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
+        # Apply dropout
+        # x = self.dropout(x)
+        # e = self.dropout(e)
+
+        # memorize initial encodings for concatenate in the gnn loop if request
+        if self.hparams["concat"]:
+            input_x = x
+            input_e = e
+        # Initialize outputs
+        outputs = []
+        # Loop over gnn layers
+        for i in range(self.hparams["n_graph_iters"]):
+            if self.hparams["checkpointing"]:
+                if self.hparams["concat"]:
+                    x = checkpoint(self.concat, x, input_x)
+                    e = checkpoint(self.concat, e, input_e)
+                if (
+                    self.hparams["node_net_recurrent"]
+                    and self.hparams["edge_net_recurrent"]
+                ):
+                    x, e, out = checkpoint(self.message_step, x, e, src, dst)
+                else:
+                    x, e, out = checkpoint(self.message_step, x, e, src, dst, i)
+            else:
+                if self.hparams["concat"]:
+                    x = torch.cat([x, input_x], dim=-1)
+                    e = torch.cat([e, input_e], dim=-1)
+                if (
+                    self.hparams["node_net_recurrent"]
+                    and self.hparams["edge_net_recurrent"]
+                ):
+                    x, e, out = self.message_step(x, e, src, dst)
+                else:
+                    x, e, out = self.message_step(x, e, src, dst, i)
+            outputs.append(out)
+        return outputs[-1].squeeze(-1)
+
+    def message_step(self, x, e, src, dst, i=None):
+        edge_inputs = torch.cat([e, x[src], x[dst]], dim=-1)  # order dst src x ?
+        if self.hparams["edge_net_recurrent"]:
+            e_updated = self.edge_network(edge_inputs)
+        else:
+            e_updated = self.edge_network[i](edge_inputs)
+        # Update nodes
+        edge_messages_from_src = scatter_add(e_updated, dst, dim=0, dim_size=x.shape[0])
+        edge_messages_from_dst = scatter_add(e_updated, src, dim=0, dim_size=x.shape[0])
+        if self.hparams["in_out_diff_agg"]:
+            node_inputs = torch.cat(
+                [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
+            )  # to check : the order dst src  x ?
+        else:
+            # add message from src and dst ?? # edge_messages = edge_messages_from_src + edge_messages_from_dst
+            edge_messages = edge_messages_from_src + edge_messages_from_dst
+            node_inputs = torch.cat([edge_messages, x], dim=-1)
+        # x_updated = self.dropout(self.node_network[i](node_inputs))
+        if self.hparams["node_net_recurrent"]:
+            x_updated = self.node_network(node_inputs)
+        else:
+            x_updated = self.node_network[i](node_inputs)
+
+        return (
+            x_updated,
+            e_updated,
+            self.edge_output_transform(self.edge_decoder(e_updated)),
+        )
+
+    def concat(self, x, y):
+        return torch.cat([x, y], dim=-1)
+
+
 
 
 class InteractionGNN2WithPyG(InteractionGNN2):

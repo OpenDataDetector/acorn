@@ -14,7 +14,16 @@
 
 import torch.nn as nn
 import torch
-
+from brevitas.nn import QuantLinear, QuantReLU, QuantSigmoid, QuantIdentity
+from brevitas.core.function_wrapper import TensorClamp
+from brevitas.quant.base import *
+from brevitas.quant.solver.weight import WeightQuantSolver
+from brevitas.quant.solver.bias import BiasQuantSolver
+from brevitas.quant.solver.act import ActQuantSolver
+from brevitas.quant.solver.trunc import TruncQuantSolver
+from brevitas.inject import ExtendedInjector
+from brevitas.inject.enum import ScalingImplType, StatsOp, RestrictValueType
+from torch.quantization import QuantStub, DeQuantStub
 
 def make_mlp(
     input_size,
@@ -57,6 +66,65 @@ def make_mlp(
             layers.append(nn.Dropout(hidden_dropout))
     # Final layer
     layers.append(nn.Linear(sizes[-2], sizes[-1]))
+    if output_activation is not None:
+        if output_layer_norm:
+            layers.append(nn.LayerNorm(sizes[-1], elementwise_affine=False))
+        if output_batch_norm:
+            layers.append(
+                nn.BatchNorm1d(
+                    sizes[-1],
+                    eps=6e-05,
+                    track_running_stats=track_running_stats,
+                    affine=True,
+                )  # TODO : Set BatchNorm and LayerNorm parameters in config file ?
+            )
+        layers.append(output_activation())
+    return nn.Sequential(*layers)
+
+def make_quantized_mlp(
+    input_size,
+    sizes,
+    hidden_activation="ReLU",
+    output_activation=None,
+    layer_norm=False,
+    output_layer_norm=False,
+    batch_norm=False,
+    output_batch_norm=False,
+    input_dropout=0,
+    hidden_dropout=0,
+    track_running_stats=False,
+):
+    """Construct an MLP with specified fully-connected layers."""
+    if  hidden_activation == 'QuantReLU':
+        hidden_activation = QuantReLU
+    else:
+        hidden_activation = getattr(nn, hidden_activation)
+    if output_activation is not None:
+        output_activation = getattr(nn, output_activation)
+    layers = []
+    n_layers = len(sizes)
+    sizes = [input_size] + sizes
+    # Hidden layers
+    for i in range(n_layers - 1):
+        if i == 0 and input_dropout > 0:
+            layers.append(nn.Dropout(input_dropout))
+        layers.append(QuantLinear(sizes[i], sizes[i + 1], bias=False, weight_bit_width=8))
+        if layer_norm:  # hidden_layer_norm
+            layers.append(nn.LayerNorm(sizes[i + 1], elementwise_affine=False))
+        if batch_norm:  # hidden_batch_norm
+            layers.append(
+                nn.BatchNorm1d(
+                    sizes[i + 1],
+                    eps=6e-05,
+                    track_running_stats=track_running_stats,
+                    affine=True,
+                )  # TODO : Set BatchNorm and LayerNorm parameters in config file ?
+            )
+        layers.append(hidden_activation())
+        if hidden_dropout > 0:
+            layers.append(nn.Dropout(hidden_dropout))
+    # Final layer
+    layers.append(QuantLinear(sizes[-2], sizes[-1], bias=False, weight_bit_width=8))
     if output_activation is not None:
         if output_layer_norm:
             layers.append(nn.LayerNorm(sizes[-1], elementwise_affine=False))

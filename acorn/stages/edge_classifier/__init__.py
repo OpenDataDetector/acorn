@@ -15,6 +15,7 @@
 from .models.interaction_gnn import (
     InteractionGNN,
     InteractionGNN2,
+    InteractionGNN2Quantized,
     InteractionGNNWithPyG,
     InteractionGNN2WithPyG,
 )
@@ -23,6 +24,7 @@ from .models.filter import Filter, GNNFilter
 __all__ = [
     "InteractionGNN",
     "InteractionGNN2",
+    "InteractionGNN2Quantized",
     "Filter",
     "InteractionGNNWithPyG",
     "InteractionGNN2WithPyG",

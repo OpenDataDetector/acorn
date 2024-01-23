@@ -244,6 +244,7 @@ def plot_eff(particles, var, varconf, save_path="track_reconstruction_eff_vs_XXX
     # Plot the ratio of the histograms as an efficiency
     eff, err = get_ratio(reco_vals, true_vals)
 
+
     xvals = (true_bins[1:] + true_bins[:-1]) / 2
     xerrs = (true_bins[1:] - true_bins[:-1]) / 2
 
@@ -272,6 +273,9 @@ def plot_eff(particles, var, varconf, save_path="track_reconstruction_eff_vs_XXX
     )
 
     # Save the plot
+    print('=======================================================')
+    print('Efficiency:',eff.mean())
+    print('=======================================================')
     fig.savefig(save_path)
 
 
