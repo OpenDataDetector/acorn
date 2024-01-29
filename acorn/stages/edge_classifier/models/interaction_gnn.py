@@ -194,13 +194,8 @@ class InteractionGNN(EdgeClassifierStage):
 
         return scores
 
-    def forward(self, batch, **kwargs):
-        x = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
-        start, end = batch.edge_index
-        if "undirected" in self.hparams and self.hparams["undirected"]:
-            start, end = torch.cat([start, end]), torch.cat([end, start])
+    def forward(self, x, edge_index):
+        start, end = edge_index[0], edge_index[1]
 
         # Encode the graph features into the hidden space
         x.requires_grad = True
@@ -305,7 +300,7 @@ class InteractionGNNWithPyG(EdgeClassifierStage):
                 else InteractionConv(
                     self.network_input_size,
                     aggr=self.hparams["aggregation"],
-                    **self.hparams
+                    **self.hparams,
                 )
             )
 

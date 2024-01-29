@@ -112,13 +112,8 @@ class Filter(EdgeClassifierStage, FilterMixin):
             track_running_stats=hparams["track_running_stats"],
         )
 
-    def forward(self, batch):
-        x = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
-        output = self.net(
-            torch.cat([x[batch.edge_index[0]], x[batch.edge_index[1]]], dim=-1)
-        )
+    def forward(self, x, edge_index):
+        output = self.net(torch.cat([x[edge_index[0]], x[edge_index[1]]], dim=-1))
         return output.squeeze(-1)
 
     def training_step(self, batch, batch_idx):
