@@ -1,167 +1,0 @@
-Lmod has detected the following error: The following module(s) are unknown:
-"dev"
-
-Please check the spelling or version number. Also try "module spider ..."
-It is also possible your cache file is out-of-date; it may help to try:
-  $ module --ignore_cache load "dev"
-
-Also make sure that all modulefiles written in TCL start with the string
-#%Module
-
-
-
-Lmod has detected the following error: The following module(s) are unknown:
-"cuda-11.4.4-gcc-10.3.0-ctldo35"
-
-Please check the spelling or version number. Also try "module spider ..."
-It is also possible your cache file is out-of-date; it may help to try:
-  $ module --ignore_cache load "cuda-11.4.4-gcc-10.3.0-ctldo35"
-
-Also make sure that all modulefiles written in TCL start with the string
-#%Module
-
-
-
-
-CommandNotFoundError: Your shell has not been properly configured to use 'conda activate'.
-To initialize your shell, run
-
-    $ conda init <SHELL_NAME>
-
-Currently supported shells are:
-  - bash
-  - fish
-  - tcsh
-  - xonsh
-  - zsh
-  - powershell
-
-See 'conda init --help' for more information and options.
-
-IMPORTANT: You may need to close and restart your shell after running 'conda init'.
-
-
-FRNN is not available, install it at https://github.com/murnanedaniel/FRNN. Using PyG radius instead.
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [particle_id] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [nhits] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [primary] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [pdgId] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [ghost] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [shared] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [module_id] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [region] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [hit_id] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [pt] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/stages/edge_classifier/edge_classifier_stage.py:96: UserWarning: Failed to define figures of merit, due to logger unavailable
-  warnings.warn(
-GPU available: True (cuda), used: True
-TPU available: False, using: 0 TPU cores
-IPU available: False, using: 0 IPUs
-HPU available: False, using: 0 HPUs
-LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
-Loading checkpoint: /users/santoshp/MY_DATA_DIR/Example_1/gnn/artifacts/best--val_loss=0.001819-epoch=34.ckpt
-Defining figures of merit
-Defining figures of merit
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/loops/epoch/prediction_epoch_loop.py:134: UserWarning: predict returned None if it was on purpose, ignore this warning...
-  self._warning_cache.warn("predict returned None if it was on purpose, ignore this warning...")
-Predicting: 0it [00:00, ?it/s]Predicting:   0%|          | 0/80 [00:00<?, ?it/s]Predicting DataLoader 0:   0%|          | 0/80 [00:00<?, ?it/s]Predicting DataLoader 0:   1%|▏         | 1/80 [00:01<02:16,  1.73s/it]Predicting DataLoader 0:   2%|▎         | 2/80 [00:02<01:52,  1.45s/it]Predicting DataLoader 0:   4%|▍         | 3/80 [00:03<01:39,  1.29s/it]Predicting DataLoader 0:   5%|▌         | 4/80 [00:05<01:46,  1.40s/it]Predicting DataLoader 0:   6%|▋         | 5/80 [00:06<01:42,  1.37s/it]Predicting DataLoader 0:   8%|▊         | 6/80 [00:07<01:33,  1.27s/it]Predicting DataLoader 0:   9%|▉         | 7/80 [00:08<01:28,  1.22s/it]Predicting DataLoader 0:  10%|█         | 8/80 [00:09<01:29,  1.25s/it]Predicting DataLoader 0:  11%|█▏        | 9/80 [00:11<01:27,  1.23s/it]Predicting DataLoader 0:  12%|█▎        | 10/80 [00:12<01:24,  1.21s/it]Predicting DataLoader 0:  14%|█▍        | 11/80 [00:12<01:21,  1.18s/it]Predicting DataLoader 0:  15%|█▌        | 12/80 [00:13<01:17,  1.14s/it]Predicting DataLoader 0:  16%|█▋        | 13/80 [00:14<01:15,  1.13s/it]Predicting DataLoader 0:  18%|█▊        | 14/80 [00:15<01:13,  1.12s/it]Predicting DataLoader 0:  19%|█▉        | 15/80 [00:16<01:13,  1.12s/it]Predicting DataLoader 0:  20%|██        | 16/80 [00:18<01:12,  1.13s/it]Predicting DataLoader 0:  21%|██▏       | 17/80 [00:19<01:11,  1.14s/it]Predicting DataLoader 0:  22%|██▎       | 18/80 [00:20<01:11,  1.15s/it]Predicting DataLoader 0:  24%|██▍       | 19/80 [00:22<01:11,  1.17s/it]Predicting DataLoader 0:  25%|██▌       | 20/80 [00:22<01:08,  1.15s/it]Predicting DataLoader 0:  26%|██▋       | 21/80 [00:23<01:07,  1.14s/it]Predicting DataLoader 0:  28%|██▊       | 22/80 [00:24<01:05,  1.12s/it]Predicting DataLoader 0:  29%|██▉       | 23/80 [00:25<01:03,  1.12s/it]Predicting DataLoader 0:  30%|███       | 24/80 [00:26<01:02,  1.11s/it]Predicting DataLoader 0:  31%|███▏      | 25/80 [00:27<01:00,  1.11s/it]Predicting DataLoader 0:  32%|███▎      | 26/80 [00:28<00:59,  1.11s/it]Predicting DataLoader 0:  34%|███▍      | 27/80 [00:29<00:58,  1.11s/it]Predicting DataLoader 0:  35%|███▌      | 28/80 [00:30<00:57,  1.10s/it]Predicting DataLoader 0:  36%|███▋      | 29/80 [00:31<00:56,  1.10s/it]Predicting DataLoader 0:  38%|███▊      | 30/80 [00:33<00:55,  1.10s/it]Predicting DataLoader 0:  39%|███▉      | 31/80 [00:34<00:54,  1.11s/it]Predicting DataLoader 0:  40%|████      | 32/80 [00:35<00:53,  1.11s/it]Predicting DataLoader 0:  41%|████▏     | 33/80 [00:36<00:52,  1.11s/it]Predicting DataLoader 0:  42%|████▎     | 34/80 [00:37<00:51,  1.12s/it]Predicting DataLoader 0:  44%|████▍     | 35/80 [00:39<00:50,  1.12s/it]Predicting DataLoader 0:  45%|████▌     | 36/80 [00:40<00:49,  1.13s/it]Predicting DataLoader 0:  46%|████▋     | 37/80 [00:41<00:48,  1.13s/it]Predicting DataLoader 0:  48%|████▊     | 38/80 [00:42<00:47,  1.13s/it]Predicting DataLoader 0:  49%|████▉     | 39/80 [00:43<00:46,  1.13s/it]Predicting DataLoader 0:  50%|█████     | 40/80 [00:45<00:45,  1.14s/it]Predicting DataLoader 0:  51%|█████▏    | 41/80 [00:46<00:44,  1.14s/it]Predicting DataLoader 0:  52%|█████▎    | 42/80 [00:48<00:43,  1.15s/it]Predicting DataLoader 0:  54%|█████▍    | 43/80 [00:49<00:42,  1.14s/it]Predicting DataLoader 0:  55%|█████▌    | 44/80 [00:50<00:41,  1.15s/it]Predicting DataLoader 0:  56%|█████▋    | 45/80 [00:51<00:40,  1.15s/it]Predicting DataLoader 0:  57%|█████▊    | 46/80 [00:52<00:38,  1.14s/it]Predicting DataLoader 0:  59%|█████▉    | 47/80 [00:53<00:37,  1.14s/it]Predicting DataLoader 0:  60%|██████    | 48/80 [00:54<00:36,  1.14s/it]Predicting DataLoader 0:  61%|██████▏   | 49/80 [00:55<00:35,  1.14s/it]Predicting DataLoader 0:  62%|██████▎   | 50/80 [00:56<00:34,  1.14s/it]Predicting DataLoader 0:  64%|██████▍   | 51/80 [00:57<00:32,  1.13s/it]Predicting DataLoader 0:  65%|██████▌   | 52/80 [00:59<00:31,  1.14s/it]Predicting DataLoader 0:  66%|██████▋   | 53/80 [01:00<00:30,  1.14s/it]Predicting DataLoader 0:  68%|██████▊   | 54/80 [01:01<00:29,  1.13s/it]Predicting DataLoader 0:  69%|██████▉   | 55/80 [01:02<00:28,  1.14s/it]Predicting DataLoader 0:  70%|███████   | 56/80 [01:03<00:27,  1.13s/it]Predicting DataLoader 0:  71%|███████▏  | 57/80 [01:04<00:26,  1.13s/it]Predicting DataLoader 0:  72%|███████▎  | 58/80 [01:05<00:24,  1.13s/it]Predicting DataLoader 0:  74%|███████▍  | 59/80 [01:06<00:23,  1.13s/it]Predicting DataLoader 0:  75%|███████▌  | 60/80 [01:07<00:22,  1.13s/it]Predicting DataLoader 0:  76%|███████▋  | 61/80 [01:08<00:21,  1.13s/it]Predicting DataLoader 0:  78%|███████▊  | 62/80 [01:10<00:20,  1.13s/it]Predicting DataLoader 0:  79%|███████▉  | 63/80 [01:11<00:19,  1.13s/it]Predicting DataLoader 0:  80%|████████  | 64/80 [01:12<00:18,  1.13s/it]Predicting DataLoader 0:  81%|████████▏ | 65/80 [01:13<00:16,  1.13s/it]Predicting DataLoader 0:  82%|████████▎ | 66/80 [01:14<00:15,  1.13s/it]Predicting DataLoader 0:  84%|████████▍ | 67/80 [01:15<00:14,  1.13s/it]Predicting DataLoader 0:  85%|████████▌ | 68/80 [01:17<00:13,  1.13s/it]Predicting DataLoader 0:  86%|████████▋ | 69/80 [01:18<00:12,  1.13s/it]Predicting DataLoader 0:  88%|████████▊ | 70/80 [01:19<00:11,  1.13s/it]Predicting DataLoader 0:  89%|████████▉ | 71/80 [01:20<00:10,  1.13s/it]Predicting DataLoader 0:  90%|█████████ | 72/80 [01:21<00:09,  1.13s/it]Predicting DataLoader 0:  91%|█████████▏| 73/80 [01:22<00:07,  1.13s/it]Predicting DataLoader 0:  92%|█████████▎| 74/80 [01:23<00:06,  1.13s/it]Predicting DataLoader 0:  94%|█████████▍| 75/80 [01:24<00:05,  1.13s/it]Predicting DataLoader 0:  95%|█████████▌| 76/80 [01:26<00:04,  1.14s/it]Predicting DataLoader 0:  96%|█████████▋| 77/80 [01:27<00:03,  1.14s/it]Predicting DataLoader 0:  98%|█████████▊| 78/80 [01:28<00:02,  1.13s/it]Predicting DataLoader 0:  99%|█████████▉| 79/80 [01:29<00:01,  1.14s/it]Predicting DataLoader 0: 100%|██████████| 80/80 [01:31<00:00,  1.14s/it]Predicting DataLoader 0:   0%|          | 0/10 [00:00<?, ?it/s]         Predicting DataLoader 1:   0%|          | 0/10 [00:00<?, ?it/s]Predicting DataLoader 1:  10%|█         | 1/10 [00:01<00:11,  1.31s/it]Predicting DataLoader 1:  20%|██        | 2/10 [00:02<00:11,  1.38s/it]Predicting DataLoader 1:  30%|███       | 3/10 [00:03<00:08,  1.26s/it]Predicting DataLoader 1:  40%|████      | 4/10 [00:05<00:07,  1.30s/it]Predicting DataLoader 1:  50%|█████     | 5/10 [00:06<00:06,  1.36s/it]Predicting DataLoader 1:  60%|██████    | 6/10 [00:08<00:05,  1.36s/it]Predicting DataLoader 1:  70%|███████   | 7/10 [00:09<00:03,  1.32s/it]Predicting DataLoader 1:  80%|████████  | 8/10 [00:10<00:02,  1.30s/it]Predicting DataLoader 1:  90%|█████████ | 9/10 [00:11<00:01,  1.26s/it]Predicting DataLoader 1: 100%|██████████| 10/10 [00:12<00:00,  1.28s/it]Predicting DataLoader 1:   0%|          | 0/10 [00:00<?, ?it/s]         Predicting DataLoader 2:   0%|          | 0/10 [00:00<?, ?it/s]Predicting DataLoader 2:  10%|█         | 1/10 [00:01<00:10,  1.13s/it]Predicting DataLoader 2:  20%|██        | 2/10 [00:02<00:09,  1.22s/it]Predicting DataLoader 2:  30%|███       | 3/10 [00:03<00:08,  1.17s/it]Predicting DataLoader 2:  40%|████      | 4/10 [00:04<00:07,  1.22s/it]Predicting DataLoader 2:  50%|█████     | 5/10 [00:05<00:05,  1.17s/it]Predicting DataLoader 2:  60%|██████    | 6/10 [00:07<00:04,  1.21s/it]Predicting DataLoader 2:  70%|███████   | 7/10 [00:08<00:03,  1.19s/it]Predicting DataLoader 2:  80%|████████  | 8/10 [00:09<00:02,  1.20s/it]Predicting DataLoader 2:  90%|█████████ | 9/10 [00:10<00:01,  1.20s/it]Predicting DataLoader 2: 100%|██████████| 10/10 [00:11<00:00,  1.18s/it]Predicting DataLoader 2: 100%|██████████| 10/10 [00:12<00:00,  1.23s/it]
-FRNN is not available, install it at https://github.com/murnanedaniel/FRNN. Using PyG radius instead.
-/users/santoshp/ctd2023/acorn/acorn/stages/edge_classifier/edge_classifier_stage.py:96: UserWarning: Failed to define figures of merit, due to logger unavailable
-  warnings.warn(
-Loading checkpoint: /users/santoshp/MY_DATA_DIR/Example_1/gnn/artifacts/best--val_loss=0.001819-epoch=34.ckpt
-Reading data from stage_dir without preprocessing
-Defining figures of merit
-Plotting efficiency against pT and eta
-Using score cut: 0.5, events from valset
-Track selection criteria: 
-eta_particle:
-- -4.0
-- 4.0
-nhits:
-- 3
-- .inf
-pdgId:
-- not_in
-- - 11
-  - -11
-primary: true
-pt:
-- 1000
-- .inf
-radius:
-- 0.0
-- 260.0
-redundant_split_edges: false
-
-  0%|          | 0/10 [00:00<?, ?it/s] 10%|█         | 1/10 [00:00<00:04,  1.95it/s] 20%|██        | 2/10 [00:01<00:04,  1.87it/s] 30%|███       | 3/10 [00:01<00:03,  2.12it/s] 40%|████      | 4/10 [00:02<00:03,  1.99it/s] 50%|█████     | 5/10 [00:02<00:02,  1.86it/s] 60%|██████    | 6/10 [00:03<00:02,  1.80it/s] 70%|███████   | 7/10 [00:03<00:01,  1.87it/s] 80%|████████  | 8/10 [00:04<00:01,  1.92it/s] 90%|█████████ | 9/10 [00:04<00:00,  2.03it/s]100%|██████████| 10/10 [00:05<00:00,  1.96it/s]100%|██████████| 10/10 [00:05<00:00,  1.94it/s]
-Finish plotting. Find the plot at /users/santoshp/MY_DATA_DIR/Example_1/gnn/edgewise_efficiency_pt.png
-Finish plotting. Find the plot at /users/santoshp/MY_DATA_DIR/Example_1/gnn/edgewise_efficiency_eta.png
-Plotting the ROC curve and score distribution, events from valset
-  0%|          | 0/10 [00:00<?, ?it/s] 20%|██        | 2/10 [00:00<00:00, 11.80it/s] 40%|████      | 4/10 [00:00<00:00, 12.88it/s] 60%|██████    | 6/10 [00:00<00:00, 11.91it/s] 80%|████████  | 8/10 [00:00<00:00, 12.70it/s]100%|██████████| 10/10 [00:00<00:00, 13.26it/s]100%|██████████| 10/10 [00:00<00:00, 12.84it/s]
-Finish plotting. Find the ROC curve at /users/santoshp/MY_DATA_DIR/Example_1/gnn/roc_curve.png
-Finish plotting. Find the score distribution at /users/santoshp/MY_DATA_DIR/Example_1/gnn/score_distribution.png
-Plotting edgewise efficiency as a function of rz
-Using score cut: 0.5, events from valset
-Track selection criteria: 
-eta_particle:
-- -4.0
-- 4.0
-nhits:
-- 3
-- .inf
-pdgId:
-- not_in
-- - 11
-  - -11
-primary: true
-pt:
-- 1000
-- .inf
-radius:
-- 0.0
-- 260.0
-redundant_split_edges: false
-
-  0%|          | 0/10 [00:00<?, ?it/s] 10%|█         | 1/10 [00:00<00:01,  7.59it/s] 20%|██        | 2/10 [00:00<00:01,  6.98it/s] 40%|████      | 4/10 [00:00<00:00,  8.50it/s] 50%|█████     | 5/10 [00:00<00:00,  8.15it/s] 60%|██████    | 6/10 [00:00<00:00,  8.01it/s] 80%|████████  | 8/10 [00:00<00:00,  8.94it/s]100%|██████████| 10/10 [00:01<00:00,  9.49it/s]100%|██████████| 10/10 [00:01<00:00,  8.79it/s]
-/users/santoshp/ctd2023/acorn/acorn/utils/plotting_utils.py:126: RuntimeWarning: invalid value encountered in true_divide
-  eff = true_positive_hist / true_hist
-Finish plotting. Find the plot at /users/santoshp/MY_DATA_DIR/Example_1/gnn/edgewise_efficiency_rz.png
-Finish plotting. Find the plot at /users/santoshp/MY_DATA_DIR/Example_1/gnn/cumulative_edgewise_efficiency_rz.png
-Plotting edgewise purity as a function of rz
-Using score cut: 0.5, events from valset
-Track selection criteria: 
-eta_particle:
-- -4.0
-- 4.0
-nhits:
-- 3
-- .inf
-pdgId:
-- not_in
-- - 11
-  - -11
-primary: true
-pt:
-- 1000
-- .inf
-radius:
-- 0.0
-- 260.0
-redundant_split_edges: false
-
-  0%|          | 0/10 [00:00<?, ?it/s] 20%|██        | 2/10 [00:00<00:00, 11.33it/s] 40%|████      | 4/10 [00:00<00:00, 12.31it/s] 60%|██████    | 6/10 [00:00<00:00, 12.22it/s] 80%|████████  | 8/10 [00:00<00:00, 13.26it/s]100%|██████████| 10/10 [00:00<00:00, 13.34it/s]100%|██████████| 10/10 [00:00<00:00, 12.92it/s]
-Finish plotting. Find the plot at /users/santoshp/MY_DATA_DIR/Example_1/gnn/edgewise_total_purity_rz.png
-Finish plotting. Find the plot at /users/santoshp/MY_DATA_DIR/Example_1/gnn/edgewise_target_purity_rz.png
-Finish plotting. Find the plot at /users/santoshp/MY_DATA_DIR/Example_1/gnn/edgewise_masked_purity_rz.png

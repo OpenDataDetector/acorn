@@ -2,9 +2,9 @@ stage: edge_classifier
 model: InteractionGNN2
   #model: InteractionGNN2Quantized
 input_dir: /users/santoshp/MY_DATA_DIR/Example_1/module_map/ # Should contain the files used in training and inference
-stage_dir: /users/santoshp/MY_DATA_DIR/Example_1/gnn_32/ # A directory to be created that will store logs, artifacts, and output data
+stage_dir: /users/santoshp/MY_DATA_DIR/Example_1/gnn_128/ # A directory to be created that will store logs, artifacts, and output data
 #stage_dir: /users/santoshp/MY_DATA_DIR/Example_1/gnn_qat/ # A directory to be created that will store logs, artifacts, and output data
-project: CTD_2023_32 # Used in logging
+project: CTD_2023_128 # Used in logging
 gpus: 1
 nodes: 1
 
@@ -36,8 +36,8 @@ weighting:
       eta_particle: [-4., 4.]
       redundant_split_edges: False
 
-hard_cuts:
-  pt: [5000, .inf]
+#hard_cuts:
+#  pt: [5000, .inf]
 
 # Model parameters
 edge_cut: 0.5
@@ -45,7 +45,7 @@ node_features: [r, phi, z, eta, cluster_r_1, cluster_phi_1, cluster_z_1, cluster
 node_scales: [1000., 3.14159265359, 1000., 1., 1000., 3.14159265359, 1000., 1., 1000., 3.14159265359, 1000., 1.]
 edge_features: [dr, dphi, dz, deta, phislope, rphislope]
 #edge_features: None
-hidden: 32
+hidden: 128
 n_graph_iters: 8
 n_node_encoder_layers: 3
 n_edge_encoder_layers: 3
@@ -78,6 +78,6 @@ min_lr: 0.000005
 factor: 0.9
 patience: 15
 max_training_graph_size: 2800000
-max_epochs: 5
+max_epochs: 100
 debug: false
 num_workers: [8,8,8]
