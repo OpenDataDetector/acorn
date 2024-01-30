@@ -1,0 +1,286 @@
+Lmod has detected the following error: The following module(s) are unknown:
+"dev"
+
+Please check the spelling or version number. Also try "module spider ..."
+It is also possible your cache file is out-of-date; it may help to try:
+  $ module --ignore_cache load "dev"
+
+Also make sure that all modulefiles written in TCL start with the string
+#%Module
+
+
+
+Lmod has detected the following error: The following module(s) are unknown:
+"cuda-11.4.4-gcc-10.3.0-ctldo35"
+
+Please check the spelling or version number. Also try "module spider ..."
+It is also possible your cache file is out-of-date; it may help to try:
+  $ module --ignore_cache load "cuda-11.4.4-gcc-10.3.0-ctldo35"
+
+Also make sure that all modulefiles written in TCL start with the string
+#%Module
+
+
+
+
+CommandNotFoundError: Your shell has not been properly configured to use 'conda activate'.
+To initialize your shell, run
+
+    $ conda init <SHELL_NAME>
+
+Currently supported shells are:
+  - bash
+  - fish
+  - tcsh
+  - xonsh
+  - zsh
+  - powershell
+
+See 'conda init --help' for more information and options.
+
+IMPORTANT: You may need to close and restart your shell after running 'conda init'.
+
+
+FRNN is not available, install it at https://github.com/murnanedaniel/FRNN. Using PyG radius instead.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+IPU available: False, using: 0 IPUs
+HPU available: False, using: 0 HPUs
+Initializing distributed: GLOBAL_RANK: 0, MEMBER: 1/1
+----------------------------------------------------------------------------------------------------
+distributed_backend=nccl
+All distributed processes registered. Starting with 1 processes
+----------------------------------------------------------------------------------------------------
+
+/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/callbacks/model_checkpoint.py:604: UserWarning: Checkpoint directory /scratch/users/santoshp/uiuc/gnn/artifacts exists and is not empty.
+  rank_zero_warn(f"Checkpoint directory {dirpath} exists and is not empty.")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [particle_id] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [nhits] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [primary] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [pdgId] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [ghost] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [shared] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [module_id] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [region] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [hit_id] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [pt] not found in data
+  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
+/users/santoshp/ctd2023/acorn/acorn/stages/edge_classifier/edge_classifier_stage.py:96: UserWarning: Failed to define figures of merit, due to logger unavailable
+  warnings.warn(
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+  | Name                  | Type       | Params
+-----------------------------------------------------
+0 | node_encoder          | Sequential | 34.7 K
+1 | edge_encoder          | Sequential | 33.9 K
+2 | edge_network          | ModuleList | 1.1 M 
+3 | node_network          | ModuleList | 789 K 
+4 | edge_decoder          | Sequential | 49.5 K
+5 | edge_output_transform | Sequential | 16.6 K
+6 | dropout               | Dropout    | 0     
+-----------------------------------------------------
+2.0 M     Trainable params
+0         Non-trainable params
+2.0 M     Total params
+7.904     Total estimated model params size (MB)
+SLURM auto-requeueing enabled. Setting signal handlers.
+batchnorm: false
+bn_track_running_stats: false
+checkpointing: true
+concat: true
+data_split:
+- 7800
+- 1000
+- 1000
+dataset_class: GraphDataset
+debug: false
+edge_cut: 0.5
+edge_features:
+- dr
+- dphi
+- dz
+- deta
+- phislope
+- rphislope
+edge_net_recurrent: false
+edge_output_transform_final_activation: null
+edge_output_transform_final_batch_norm: false
+edge_output_transform_final_layer_norm: false
+factor: 0.9
+gpus: 1
+hidden: 128
+hidden_activation: ReLU
+in_out_diff_agg: true
+input_dir: /work/users/santoshp/uiuc/full_2023_ttbar/module_map/
+layernorm: true
+lr: 0.0005
+max_epochs: 1000
+max_training_graph_size: 2800000
+min_lr: 5.0e-06
+model: InteractionGNN2
+n_edge_decoder_layers: 3
+n_edge_encoder_layers: 3
+n_edge_net_layers: 3
+n_graph_iters: 8
+n_node_decoder_layers: 3
+n_node_encoder_layers: 3
+n_node_net_layers: 3
+node_features:
+- r
+- phi
+- z
+- eta
+- cluster_r_1
+- cluster_phi_1
+- cluster_z_1
+- cluster_eta_1
+- cluster_r_2
+- cluster_phi_2
+- cluster_z_2
+- cluster_eta_2
+node_net_recurrent: false
+node_scales:
+- 1000.0
+- 3.14159265359
+- 1000.0
+- 1.0
+- 1000.0
+- 3.14159265359
+- 1000.0
+- 1.0
+- 1000.0
+- 3.14159265359
+- 1000.0
+- 1.0
+nodes: 1
+num_workers:
+- 8
+- 8
+- 8
+output_activation: ReLU
+output_batch_norm: false
+output_layer_norm: false
+patience: 15
+project: CTD_2023
+stage: edge_classifier
+stage_dir: /scratch/users/santoshp/uiuc/gnn/
+undirected: false
+warmup: 5
+weighting:
+- conditions:
+    y: false
+  weight: 0.1
+- conditions:
+    y: true
+  weight: 0.0
+- conditions:
+    eta_particle:
+    - -4.0
+    - 4.0
+    nhits:
+    - 3
+    - .inf
+    pdgId:
+    - not_in
+    - - 11
+      - -11
+    primary: true
+    pt:
+    - 1000
+    - .inf
+    radius:
+    - 0.0
+    - 260.0
+    redundant_split_edges: false
+    y: true
+  weight: 1.0
+
+Defining figures of merit
+Traceback (most recent call last):
+  File "/users/santoshp/.conda/envs/acorn/bin/acorn", line 33, in <module>
+    sys.exit(load_entry_point('acorn', 'console_scripts', 'acorn')())
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 1157, in __call__
+    return self.main(*args, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 1078, in main
+    rv = self.invoke(ctx)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 1688, in invoke
+    return _process_result(sub_ctx.command.invoke(sub_ctx))
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 1434, in invoke
+    return ctx.invoke(self.callback, **ctx.params)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 783, in invoke
+    return __callback(*args, **kwargs)
+  File "/users/santoshp/ctd2023/acorn/acorn/core/entrypoint_stage.py", line 21, in train
+    train_stage.train(config_file, checkpoint, sweep, checkpoint_resume_dir)
+  File "/users/santoshp/ctd2023/acorn/acorn/core/train_stage.py", line 86, in train
+    lightning_train(
+  File "/users/santoshp/ctd2023/acorn/acorn/core/train_stage.py", line 108, in lightning_train
+    trainer.fit(stage_module)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 603, in fit
+    call._call_and_handle_interrupt(
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/call.py", line 38, in _call_and_handle_interrupt
+    return trainer_fn(*args, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 645, in _fit_impl
+    self._run(model, ckpt_path=self.ckpt_path)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 1098, in _run
+    results = self._run_stage()
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 1177, in _run_stage
+    self._run_train()
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 1190, in _run_train
+    self._run_sanity_check()
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 1262, in _run_sanity_check
+    val_loop.run()
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/loops/loop.py", line 199, in run
+    self.advance(*args, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/loops/dataloader/evaluation_loop.py", line 152, in advance
+    dl_outputs = self.epoch_loop.run(self._data_fetcher, dl_max_batches, kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/loops/loop.py", line 199, in run
+    self.advance(*args, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/loops/epoch/evaluation_epoch_loop.py", line 137, in advance
+    output = self._evaluation_step(**kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/loops/epoch/evaluation_epoch_loop.py", line 234, in _evaluation_step
+    output = self.trainer._call_strategy_hook(hook_name, *kwargs.values())
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 1480, in _call_strategy_hook
+    output = fn(*args, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/strategies/ddp.py", line 360, in validation_step
+    return self.model(*args, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1130, in _call_impl
+    return forward_call(*input, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/nn/parallel/distributed.py", line 1008, in forward
+    output = self._run_ddp_forward(*inputs, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/nn/parallel/distributed.py", line 969, in _run_ddp_forward
+    return module_to_run(*inputs[0], **kwargs[0])
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1130, in _call_impl
+    return forward_call(*input, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/overrides/base.py", line 110, in forward
+    return self._forward_module.validation_step(*inputs, **kwargs)
+  File "/users/santoshp/ctd2023/acorn/acorn/stages/edge_classifier/edge_classifier_stage.py", line 316, in validation_step
+    output_dict = self.shared_evaluation(batch, batch_idx)
+  File "/users/santoshp/ctd2023/acorn/acorn/stages/edge_classifier/edge_classifier_stage.py", line 296, in shared_evaluation
+    output = self(batch)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1130, in _call_impl
+    return forward_call(*input, **kwargs)
+  File "/users/santoshp/ctd2023/acorn/acorn/stages/edge_classifier/models/interaction_gnn.py", line 601, in forward
+    x = checkpoint(self.node_encoder, x)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py", line 235, in checkpoint
+    return CheckpointFunction.apply(function, preserve, *args)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py", line 96, in forward
+    outputs = run_function(*args)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1130, in _call_impl
+    return forward_call(*input, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/nn/modules/container.py", line 139, in forward
+    input = module(input)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1130, in _call_impl
+    return forward_call(*input, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/nn/modules/linear.py", line 114, in forward
+    return F.linear(input, self.weight, self.bias)
+RuntimeError: CUDA error: CUBLAS_STATUS_NOT_INITIALIZED when calling `cublasCreate(handle)`
+Sanity Checking: 0it [00:00, ?it/s]Sanity Checking:   0%|          | 0/2 [00:00<?, ?it/s]Sanity Checking DataLoader 0:   0%|          | 0/2 [00:00<?, ?it/s]                                                                   srun: error: bcm-dgxa100-0005: task 0: Exited with exit code 1

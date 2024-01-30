@@ -1,0 +1,206 @@
+Lmod has detected the following error: The following module(s) are unknown:
+"dev"
+
+Please check the spelling or version number. Also try "module spider ..."
+It is also possible your cache file is out-of-date; it may help to try:
+  $ module --ignore_cache load "dev"
+
+Also make sure that all modulefiles written in TCL start with the string
+#%Module
+
+
+
+Lmod has detected the following error: The following module(s) are unknown:
+"cuda-11.4.4-gcc-10.3.0-ctldo35"
+
+Please check the spelling or version number. Also try "module spider ..."
+It is also possible your cache file is out-of-date; it may help to try:
+  $ module --ignore_cache load "cuda-11.4.4-gcc-10.3.0-ctldo35"
+
+Also make sure that all modulefiles written in TCL start with the string
+#%Module
+
+
+
+
+CommandNotFoundError: Your shell has not been properly configured to use 'conda activate'.
+To initialize your shell, run
+
+    $ conda init <SHELL_NAME>
+
+Currently supported shells are:
+  - bash
+  - fish
+  - tcsh
+  - xonsh
+  - zsh
+  - powershell
+
+See 'conda init --help' for more information and options.
+
+IMPORTANT: You may need to close and restart your shell after running 'conda init'.
+
+
+FRNN is not available, install it at https://github.com/murnanedaniel/FRNN. Using PyG radius instead.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+IPU available: False, using: 0 IPUs
+HPU available: False, using: 0 HPUs
+Initializing distributed: GLOBAL_RANK: 0, MEMBER: 1/1
+----------------------------------------------------------------------------------------------------
+distributed_backend=nccl
+All distributed processes registered. Starting with 1 processes
+----------------------------------------------------------------------------------------------------
+
+batchnorm: false
+bn_track_running_stats: false
+checkpointing: true
+concat: true
+data_split:
+- 7800
+- 1000
+- 1000
+dataset_class: GraphDataset
+debug: false
+edge_cut: 0.5
+edge_features:
+- dr
+- dphi
+- dz
+- deta
+- phislope
+- rphislope
+edge_net_recurrent: false
+edge_output_transform_final_activation: null
+edge_output_transform_final_batch_norm: false
+edge_output_transform_final_layer_norm: false
+factor: 0.9
+gpus: 1
+hidden: 128
+hidden_activation: ReLU
+in_out_diff_agg: true
+input_dir: /work/users/santoshp/uiuc/full_2023_ttbar/module_map/
+layernorm: true
+lr: 0.0005
+max_epochs: 1000
+max_training_graph_size: 2800000
+min_lr: 5.0e-06
+model: InteractionGNN2
+n_edge_decoder_layers: 3
+n_edge_encoder_layers: 3
+n_edge_net_layers: 3
+n_graph_iters: 8
+n_node_decoder_layers: 3
+n_node_encoder_layers: 3
+n_node_net_layers: 3
+node_features:
+- r
+- phi
+- z
+- eta
+- cluster_r_1
+- cluster_phi_1
+- cluster_z_1
+- cluster_eta_1
+- cluster_r_2
+- cluster_phi_2
+- cluster_z_2
+- cluster_eta_2
+node_net_recurrent: false
+node_scales:
+- 1000.0
+- 3.14159265359
+- 1000.0
+- 1.0
+- 1000.0
+- 3.14159265359
+- 1000.0
+- 1.0
+- 1000.0
+- 3.14159265359
+- 1000.0
+- 1.0
+nodes: 1
+num_workers:
+- 8
+- 8
+- 8
+output_activation: ReLU
+output_batch_norm: false
+output_layer_norm: false
+patience: 15
+project: CTD_2023
+stage: edge_classifier
+stage_dir: /scratch/users/santoshp/uiuc/gnn/
+undirected: false
+warmup: 5
+weighting:
+- conditions:
+    y: false
+  weight: 0.1
+- conditions:
+    y: true
+  weight: 0.0
+- conditions:
+    eta_particle:
+    - -4.0
+    - 4.0
+    nhits:
+    - 3
+    - .inf
+    pdgId:
+    - not_in
+    - - 11
+      - -11
+    primary: true
+    pt:
+    - 1000
+    - .inf
+    radius:
+    - 0.0
+    - 260.0
+    redundant_split_edges: false
+    y: true
+  weight: 1.0
+
+Traceback (most recent call last):
+  File "/users/santoshp/.conda/envs/acorn/bin/acorn", line 33, in <module>
+    sys.exit(load_entry_point('acorn', 'console_scripts', 'acorn')())
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 1157, in __call__
+    return self.main(*args, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 1078, in main
+    rv = self.invoke(ctx)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 1688, in invoke
+    return _process_result(sub_ctx.command.invoke(sub_ctx))
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 1434, in invoke
+    return ctx.invoke(self.callback, **ctx.params)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/click/core.py", line 783, in invoke
+    return __callback(*args, **kwargs)
+  File "/users/santoshp/ctd2023/acorn/acorn/core/entrypoint_stage.py", line 21, in train
+    train_stage.train(config_file, checkpoint, sweep, checkpoint_resume_dir)
+  File "/users/santoshp/ctd2023/acorn/acorn/core/train_stage.py", line 86, in train
+    lightning_train(
+  File "/users/santoshp/ctd2023/acorn/acorn/core/train_stage.py", line 108, in lightning_train
+    trainer.fit(stage_module)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 603, in fit
+    call._call_and_handle_interrupt(
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/call.py", line 38, in _call_and_handle_interrupt
+    return trainer_fn(*args, **kwargs)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 645, in _fit_impl
+    self._run(model, ckpt_path=self.ckpt_path)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/trainer/trainer.py", line 1034, in _run
+    self.strategy.setup_environment()
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/strategies/ddp.py", line 154, in setup_environment
+    super().setup_environment()
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/strategies/strategy.py", line 131, in setup_environment
+    self.accelerator.setup_device(self.root_device)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/pytorch_lightning/accelerators/cuda.py", line 43, in setup_device
+    torch.cuda.set_device(device)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/cuda/__init__.py", line 314, in set_device
+    torch._C._cuda_setDevice(device)
+  File "/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/cuda/__init__.py", line 217, in _lazy_init
+    torch._C._cuda_init()
+RuntimeError: CUDA error: out of memory
+CUDA kernel errors might be asynchronously reported at some other API call,so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1.
+srun: error: bcm-dgxa100-0005: task 0: Exited with exit code 1

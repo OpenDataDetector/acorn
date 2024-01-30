@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH -J SMALL_GNN       # job name to display in squeue
-#SBATCH -t 2800                     # maximum runtime in minutes
+#SBATCH -t 28                    # maximum runtime in minutes
 #SBATCH -c 32                      # request 2 cpus
 #SBATCH -G 1                      # request 1 gpu a100
 #SBATCH --mem=500gb                # request 32gb memory
@@ -13,8 +13,8 @@ conda activate acorn
 #srun acorn infer data_reader.yaml
 #srun acorn infer module_map_infer.yaml
 #srun acorn eval module_map_eval.yaml
-srun acorn train gnn_train.yaml #-c /scratch/users/santoshp/uiuc/gnn/artifacts/last-.ckpt
-#srun acorn infer gnn_infer.yaml
+#srun acorn train gnn_train.yaml #-c /scratch/users/santoshp/uiuc/gnn/artifacts/last-.ckpt
+srun acorn infer gnn_infer.yaml
 #srun acorn eval gnn_eval.yaml
 #srun acorn infer track_building_infer.yaml
 #srun acorn eval track_building_eval.yaml

@@ -13,7 +13,7 @@ conda activate acorn
 #srun acorn infer data_reader.yaml
 #srun acorn infer module_map_infer.yaml
 #srun acorn eval module_map_eval.yaml
-srun acorn train gnn_train_jared.yaml -c /scratch/users/santoshp/uiuc/gnn/artifacts/last--v2.ckpt
+srun acorn train gnn_train_jared.yaml -c /scratch/users/santoshp/uiuc/gnn/artifacts/last--v4.ckpt
 #srun acorn infer gnn_infer.yaml
 #srun acorn eval gnn_eval.yaml
 #srun acorn infer track_building_infer.yaml

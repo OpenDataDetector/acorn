@@ -1,247 +1,0 @@
-Lmod has detected the following error: The following module(s) are unknown:
-"dev"
-
-Please check the spelling or version number. Also try "module spider ..."
-It is also possible your cache file is out-of-date; it may help to try:
-  $ module --ignore_cache load "dev"
-
-Also make sure that all modulefiles written in TCL start with the string
-#%Module
-
-
-
-Lmod has detected the following error: The following module(s) are unknown:
-"cuda-11.4.4-gcc-10.3.0-ctldo35"
-
-Please check the spelling or version number. Also try "module spider ..."
-It is also possible your cache file is out-of-date; it may help to try:
-  $ module --ignore_cache load "cuda-11.4.4-gcc-10.3.0-ctldo35"
-
-Also make sure that all modulefiles written in TCL start with the string
-#%Module
-
-
-
-
-CommandNotFoundError: Your shell has not been properly configured to use 'conda activate'.
-To initialize your shell, run
-
-    $ conda init <SHELL_NAME>
-
-Currently supported shells are:
-  - bash
-  - fish
-  - tcsh
-  - xonsh
-  - zsh
-  - powershell
-
-See 'conda init --help' for more information and options.
-
-IMPORTANT: You may need to close and restart your shell after running 'conda init'.
-
-
-FRNN is not available, install it at https://github.com/murnanedaniel/FRNN. Using PyG radius instead.
-GPU available: True (cuda), used: True
-TPU available: False, using: 0 TPU cores
-IPU available: False, using: 0 IPUs
-HPU available: False, using: 0 HPUs
-Initializing distributed: GLOBAL_RANK: 0, MEMBER: 1/1
-----------------------------------------------------------------------------------------------------
-distributed_backend=nccl
-All distributed processes registered. Starting with 1 processes
-----------------------------------------------------------------------------------------------------
-
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [particle_id] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [nhits] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [primary] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [pdgId] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [ghost] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [shared] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [module_id] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [region] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [hit_id] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/utils/loading_utils.py:78: UserWarning: OPTIONAL feature [pt] not found in data
-  warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
-/users/santoshp/ctd2023/acorn/acorn/stages/edge_classifier/edge_classifier_stage.py:96: UserWarning: Failed to define figures of merit, due to logger unavailable
-  warnings.warn(
-LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
-
-  | Name                  | Type       | Params
------------------------------------------------------
-0 | quant                 | QuantStub  | 0     
-1 | node_encoder          | Sequential | 19.6 K
-2 | edge_encoder          | Sequential | 19.0 K
-3 | edge_network          | ModuleList | 589 K 
-4 | node_network          | ModuleList | 442 K 
-5 | edge_decoder          | Sequential | 27.7 K
-6 | edge_output_transform | Sequential | 9.3 K 
-7 | dropout               | Dropout    | 0     
------------------------------------------------------
-1.1 M     Trainable params
-0         Non-trainable params
-1.1 M     Total params
-4.431     Total estimated model params size (MB)
-SLURM auto-requeueing enabled. Setting signal handlers.
-batchnorm: false
-bn_track_running_stats: false
-checkpointing: true
-concat: true
-data_split:
-- 80
-- 10
-- 10
-dataset_class: GraphDataset
-debug: false
-edge_cut: 0.5
-edge_features:
-- dr
-- dphi
-- dz
-- deta
-- phislope
-- rphislope
-edge_net_recurrent: false
-edge_output_transform_final_activation: null
-edge_output_transform_final_batch_norm: false
-edge_output_transform_final_layer_norm: false
-factor: 0.9
-gpus: 1
-hidden: 96
-hidden_activation: QuantReLU
-in_out_diff_agg: true
-input_dir: /users/santoshp/MY_DATA_DIR/Example_1/module_map/
-layernorm: true
-lr: 0.0005
-max_epochs: 100
-max_training_graph_size: 2800000
-min_lr: 5.0e-06
-model: InteractionGNN2Quantized
-n_edge_decoder_layers: 3
-n_edge_encoder_layers: 3
-n_edge_net_layers: 3
-n_graph_iters: 8
-n_node_decoder_layers: 3
-n_node_encoder_layers: 3
-n_node_net_layers: 3
-node_features:
-- r
-- phi
-- z
-- eta
-- cluster_r_1
-- cluster_phi_1
-- cluster_z_1
-- cluster_eta_1
-- cluster_r_2
-- cluster_phi_2
-- cluster_z_2
-- cluster_eta_2
-node_net_recurrent: false
-node_scales:
-- 1000.0
-- 3.14159265359
-- 1000.0
-- 1.0
-- 1000.0
-- 3.14159265359
-- 1000.0
-- 1.0
-- 1000.0
-- 3.14159265359
-- 1000.0
-- 1.0
-nodes: 1
-num_workers:
-- 8
-- 8
-- 8
-output_activation: ReLU
-output_batch_norm: false
-output_layer_norm: false
-patience: 15
-project: CTD_2023_QAT
-stage: edge_classifier
-stage_dir: /users/santoshp/MY_DATA_DIR/Example_1/gnn_qat/
-undirected: false
-warmup: 5
-weighting:
-- conditions:
-    y: false
-  weight: 0.1
-- conditions:
-    y: true
-  weight: 0.0
-- conditions:
-    eta_particle:
-    - -4.0
-    - 4.0
-    nhits:
-    - 3
-    - .inf
-    pdgId:
-    - not_in
-    - - 11
-      - -11
-    primary: true
-    pt:
-    - 1000
-    - .inf
-    radius:
-    - 0.0
-    - 260.0
-    redundant_split_edges: false
-    y: true
-  weight: 1.0
-
-Defining figures of merit
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/_tensor.py:1069: UserWarning: Named tensors and all their associated APIs are an experimental feature and subject to change. Please do not use them for anything important until they are released as stable. (Triggered internally at  /opt/conda/conda-bld/pytorch_1659484806139/work/c10/core/TensorImpl.h:1405.)
-  return super(Tensor, self).rename(names)
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Sanity Checking: 0it [00:00, ?it/s]Sanity Checking:   0%|          | 0/2 [00:00<?, ?it/s]Sanity Checking DataLoader 0:   0%|          | 0/2 [00:00<?, ?it/s]Sanity Checking DataLoader 0:  50%|█████     | 1/2 [00:02<00:02,  2.41s/it]Sanity Checking DataLoader 0: 100%|██████████| 2/2 [00:04<00:00,  2.11s/it]                                                                           Training: 0it [00:00, ?it/s]Training:   0%|          | 0/90 [00:00<?, ?it/s]Epoch 0:   0%|          | 0/90 [00:00<?, ?it/s] Epoch 0:   1%|          | 1/90 [02:45<4:06:01, 165.86s/it]Epoch 0:   1%|          | 1/90 [02:45<4:06:01, 165.86s/it, loss=0.0875, v_num=0]Epoch 0:   2%|▏         | 2/90 [05:46<4:14:18, 173.39s/it, loss=0.0875, v_num=0]Epoch 0:   2%|▏         | 2/90 [05:46<4:14:18, 173.39s/it, loss=0.0817, v_num=0]Epoch 0:   3%|▎         | 3/90 [07:40<3:42:28, 153.43s/it, loss=0.0817, v_num=0]Epoch 0:   3%|▎         | 3/90 [07:40<3:42:28, 153.43s/it, loss=0.0776, v_num=0]Epoch 0:   4%|▍         | 4/90 [10:35<3:47:45, 158.90s/it, loss=0.0776, v_num=0]Epoch 0:   4%|▍         | 4/90 [10:35<3:47:45, 158.90s/it, loss=0.0736, v_num=0]Epoch 0:   6%|▌         | 5/90 [13:34<3:50:54, 162.99s/it, loss=0.0736, v_num=0]Epoch 0:   6%|▌         | 5/90 [13:34<3:50:54, 162.99s/it, loss=0.0704, v_num=0]Epoch 0:   7%|▋         | 6/90 [16:01<3:44:24, 160.29s/it, loss=0.0704, v_num=0]Epoch 0:   7%|▋         | 6/90 [16:01<3:44:24, 160.29s/it, loss=0.0676, v_num=0]Epoch 0:   8%|▊         | 7/90 [18:48<3:42:58, 161.18s/it, loss=0.0676, v_num=0]Epoch 0:   8%|▊         | 7/90 [18:48<3:42:58, 161.18s/it, loss=0.0651, v_num=0]Epoch 0:   9%|▉         | 8/90 [22:11<3:47:27, 166.43s/it, loss=0.0651, v_num=0]Epoch 0:   9%|▉         | 8/90 [22:11<3:47:27, 166.43s/it, loss=0.0627, v_num=0]Epoch 0:  10%|█         | 9/90 [24:37<3:41:41, 164.22s/it, loss=0.0627, v_num=0]Epoch 0:  10%|█         | 9/90 [24:37<3:41:41, 164.22s/it, loss=0.0607, v_num=0]Epoch 0:  11%|█         | 10/90 [27:42<3:41:37, 166.21s/it, loss=0.0607, v_num=0]Epoch 0:  11%|█         | 10/90 [27:42<3:41:37, 166.21s/it, loss=0.0589, v_num=0]Epoch 0:  12%|█▏        | 11/90 [31:56<3:49:25, 174.24s/it, loss=0.0589, v_num=0]Epoch 0:  12%|█▏        | 11/90 [31:56<3:49:25, 174.24s/it, loss=0.0571, v_num=0]Epoch 0:  13%|█▎        | 12/90 [35:09<3:48:29, 175.76s/it, loss=0.0571, v_num=0]Epoch 0:  13%|█▎        | 12/90 [35:09<3:48:29, 175.76s/it, loss=0.0556, v_num=0]Epoch 0:  14%|█▍        | 13/90 [38:16<3:46:39, 176.62s/it, loss=0.0556, v_num=0]Epoch 0:  14%|█▍        | 13/90 [38:16<3:46:39, 176.62s/it, loss=0.0543, v_num=0]Epoch 0:  16%|█▌        | 14/90 [39:59<3:37:08, 171.42s/it, loss=0.0543, v_num=0]Epoch 0:  16%|█▌        | 14/90 [39:59<3:37:08, 171.42s/it, loss=0.0533, v_num=0]Epoch 0:  17%|█▋        | 15/90 [43:34<3:37:51, 174.29s/it, loss=0.0533, v_num=0]Epoch 0:  17%|█▋        | 15/90 [43:34<3:37:51, 174.29s/it, loss=0.0521, v_num=0]Epoch 0:  18%|█▊        | 16/90 [45:58<3:32:35, 172.38s/it, loss=0.0521, v_num=0]Epoch 0:  18%|█▊        | 16/90 [45:58<3:32:35, 172.38s/it, loss=0.0511, v_num=0]Epoch 0:  19%|█▉        | 17/90 [49:19<3:31:50, 174.11s/it, loss=0.0511, v_num=0]Epoch 0:  19%|█▉        | 17/90 [49:19<3:31:50, 174.11s/it, loss=0.0501, v_num=0]Epoch 0:  20%|██        | 18/90 [52:11<3:28:45, 173.97s/it, loss=0.0501, v_num=0]Epoch 0:  20%|██        | 18/90 [52:11<3:28:45, 173.97s/it, loss=0.0492, v_num=0]Epoch 0:  21%|██        | 19/90 [54:32<3:23:48, 172.24s/it, loss=0.0492, v_num=0]Epoch 0:  21%|██        | 19/90 [54:32<3:23:48, 172.24s/it, loss=0.0484, v_num=0]Epoch 0:  22%|██▏       | 20/90 [55:42<3:14:59, 167.13s/it, loss=0.0484, v_num=0]Epoch 0:  22%|██▏       | 20/90 [55:42<3:14:59, 167.13s/it, loss=0.0477, v_num=0]Epoch 0:  23%|██▎       | 21/90 [57:04<3:07:31, 163.07s/it, loss=0.0477, v_num=0]Epoch 0:  23%|██▎       | 21/90 [57:04<3:07:31, 163.07s/it, loss=0.0449, v_num=0]Epoch 0:  24%|██▍       | 22/90 [58:32<3:00:57, 159.66s/it, loss=0.0449, v_num=0]Epoch 0:  24%|██▍       | 22/90 [58:32<3:00:57, 159.66s/it, loss=0.0426, v_num=0]Epoch 0:  26%|██▌       | 23/90 [59:37<2:53:41, 155.55s/it, loss=0.0426, v_num=0]Epoch 0:  26%|██▌       | 23/90 [59:37<2:53:41, 155.55s/it, loss=0.0408, v_num=0]Epoch 0:  27%|██▋       | 24/90 [1:00:55<2:47:31, 152.30s/it, loss=0.0408, v_num=0]Epoch 0:  27%|██▋       | 24/90 [1:00:55<2:47:31, 152.30s/it, loss=0.0392, v_num=0]Epoch 0:  28%|██▊       | 25/90 [1:02:38<2:42:51, 150.34s/it, loss=0.0392, v_num=0]Epoch 0:  28%|██▊       | 25/90 [1:02:38<2:42:51, 150.34s/it, loss=0.0379, v_num=0]Epoch 0:  29%|██▉       | 26/90 [1:03:29<2:36:18, 146.54s/it, loss=0.0379, v_num=0]Epoch 0:  29%|██▉       | 26/90 [1:03:29<2:36:18, 146.54s/it, loss=0.0369, v_num=0]Epoch 0:  30%|███       | 27/90 [1:04:47<2:31:11, 144.00s/it, loss=0.0369, v_num=0]Epoch 0:  30%|███       | 27/90 [1:04:47<2:31:11, 144.00s/it, loss=0.0359, v_num=0]Epoch 0:  31%|███       | 28/90 [1:06:11<2:26:33, 141.83s/it, loss=0.0359, v_num=0]Epoch 0:  31%|███       | 28/90 [1:06:11<2:26:33, 141.83s/it, loss=0.0351, v_num=0]Epoch 0:  32%|███▏      | 29/90 [1:07:15<2:21:28, 139.15s/it, loss=0.0351, v_num=0]Epoch 0:  32%|███▏      | 29/90 [1:07:15<2:21:28, 139.15s/it, loss=0.0344, v_num=0]Epoch 0:  33%|███▎      | 30/90 [1:08:20<2:16:40, 136.68s/it, loss=0.0344, v_num=0]Epoch 0:  33%|███▎      | 30/90 [1:08:20<2:16:40, 136.68s/it, loss=0.0339, v_num=0]Epoch 0:  34%|███▍      | 31/90 [1:09:19<2:11:55, 134.16s/it, loss=0.0339, v_num=0]Epoch 0:  34%|███▍      | 31/90 [1:09:19<2:11:55, 134.16s/it, loss=0.0335, v_num=0]Epoch 0:  36%|███▌      | 32/90 [1:10:11<2:07:12, 131.60s/it, loss=0.0335, v_num=0]Epoch 0:  36%|███▌      | 32/90 [1:10:11<2:07:12, 131.60s/it, loss=0.0334, v_num=0]Epoch 0:  37%|███▋      | 33/90 [1:11:51<2:04:07, 130.66s/it, loss=0.0334, v_num=0]Epoch 0:  37%|███▋      | 33/90 [1:11:51<2:04:07, 130.66s/it, loss=0.0329, v_num=0]Epoch 0:  38%|███▊      | 34/90 [1:13:18<2:00:44, 129.37s/it, loss=0.0329, v_num=0]Epoch 0:  38%|███▊      | 34/90 [1:13:18<2:00:44, 129.37s/it, loss=0.0322, v_num=0]Epoch 0:  39%|███▉      | 35/90 [1:14:23<1:56:54, 127.54s/it, loss=0.0322, v_num=0]Epoch 0:  39%|███▉      | 35/90 [1:14:23<1:56:54, 127.54s/it, loss=0.032, v_num=0] Epoch 0:  40%|████      | 36/90 [1:15:26<1:53:09, 125.73s/it, loss=0.032, v_num=0]Epoch 0:  40%|████      | 36/90 [1:15:26<1:53:09, 125.73s/it, loss=0.0317, v_num=0]Epoch 0:  41%|████      | 37/90 [1:16:57<1:50:14, 124.80s/it, loss=0.0317, v_num=0]Epoch 0:  41%|████      | 37/90 [1:16:57<1:50:14, 124.80s/it, loss=0.0313, v_num=0]Epoch 0:  42%|████▏     | 38/90 [1:17:46<1:46:25, 122.80s/it, loss=0.0313, v_num=0]Epoch 0:  42%|████▏     | 38/90 [1:17:46<1:46:25, 122.80s/it, loss=0.0313, v_num=0]Epoch 0:  43%|████▎     | 39/90 [1:19:14<1:43:37, 121.91s/it, loss=0.0313, v_num=0]Epoch 0:  43%|████▎     | 39/90 [1:19:14<1:43:37, 121.91s/it, loss=0.031, v_num=0] Epoch 0:  44%|████▍     | 40/90 [1:20:28<1:40:35, 120.70s/it, loss=0.031, v_num=0]Epoch 0:  44%|████▍     | 40/90 [1:20:28<1:40:35, 120.70s/it, loss=0.0307, v_num=0]Epoch 0:  46%|████▌     | 41/90 [1:21:40<1:37:36, 119.53s/it, loss=0.0307, v_num=0]Epoch 0:  46%|████▌     | 41/90 [1:21:40<1:37:36, 119.53s/it, loss=0.0305, v_num=0]Epoch 0:  47%|████▋     | 42/90 [1:22:53<1:34:43, 118.42s/it, loss=0.0305, v_num=0]Epoch 0:  47%|████▋     | 42/90 [1:22:53<1:34:43, 118.42s/it, loss=0.0305, v_num=0]Epoch 0:  48%|████▊     | 43/90 [1:24:19<1:32:10, 117.66s/it, loss=0.0305, v_num=0]Epoch 0:  48%|████▊     | 43/90 [1:24:19<1:32:10, 117.66s/it, loss=0.0302, v_num=0]Epoch 0:  49%|████▉     | 44/90 [1:25:19<1:29:12, 116.35s/it, loss=0.0302, v_num=0]Epoch 0:  49%|████▉     | 44/90 [1:25:19<1:29:12, 116.35s/it, loss=0.0302, v_num=0]Epoch 0:  50%|█████     | 45/90 [1:26:31<1:26:31, 115.36s/it, loss=0.0302, v_num=0]Epoch 0:  50%|█████     | 45/90 [1:26:31<1:26:31, 115.36s/it, loss=0.0302, v_num=0]Epoch 0:  51%|█████     | 46/90 [1:28:27<1:24:36, 115.38s/it, loss=0.0302, v_num=0]Epoch 0:  51%|█████     | 46/90 [1:28:27<1:24:36, 115.38s/it, loss=0.0297, v_num=0]Epoch 0:  52%|█████▏    | 47/90 [1:29:31<1:21:53, 114.28s/it, loss=0.0297, v_num=0]Epoch 0:  52%|█████▏    | 47/90 [1:29:31<1:21:53, 114.28s/it, loss=0.0297, v_num=0]Epoch 0:  53%|█████▎    | 48/90 [1:30:58<1:19:36, 113.72s/it, loss=0.0297, v_num=0]Epoch 0:  53%|█████▎    | 48/90 [1:30:58<1:19:36, 113.72s/it, loss=0.0295, v_num=0]Epoch 0:  54%|█████▍    | 49/90 [1:32:03<1:17:01, 112.72s/it, loss=0.0295, v_num=0]Epoch 0:  54%|█████▍    | 49/90 [1:32:03<1:17:01, 112.72s/it, loss=0.0295, v_num=0]Epoch 0:  56%|█████▌    | 50/90 [1:33:02<1:14:25, 111.65s/it, loss=0.0295, v_num=0]Epoch 0:  56%|█████▌    | 50/90 [1:33:02<1:14:25, 111.65s/it, loss=0.0295, v_num=0]Epoch 0:  57%|█████▋    | 51/90 [1:34:23<1:12:10, 111.04s/it, loss=0.0295, v_num=0]Epoch 0:  57%|█████▋    | 51/90 [1:34:23<1:12:10, 111.04s/it, loss=0.0292, v_num=0]Epoch 0:  58%|█████▊    | 52/90 [1:35:53<1:10:04, 110.65s/it, loss=0.0292, v_num=0]Epoch 0:  58%|█████▊    | 52/90 [1:35:53<1:10:04, 110.65s/it, loss=0.0288, v_num=0]Epoch 0:  59%|█████▉    | 53/90 [1:37:12<1:07:51, 110.05s/it, loss=0.0288, v_num=0]Epoch 0:  59%|█████▉    | 53/90 [1:37:12<1:07:51, 110.05s/it, loss=0.0287, v_num=0]Epoch 0:  60%|██████    | 54/90 [1:38:51<1:05:54, 109.84s/it, loss=0.0287, v_num=0]Epoch 0:  60%|██████    | 54/90 [1:38:51<1:05:54, 109.84s/it, loss=0.0286, v_num=0]Epoch 0:  61%|██████    | 55/90 [1:39:57<1:03:36, 109.05s/it, loss=0.0286, v_num=0]Epoch 0:  61%|██████    | 55/90 [1:39:57<1:03:36, 109.05s/it, loss=0.0286, v_num=0]Epoch 0:  62%|██████▏   | 56/90 [1:41:20<1:01:31, 108.58s/it, loss=0.0286, v_num=0]Epoch 0:  62%|██████▏   | 56/90 [1:41:20<1:01:31, 108.58s/it, loss=0.0285, v_num=0]Epoch 0:  63%|██████▎   | 57/90 [1:42:17<59:13, 107.67s/it, loss=0.0285, v_num=0]  Epoch 0:  63%|██████▎   | 57/90 [1:42:17<59:13, 107.67s/it, loss=0.0287, v_num=0]Epoch 0:  64%|██████▍   | 58/90 [1:43:57<57:21, 107.54s/it, loss=0.0287, v_num=0]Epoch 0:  64%|██████▍   | 58/90 [1:43:57<57:21, 107.54s/it, loss=0.0284, v_num=0]Epoch 0:  66%|██████▌   | 59/90 [1:44:54<55:07, 106.69s/it, loss=0.0284, v_num=0]Epoch 0:  66%|██████▌   | 59/90 [1:44:54<55:07, 106.69s/it, loss=0.0286, v_num=0]Epoch 0:  67%|██████▋   | 60/90 [1:46:13<53:06, 106.23s/it, loss=0.0286, v_num=0]Epoch 0:  67%|██████▋   | 60/90 [1:46:13<53:06, 106.23s/it, loss=0.0286, v_num=0]Epoch 0:  68%|██████▊   | 61/90 [1:47:15<50:59, 105.50s/it, loss=0.0286, v_num=0]Epoch 0:  68%|██████▊   | 61/90 [1:47:15<50:59, 105.50s/it, loss=0.0286, v_num=0]Epoch 0:  69%|██████▉   | 62/90 [1:48:40<49:04, 105.17s/it, loss=0.0286, v_num=0]Epoch 0:  69%|██████▉   | 62/90 [1:48:40<49:04, 105.17s/it, loss=0.0284, v_num=0]Epoch 0:  70%|███████   | 63/90 [1:49:47<47:03, 104.57s/it, loss=0.0284, v_num=0]Epoch 0:  70%|███████   | 63/90 [1:49:47<47:03, 104.57s/it, loss=0.0284, v_num=0]Epoch 0:  71%|███████   | 64/90 [1:51:05<45:07, 104.15s/it, loss=0.0284, v_num=0]Epoch 0:  71%|███████   | 64/90 [1:51:05<45:07, 104.15s/it, loss=0.0282, v_num=0]Epoch 0:  72%|███████▏  | 65/90 [1:52:07<43:07, 103.50s/it, loss=0.0282, v_num=0]Epoch 0:  72%|███████▏  | 65/90 [1:52:07<43:07, 103.50s/it, loss=0.0282, v_num=0]Epoch 0:  73%|███████▎  | 66/90 [1:53:28<41:15, 103.16s/it, loss=0.0282, v_num=0]Epoch 0:  73%|███████▎  | 66/90 [1:53:28<41:15, 103.16s/it, loss=0.0283, v_num=0]Epoch 0:  74%|███████▍  | 67/90 [1:54:50<39:25, 102.84s/it, loss=0.0283, v_num=0]Epoch 0:  74%|███████▍  | 67/90 [1:54:50<39:25, 102.84s/it, loss=0.0281, v_num=0]Epoch 0:  76%|███████▌  | 68/90 [1:56:04<37:33, 102.42s/it, loss=0.0281, v_num=0]Epoch 0:  76%|███████▌  | 68/90 [1:56:04<37:33, 102.42s/it, loss=0.0282, v_num=0]Epoch 0:  77%|███████▋  | 69/90 [1:57:05<35:38, 101.82s/it, loss=0.0282, v_num=0]Epoch 0:  77%|███████▋  | 69/90 [1:57:05<35:38, 101.82s/it, loss=0.0282, v_num=0]Epoch 0:  78%|███████▊  | 70/90 [1:58:11<33:46, 101.31s/it, loss=0.0282, v_num=0]Epoch 0:  78%|███████▊  | 70/90 [1:58:11<33:46, 101.31s/it, loss=0.0281, v_num=0]Epoch 0:  79%|███████▉  | 71/90 [1:59:20<31:56, 100.85s/it, loss=0.0281, v_num=0]Epoch 0:  79%|███████▉  | 71/90 [1:59:20<31:56, 100.85s/it, loss=0.0282, v_num=0]Epoch 0:  80%|████████  | 72/90 [2:00:30<30:07, 100.43s/it, loss=0.0282, v_num=0]Epoch 0:  80%|████████  | 72/90 [2:00:30<30:07, 100.43s/it, loss=0.0282, v_num=0]Epoch 0:  81%|████████  | 73/90 [2:02:06<28:26, 100.37s/it, loss=0.0282, v_num=0]Epoch 0:  81%|████████  | 73/90 [2:02:06<28:26, 100.37s/it, loss=0.028, v_num=0] Epoch 0:  82%|████████▏ | 74/90 [2:03:10<26:37, 99.87s/it, loss=0.028, v_num=0] Epoch 0:  82%|████████▏ | 74/90 [2:03:10<26:37, 99.87s/it, loss=0.0282, v_num=0]Epoch 0:  83%|████████▎ | 75/90 [2:04:34<24:54, 99.67s/it, loss=0.0282, v_num=0]Epoch 0:  83%|████████▎ | 75/90 [2:04:34<24:54, 99.67s/it, loss=0.028, v_num=0] Epoch 0:  84%|████████▍ | 76/90 [2:05:53<23:11, 99.39s/it, loss=0.028, v_num=0]Epoch 0:  84%|████████▍ | 76/90 [2:05:53<23:11, 99.39s/it, loss=0.028, v_num=0]Epoch 0:  86%|████████▌ | 77/90 [2:06:57<21:26, 98.93s/it, loss=0.028, v_num=0]Epoch 0:  86%|████████▌ | 77/90 [2:06:57<21:26, 98.93s/it, loss=0.028, v_num=0]Epoch 0:  87%|████████▋ | 78/90 [2:08:06<19:42, 98.55s/it, loss=0.028, v_num=0]Epoch 0:  87%|████████▋ | 78/90 [2:08:06<19:42, 98.55s/it, loss=0.0281, v_num=0]Epoch 0:  88%|████████▊ | 79/90 [2:09:20<18:00, 98.23s/it, loss=0.0281, v_num=0]Epoch 0:  88%|████████▊ | 79/90 [2:09:20<18:00, 98.23s/it, loss=0.0279, v_num=0]Epoch 0:  89%|████████▉ | 80/90 [2:10:28<16:18, 97.85s/it, loss=0.0279, v_num=0]Epoch 0:  89%|████████▉ | 80/90 [2:10:28<16:18, 97.85s/it, loss=0.0279, v_num=0]
-Validation: 0it [00:00, ?it/s][A
-Validation:   0%|          | 0/10 [00:00<?, ?it/s][A
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:   0%|          | 0/10 [00:00<?, ?it/s][A
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:  10%|█         | 1/10 [00:01<00:13,  1.55s/it][AEpoch 0:  90%|█████████ | 81/90 [2:10:42<14:31, 96.82s/it, loss=0.0279, v_num=0]
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:  20%|██        | 2/10 [00:03<00:13,  1.66s/it][AEpoch 0:  91%|█████████ | 82/90 [2:10:43<12:45, 95.66s/it, loss=0.0279, v_num=0]
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:  30%|███       | 3/10 [00:04<00:10,  1.49s/it][AEpoch 0:  92%|█████████▏| 83/90 [2:10:45<11:01, 94.52s/it, loss=0.0279, v_num=0]
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:  40%|████      | 4/10 [00:06<00:09,  1.54s/it][AEpoch 0:  93%|█████████▎| 84/90 [2:10:46<09:20, 93.41s/it, loss=0.0279, v_num=0]
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:  50%|█████     | 5/10 [00:08<00:08,  1.61s/it][AEpoch 0:  94%|█████████▍| 85/90 [2:10:48<07:41, 92.34s/it, loss=0.0279, v_num=0]
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:  60%|██████    | 6/10 [00:09<00:06,  1.63s/it][AEpoch 0:  96%|█████████▌| 86/90 [2:10:50<06:05, 91.28s/it, loss=0.0279, v_num=0]
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:  70%|███████   | 7/10 [00:11<00:04,  1.58s/it][AEpoch 0:  97%|█████████▋| 87/90 [2:10:51<04:30, 90.25s/it, loss=0.0279, v_num=0]
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:  80%|████████  | 8/10 [00:12<00:03,  1.56s/it][AEpoch 0:  98%|█████████▊| 88/90 [2:10:53<02:58, 89.24s/it, loss=0.0279, v_num=0]
-/users/santoshp/.conda/envs/acorn/lib/python3.9/site-packages/torch/utils/checkpoint.py:25: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
-  warnings.warn("None of the inputs have requires_grad=True. Gradients will be None")
-Validation DataLoader 0:  90%|█████████ | 9/10 [00:13<00:01,  1.51s/it][AEpoch 0:  99%|█████████▉| 89/90 [2:10:54<01:28, 88.25s/it, loss=0.0279, v_num=0]
-Validation DataLoader 0: 100%|██████████| 10/10 [00:15<00:00,  1.53s/it][AEpoch 0: 100%|██████████| 90/90 [2:10:55<00:00, 87.29s/it, loss=0.0279, v_num=0]Epoch 0: 100%|██████████| 90/90 [2:10:55<00:00, 87.29s/it, loss=0.0279, v_num=0]
-                                                                        [AEpoch 0: 100%|██████████| 90/90 [2:10:55<00:00, 87.29s/it, loss=0.0279, v_num=0]Epoch 0:   0%|          | 0/90 [00:00<?, ?it/s, loss=0.0279, v_num=0]           Epoch 1:   0%|          | 0/90 [00:00<?, ?it/s, loss=0.0279, v_num=0]Epoch 1:   1%|          | 1/90 [01:01<1:31:16, 61.53s/it, loss=0.0279, v_num=0]Epoch 1:   1%|          | 1/90 [01:01<1:31:16, 61.53s/it, loss=0.0281, v_num=0]Epoch 1:   2%|▏         | 2/90 [02:08<1:34:14, 64.25s/it, loss=0.0281, v_num=0]Epoch 1:   2%|▏         | 2/90 [02:08<1:34:14, 64.25s/it, loss=0.0284, v_num=0]Epoch 1:   3%|▎         | 3/90 [03:24<1:38:58, 68.26s/it, loss=0.0284, v_num=0]Epoch 1:   3%|▎         | 3/90 [03:24<1:38:58, 68.26s/it, loss=0.0283, v_num=0]Epoch 1:   4%|▍         | 4/90 [04:30<1:36:50, 67.57s/it, loss=0.0283, v_num=0]Epoch 1:   4%|▍         | 4/90 [04:30<1:36:50, 67.57s/it, loss=0.0284, v_num=0]Epoch 1:   6%|▌         | 5/90 [06:01<1:4
