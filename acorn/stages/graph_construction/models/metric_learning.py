@@ -562,7 +562,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         try:
             current_lr = self.optimizers().param_groups[0]["lr"]
-        except AttributeError:
+        except Exception:
             current_lr = 0
 
         self.log_dict(
