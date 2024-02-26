@@ -302,7 +302,14 @@ class EdgeClassifierStage(LightningModule):
             )
 
     def shared_evaluation(self, batch, batch_idx):
-        output = self(batch)
+        node_features = torch.stack(
+            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
+        edge_index = batch.edge_index
+        if "undirected" in self.hparams and self.hparams["undirected"]:
+            edge_index = torch.cat([edge_index, edge_index.flip(0)], dim=1)
+
+        output = self(node_features, edge_index)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         scores = torch.sigmoid(output)

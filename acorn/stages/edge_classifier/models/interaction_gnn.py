@@ -156,29 +156,37 @@ class InteractionGNN(EdgeClassifierStage):
 
         self.save_hyperparameters(hparams)
 
-    def message_step(self, x, start, end, e, i):
+    def message_step(self, x, start, end, e):
         # Compute new node features
+        # edge_messages = torch.cat(
+        #     [
+        #         self.aggregation(e, end, dim_size=x.shape[0]),
+        #         self.aggregation(e, start, dim_size=x.shape[0]),
+        #     ],
+        #     dim=-1,
+        # )
+        # print(edge_messages.shape)
+        # edge_messages = torch.zeros((x.size(0), 1024))
+        
         edge_messages = torch.cat(
             [
-                self.aggregation(e, end, dim_size=x.shape[0]),
-                self.aggregation(e, start, dim_size=x.shape[0]),
-            ],
-            dim=-1,
+                torch.zeros(x.size(0), e.shape[1]).scatter_add_(0, end.unsqueeze(-1).expand(-1, e.shape[1]), e),
+                torch.zeros(x.size(0), e.shape[1]).scatter_add_(0, start.unsqueeze(-1).expand(-1, e.shape[1]), e),
+                torch.zeros(x.size(0), e.shape[1]).scatter_add_(0, end.unsqueeze(-1).expand(-1, e.shape[1]), e),
+                torch.zeros(x.size(0), e.shape[1]).scatter_add_(0, start.unsqueeze(-1).expand(-1, e.shape[1]), e),
+                torch.zeros(x.size(0), e.shape[1]).scatter_add_(0, end.unsqueeze(-1).expand(-1, e.shape[1]), e),
+                torch.zeros(x.size(0), e.shape[1]).scatter_add_(0, start.unsqueeze(-1).expand(-1, e.shape[1]), e),
+                torch.zeros(x.size(0), e.shape[1]).scatter_add_(0, end.unsqueeze(-1).expand(-1, e.shape[1]), e),
+                torch.zeros(x.size(0), e.shape[1]).scatter_add_(0, start.unsqueeze(-1).expand(-1, e.shape[1]), e),
+            ], dim=-1
         )
 
         node_inputs = torch.cat([x, edge_messages], dim=-1)
-
-        if not self.hparams["node_net_recurrent"]:
-            x_out = self.node_networks[i](node_inputs)
-        else:
-            x_out = self.node_network(node_inputs)
+        x_out = self.node_network(node_inputs)
 
         # Compute new edge features
         edge_inputs = torch.cat([x_out[start], x_out[end], e], dim=-1)
-        if not self.hparams["edge_net_recurrent"]:
-            e_out = self.edge_networks[i](edge_inputs)
-        else:
-            e_out = self.edge_network(edge_inputs)
+        e_out = self.edge_network(edge_inputs)
 
         return x_out, e_out
 
@@ -186,31 +194,22 @@ class InteractionGNN(EdgeClassifierStage):
         classifier_inputs = torch.cat([x[start], x[end], e], dim=1)
         scores = self.output_edge_classifier(classifier_inputs).squeeze(-1)
 
-        if (
-            self.hparams.get("undirected")
-            and self.hparams.get("dataset_class") != "HeteroGraphDataset"
-        ):
-            scores = torch.mean(scores.view(2, -1), dim=0)
-
         return scores
 
     def forward(self, x, edge_index):
         start, end = edge_index[0], edge_index[1]
 
         # Encode the graph features into the hidden space
-        x.requires_grad = True
-        x = checkpoint(self.node_encoder, x, use_reentrant=False)
-        e = checkpoint(
-            self.edge_encoder, torch.cat([x[start], x[end]], dim=1), use_reentrant=False
-        )
+        # x.requires_grad = True
+        x = self.node_encoder(x)
+        e = self.edge_encoder(torch.cat([x[start], x[end]], dim=1))
 
         # Loop over iterations of edge and node networks
-        for i in range(self.hparams["n_graph_iters"]):
-            x, e = checkpoint(
-                self.message_step, x, start, end, e, i, use_reentrant=False
-            )
+        for i in range(8):
+            x, e = self.message_step(x, start, end, e)
 
-        return self.output_step(x, start, end, e)
+        score = self.output_step(x, start, end, e)
+        return score
 
     def setup_aggregation(self):
         if "aggregation" not in self.hparams:
