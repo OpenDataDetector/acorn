@@ -31,6 +31,7 @@ from .gnn_submodule.updater import (
 from .gnn_submodule.igcn import InteractionConv, InteractionConv2
 from .gnn_submodule.decoder import HeteroEdgeDecoder
 from itertools import product, combinations_with_replacement
+from typing import Optional, Dict, Tuple
 
 
 class InteractionGNN(EdgeClassifierStage):
@@ -194,11 +195,13 @@ class InteractionGNN(EdgeClassifierStage):
 
         return scores
 
-    def forward(self, batch, **kwargs):
-        x = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
-        start, end = batch.edge_index
+    def forward(
+        self,
+        x: torch.Tensor,
+        edge_index: torch.Tensor,
+        edge_attr: Optional[torch.Tensor] = None,
+    ):
+        start, end = edge_index[0], edge_index[1]
         if "undirected" in self.hparams and self.hparams["undirected"]:
             start, end = torch.cat([start, end]), torch.cat([end, start])
 
@@ -305,7 +308,7 @@ class InteractionGNNWithPyG(EdgeClassifierStage):
                 else InteractionConv(
                     self.network_input_size,
                     aggr=self.hparams["aggregation"],
-                    **self.hparams
+                    **self.hparams,
                 )
             )
 
@@ -323,17 +326,17 @@ class InteractionGNNWithPyG(EdgeClassifierStage):
         self.save_hyperparameters(hparams)
         self.checkpoint = self.hparams.get("checkpoint")
 
-    def forward(self, batch, **kwargs):
-        x = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).to(self.dtype)
-        edge_index = batch.edge_index
-
+    def forward(
+        self,
+        x: torch.Tensor,
+        edge_index: torch.Tensor,
+        edge_attr: Optional[torch.Tensor] = None,
+    ):
         # if undirected, extend the edge index to include the inverse graph
         if "undirected" in self.hparams and self.hparams["undirected"]:
             edge_index = torch.cat([edge_index, edge_index.flip(0)], dim=1)
 
-        start, end = edge_index
+        start, end = edge_index[0], edge_index[1]
         x = (
             checkpoint(self.node_encoder, x, use_reentrant=False)
             if self.checkpoint
@@ -391,6 +394,8 @@ class InteractionGNN2(EdgeClassifierStage):
     Aggregate and reduce (sum) separately incomming and outcoming edges latents.
     """
 
+    params: Dict[str, bool]
+
     def __init__(self, hparams):
         super().__init__(hparams)
 
@@ -406,13 +411,19 @@ class InteractionGNN2(EdgeClassifierStage):
         )
         hparams["track_running_stats"] = hparams.get("track_running_stats", False)
 
-        # TODO: Add equivalent check and default values for other model parameters ?
-        # TODO: Use get() method
-
-        # Define the dataset to be used, if not using the default
-        self.save_hyperparameters(hparams)
-
-        # self.setup_layer_sizes()
+        # define boolean variables used in the forward method.
+        # For non-booleans, treat them as attributes of the class
+        # because TorchScript requires the dictionary has consistent types.
+        self.params = {}
+        self.params["checkpointing"] = hparams.get("checkpointing", False)
+        self.params["concat"] = hparams.get("concat", True)
+        self.params["node_net_recurrent"] = hparams.get("node_net_recurrent", True)
+        self.params["edge_net_recurrent"] = hparams.get("edge_net_recurrent", True)
+        # print(self.params)
+        # # for key, val in self.params.items():
+        # #     print(key, ":", type(val))
+        self.n_graph_iters: int = hparams.get("n_graph_iters", 8)
+        self.in_out_diff_agg: bool = hparams.get("in_out_diff_agg", True)
 
         if hparams["concat"]:
             if hparams["in_out_diff_agg"]:
@@ -546,46 +557,89 @@ class InteractionGNN2(EdgeClassifierStage):
         # hyperparams
         # self.hparams = hparams
 
-    def forward(self, batch):
-        x = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
-
-        # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
-        mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
-        x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
-        # print(x[:, 8:12])
-
-        if "edge_features" in self.hparams and len(self.hparams) != 0:
-            edge_attr = torch.stack(
-                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
-            ).float()
+    def forward(
+        self,
+        node_features: torch.Tensor,
+        edge_index: torch.Tensor,
+        edge_attr: Optional[torch.Tensor] = None,
+    ):
+        if self.params["checkpointing"] and self.training:
+            return self.forward_with_checkpoint(node_features, edge_index, edge_attr)
         else:
-            edge_attr = None
+            return self.forward_without_checkpoint(node_features, edge_index, edge_attr)
 
+    @torch.jit.export
+    def forward_without_checkpoint(
+        self,
+        x: torch.Tensor,
+        edge_index: torch.Tensor,
+        edge_attr: Optional[torch.Tensor] = None,
+    ):
+        src, dst = edge_index[0], edge_index[1]
+        x = self.node_encoder(x)
+        if edge_attr is not None:
+            e = self.edge_encoder(edge_attr)
+        else:
+            e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
+
+        input_x = x
+        input_e = e
+        outputs = []
+        if self.params["node_net_recurrent"] and self.params["edge_net_recurrent"]:
+            for i in range(self.n_graph_iters):
+                if self.params["concat"]:
+                    x = torch.cat([x, input_x], dim=-1)
+                    e = torch.cat([e, input_e], dim=-1)
+                x, e, out = self.recurrent_message_step(x, e, src, dst)
+                outputs.append(out)
+        else:
+            for node_net, edge_net in zip(self.node_network, self.edge_network):
+                if self.params["concat"]:
+                    x = torch.cat([x, input_x], dim=-1)
+                    e = torch.cat([e, input_e], dim=-1)
+                edge_inputs = torch.cat([e, x[src], x[dst]], dim=-1)
+                e_updated = edge_net(edge_inputs)
+                edge_messages_from_src = scatter_add(
+                    e_updated, dst, dim=0, dim_size=x.shape[0]
+                )
+                edge_messages_from_dst = scatter_add(
+                    e_updated, src, dim=0, dim_size=x.shape[0]
+                )
+                if self.in_out_diff_agg:
+                    node_inputs = torch.cat(
+                        [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
+                    )
+                else:
+                    edge_messages = edge_messages_from_src + edge_messages_from_dst
+                    node_inputs = torch.cat([edge_messages, x], dim=-1)
+                x_updated = node_net(node_inputs)
+                out = self.edge_output_transform(self.edge_decoder(e_updated))
+                x = x_updated
+                e = e_updated
+                outputs.append(out)
+
+        return outputs[-1].squeeze(-1)
+
+    @torch.jit.unused
+    def forward_with_checkpoint(
+        self,
+        x: torch.Tensor,
+        edge_index: torch.Tensor,
+        edge_attr: Optional[torch.Tensor] = None,
+    ):
+        src, dst = edge_index
         x.requires_grad = True
+        # see the notes: https://pytorch.org/docs/stable/checkpoint.html
+        use_reentrant = True
         if edge_attr is not None:
             edge_attr.requires_grad = True
 
-        # Get src and dst
-        src, dst = batch.edge_index
-
         # Encode nodes and edges features into latent spaces
-        if self.hparams["checkpointing"]:
-            x = checkpoint(self.node_encoder, x)
-            if edge_attr is not None:
-                e = checkpoint(self.edge_encoder, edge_attr)
-            else:
-                e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
+        x = checkpoint(self.node_encoder, x, use_reentrant=use_reentrant)
+        if edge_attr is not None:
+            e = checkpoint(self.edge_encoder, edge_attr, use_reentrant=use_reentrant)
         else:
-            x = self.node_encoder(x)
-            if edge_attr is not None:
-                e = self.edge_encoder(edge_attr)
-            else:
-                e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
-        # Apply dropout
-        # x = self.dropout(x)
-        # e = self.dropout(e)
+            e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
 
         # memorize initial encodings for concatenate in the gnn loop if request
         if self.hparams["concat"]:
@@ -594,42 +648,38 @@ class InteractionGNN2(EdgeClassifierStage):
         # Initialize outputs
         outputs = []
         # Loop over gnn layers
-        for i in range(self.hparams["n_graph_iters"]):
-            if self.hparams["checkpointing"]:
-                if self.hparams["concat"]:
-                    x = checkpoint(self.concat, x, input_x)
-                    e = checkpoint(self.concat, e, input_e)
-                if (
-                    self.hparams["node_net_recurrent"]
-                    and self.hparams["edge_net_recurrent"]
-                ):
-                    x, e, out = checkpoint(self.message_step, x, e, src, dst)
-                else:
-                    x, e, out = checkpoint(self.message_step, x, e, src, dst, i)
+        for i in range(self.n_graph_iters):
+            if self.hparams["concat"]:
+                x = checkpoint(self.concat, x, input_x)
+                e = checkpoint(self.concat, e, input_e)
+            if self.hparams["node_net_recurrent"] and self.hparams["edge_net_recurrent"]:
+                x, e, out = checkpoint(self.recurrent_message_step, x, e, src, dst)
             else:
-                if self.hparams["concat"]:
-                    x = torch.cat([x, input_x], dim=-1)
-                    e = torch.cat([e, input_e], dim=-1)
-                if (
-                    self.hparams["node_net_recurrent"]
-                    and self.hparams["edge_net_recurrent"]
-                ):
-                    x, e, out = self.message_step(x, e, src, dst)
-                else:
-                    x, e, out = self.message_step(x, e, src, dst, i)
+                x, e, out = checkpoint(self.message_step, x, e, src, dst, i)
+
             outputs.append(out)
         return outputs[-1].squeeze(-1)
 
-    def message_step(self, x, e, src, dst, i=None):
+    def message_step(
+        self,
+        x: torch.Tensor,
+        e: torch.Tensor,
+        src: torch.Tensor,
+        dst: torch.Tensor,
+        i: int,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         edge_inputs = torch.cat([e, x[src], x[dst]], dim=-1)  # order dst src x ?
-        if self.hparams["edge_net_recurrent"]:
-            e_updated = self.edge_network(edge_inputs)
-        else:
-            e_updated = self.edge_network[i](edge_inputs)
+        # Torch.jit does not like the use of edge_network[i]. Error info from the torch.jit is:
+        # Expected integer literal for index but got a variable or non-integer. ModuleList/Sequential indexing is only supported with integer literals. 
+        # For example, 'i = 4; self.layers[i](x)' will fail because i is not a literal. 
+        # Enumeration is supported, e.g. 'for index, v in enumerate(self): out = v(inp)':   
+        # So this function is only used in training mode.
+        e_updated = self.edge_network[i](edge_inputs)
+
         # Update nodes
         edge_messages_from_src = scatter_add(e_updated, dst, dim=0, dim_size=x.shape[0])
         edge_messages_from_dst = scatter_add(e_updated, src, dim=0, dim_size=x.shape[0])
-        if self.hparams["in_out_diff_agg"]:
+        if self.in_out_diff_agg:
             node_inputs = torch.cat(
                 [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
             )  # to check : the order dst src  x ?
@@ -637,11 +687,34 @@ class InteractionGNN2(EdgeClassifierStage):
             # add message from src and dst ?? # edge_messages = edge_messages_from_src + edge_messages_from_dst
             edge_messages = edge_messages_from_src + edge_messages_from_dst
             node_inputs = torch.cat([edge_messages, x], dim=-1)
-        # x_updated = self.dropout(self.node_network[i](node_inputs))
-        if self.hparams["node_net_recurrent"]:
-            x_updated = self.node_network(node_inputs)
+
+        x_updated = self.node_network[i](node_inputs)
+
+        return (
+            x_updated,
+            e_updated,
+            self.edge_output_transform(self.edge_decoder(e_updated)),
+        )
+
+    def recurrent_message_step(
+        self, x: torch.Tensor, e: torch.Tensor, src: torch.Tensor, dst: torch.Tensor
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        edge_inputs = torch.cat([e, x[src], x[dst]], dim=-1)
+        e_updated = self.edge_network(edge_inputs)
+
+        # Update nodes
+        edge_messages_from_src = scatter_add(e_updated, dst, dim=0, dim_size=x.shape[0])
+        edge_messages_from_dst = scatter_add(e_updated, src, dim=0, dim_size=x.shape[0])
+        if self.in_out_diff_agg:
+            node_inputs = torch.cat(
+                [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
+            )  # to check : the order dst src  x ?
         else:
-            x_updated = self.node_network[i](node_inputs)
+            # add message from src and dst ?? # edge_messages = edge_messages_from_src + edge_messages_from_dst
+            edge_messages = edge_messages_from_src + edge_messages_from_dst
+            node_inputs = torch.cat([edge_messages, x], dim=-1)
+
+        x_updated = self.node_network(node_inputs)
 
         return (
             x_updated,
