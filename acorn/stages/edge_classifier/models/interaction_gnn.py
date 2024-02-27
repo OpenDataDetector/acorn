@@ -419,9 +419,6 @@ class InteractionGNN2(EdgeClassifierStage):
         self.params["concat"] = hparams.get("concat", True)
         self.params["node_net_recurrent"] = hparams.get("node_net_recurrent", True)
         self.params["edge_net_recurrent"] = hparams.get("edge_net_recurrent", True)
-        # print(self.params)
-        # # for key, val in self.params.items():
-        # #     print(key, ":", type(val))
         self.n_graph_iters: int = hparams.get("n_graph_iters", 8)
         self.in_out_diff_agg: bool = hparams.get("in_out_diff_agg", True)
 
