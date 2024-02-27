@@ -548,11 +548,7 @@ class InteractionGNN2(EdgeClassifierStage):
             output_batch_norm=hparams["edge_output_transform_final_batch_norm"],
             track_running_stats=hparams["track_running_stats"],
         )
-
-        # dropout layer
         self.dropout = nn.Dropout(p=0.1)
-        # hyperparams
-        # self.hparams = hparams
 
     def forward(
         self,
@@ -649,7 +645,10 @@ class InteractionGNN2(EdgeClassifierStage):
             if self.hparams["concat"]:
                 x = checkpoint(self.concat, x, input_x)
                 e = checkpoint(self.concat, e, input_e)
-            if self.hparams["node_net_recurrent"] and self.hparams["edge_net_recurrent"]:
+            if (
+                self.hparams["node_net_recurrent"]
+                and self.hparams["edge_net_recurrent"]
+            ):
                 x, e, out = checkpoint(self.recurrent_message_step, x, e, src, dst)
             else:
                 x, e, out = checkpoint(self.message_step, x, e, src, dst, i)
@@ -667,9 +666,10 @@ class InteractionGNN2(EdgeClassifierStage):
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         edge_inputs = torch.cat([e, x[src], x[dst]], dim=-1)  # order dst src x ?
         # Torch.jit does not like the use of edge_network[i]. Error info from the torch.jit is:
-        # Expected integer literal for index but got a variable or non-integer. ModuleList/Sequential indexing is only supported with integer literals. 
-        # For example, 'i = 4; self.layers[i](x)' will fail because i is not a literal. 
-        # Enumeration is supported, e.g. 'for index, v in enumerate(self): out = v(inp)':   
+        # Expected integer literal for index but got a variable or non-integer.
+        # ModuleList/Sequential indexing is only supported with integer literals.
+        # For example, 'i = 4; self.layers[i](x)' will fail because i is not a literal.
+        # Enumeration is supported, e.g. 'for index, v in enumerate(self): out = v(inp)':
         # So this function is only used in training mode.
         e_updated = self.edge_network[i](edge_inputs)
 
