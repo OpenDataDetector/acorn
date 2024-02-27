@@ -209,7 +209,22 @@ class EdgeClassifierStage(LightningModule):
             and batch.edge_index.shape[1] > max_training_graph_size
         ):
             return None
-        output = self(batch)
+
+        node_features = torch.stack(
+            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
+        edge_index = batch.edge_index
+        # # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
+        # mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
+        # node_features[mask] = torch.cat([node_features[mask, 0:4], node_features[mask, 0:4], node_features[mask, 0:4]], dim=1)
+
+        if "edge_features" in self.hparams and len(self.hparams) != 0:
+            edge_attr = torch.stack(
+                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
+            ).float()
+        else:
+            edge_attr = None
+        output = self(node_features, edge_index, edge_attr)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         self.log(
@@ -296,7 +311,20 @@ class EdgeClassifierStage(LightningModule):
             )
 
     def shared_evaluation(self, batch, batch_idx):
-        output = self(batch)
+        node_features = torch.stack(
+            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
+        edge_index = batch.edge_index
+        # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
+        # mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
+        # node_features[mask] = torch.cat([node_features[mask, 0:4], node_features[mask, 0:4], node_features[mask, 0:4]], dim=1)
+        if "edge_features" in self.hparams and len(self.hparams) != 0:
+            edge_attr = torch.stack(
+                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
+            ).float()
+        else:
+            edge_attr = None
+        output = self(node_features, edge_index, edge_attr)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         scores = torch.sigmoid(output)
