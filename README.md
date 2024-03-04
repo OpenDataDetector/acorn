@@ -75,7 +75,7 @@ pip install git+https://github.com/xju2/FRNN.git
 ```bash
 error: command /usr/bin/gcc failed with exit code 1 
 ```
-**It might be necessary go into the installation script of FRNN and change the cpp flag from c++14 to c++17**
+**It might be necessary to go into the installation script of FRNN and change the cpp flag from c++14 to c++17**
 
 -----
 
