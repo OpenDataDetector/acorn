@@ -19,3 +19,4 @@
 run/
 *local*
 build/
+**.ipynb_checkpoints**
