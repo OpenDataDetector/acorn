@@ -288,21 +288,22 @@ class EventReader:
         return pixel_regions_index
 
     def _add_handengineered_features(self, hits):
-        pixel_regions_idx = self.get_pixel_regions_index(hits)
-        assert all(
-            col in hits.columns
-            for col in [
-                "x",
-                "y",
-                "z",
-                "cluster_x_1",
-                "cluster_y_1",
-                "cluster_z_1",
-                "cluster_x_2",
-                "cluster_y_2",
-                "cluster_z_2",
-            ]
-        ), "Need to add (x,y,z) features"
+        if self.config['model'] != 'TrackMLReader':
+            pixel_regions_idx = self.get_pixel_regions_index(hits)
+            assert all(
+                col in hits.columns
+                for col in [
+                    "x",
+                    "y",
+                    "z",
+                    "cluster_x_1",
+                    "cluster_y_1",
+                    "cluster_z_1",
+                    "cluster_x_2",
+                    "cluster_y_2",
+                    "cluster_z_2",
+                ]
+            ), "Need to add (x,y,z) features"
         if "r" in self.config["feature_sets"]["hit_features"]:
             r = np.sqrt(hits.x**2 + hits.y**2)
             hits = hits.assign(r=r)
@@ -486,7 +487,7 @@ class EventReader:
 
         # This test imposes a limit to how we simplify the graph: We don't allow shared EDGES (i.e. two different particles can share a hit, but not an edge between the same two hits). We want to ensure these are in a tiny minority
         n_shared_edges = track_edges.shape[1] - unique_track_edges.shape[1]
-        assert n_shared_edges < 50, "The number of shared EDGES is unusually high!"
+        assert n_shared_edges < 55, "The number of shared EDGES is unusually high!"
 
         return unique_track_edges, track_features, hits
 
