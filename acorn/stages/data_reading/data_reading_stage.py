@@ -288,7 +288,7 @@ class EventReader:
         return pixel_regions_index
 
     def _add_handengineered_features(self, hits):
-        if self.config['model'] != 'TrackMLReader':
+        if self.config["model"] != "TrackMLReader":
             pixel_regions_idx = self.get_pixel_regions_index(hits)
             assert all(
                 col in hits.columns
