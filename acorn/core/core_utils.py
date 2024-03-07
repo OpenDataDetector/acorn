@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 
 import torch
+import torch.nn as nn
 import logging
 
 try:
@@ -28,7 +29,9 @@ from pytorch_lightning.callbacks import ModelCheckpoint
 
 from acorn import stages
 from acorn.stages import *  # noqa
-from pytorch_lightning.strategies.ddp import DDPStrategy
+
+# from pytorch_lightning.strategies.ddp import DDPStrategy
+from pytorch_lightning.strategies import FSDPStrategy
 from pytorch_lightning.loggers import CSVLogger
 from pytorch_lightning.loggers.wandb import WandbLogger
 
@@ -152,7 +155,7 @@ def get_trainer(config, default_root_dir):
         save_last=True,
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
-
+    layers = {nn.Linear, nn.BatchNorm1d}
     return Trainer(
         accelerator=accelerator,
         devices=devices,
@@ -161,7 +164,14 @@ def get_trainer(config, default_root_dir):
         callbacks=[checkpoint_callback],
         logger=logger,
         precision=config.get("precision", 32),
-        strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
+        # strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
+        strategy=FSDPStrategy(
+            auto_wrap_policy=layers,
+            activation_checkpointing_policy=layers,
+            sharding_strategy="FULL_SHARD",
+            cpu_offload=True,
+            # limit_all_gathers=True,
+        ),
         default_root_dir=default_root_dir,
     )
 
