@@ -15,7 +15,6 @@
 # 3rd party imports
 import os
 import logging
-import uproot
 import pandas as pd
 import numpy as np
 import torch
@@ -47,6 +46,23 @@ class PyModuleMap(GraphConstructionStage):
         else:
             self.device = "cpu"
 
+        # Logging config
+        self.log = logging.getLogger("PyModuleMap")
+        log_level = (
+            self.hparams["log_level"].upper()
+            if "log_level" in self.hparams
+            else "WARNING"
+        )
+
+        if log_level == "WARNING":
+            self.log.setLevel(logging.WARNING)
+        elif log_level == "INFO":
+            self.log.setLevel(logging.INFO)
+        elif log_level == "DEBUG":
+            self.log.setLevel(logging.DEBUG)
+        else:
+            raise ValueError(f"Unknown logging level {log_level}")
+
     def to(self, device):
         return self
 
@@ -57,11 +73,13 @@ class PyModuleMap(GraphConstructionStage):
 
         module_map_filename = self.hparams["module_map_path"]
 
-        logging.info(f"Loading module map from {module_map_filename}")
+        self.log.info(f"Loading module map from {module_map_filename}")
 
-        if module_map_filename.endswith('.root'):
+        if module_map_filename.endswith(".root"):
             self.MM = utils.load_module_map_uproot(self.hparams["module_map_path"])
-        elif module_map_filename.endswith('.csv') or module_map_filename.endswith('.txt'):
+        elif module_map_filename.endswith(".csv") or module_map_filename.endswith(
+            ".txt"
+        ):
             names = [
                 "mid_1",
                 "mid_2",
@@ -95,7 +113,9 @@ class PyModuleMap(GraphConstructionStage):
                 delim_whitespace=True,
             )
         else:
-            raise ValueError("Unsupported module map file extension, should be .root, .txt or .csv")
+            raise ValueError(
+                "Unsupported module map file extension, should be .root, .txt or .csv"
+            )
 
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features(self.MM)
 
@@ -111,12 +131,13 @@ class PyModuleMap(GraphConstructionStage):
         self.load_module_map()
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
-        logging.info(f"Building graphs for {data_name}")
+        self.log.info(f"Building graphs for {data_name}")
 
         for graph, _, truth in tqdm(dataset):
             if graph is None:
                 continue
             if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
+                print(f"Graph {graph.event_id} already exists, skipping...")
                 continue
 
             graph = self.build_graph(graph, truth)
