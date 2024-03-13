@@ -15,6 +15,7 @@
 # 3rd party imports
 import os
 import logging
+import uproot
 import pandas as pd
 import numpy as np
 import torch
@@ -54,38 +55,48 @@ class PyModuleMap(GraphConstructionStage):
         Load in the module map dataframe. Should be in CSV format.
         """
 
-        names = [
-            "mid_1",
-            "mid_2",
-            "mid_3",
-            "occurence",
-            "z0max_12",
-            "z0min_12",
-            "dphimax_12",
-            "dphimin_12",
-            "phiSlopemax_12",
-            "phiSlopemin_12",
-            "detamax_12",
-            "detamin_12",
-            "z0max_23",
-            "z0min_23",
-            "dphimax_23",
-            "dphimin_23",
-            "phiSlopemax_23",
-            "phiSlopemin_23",
-            "detamax_23",
-            "detamin_23",
-            "diff_dzdr_max",
-            "diff_dzdr_min",
-            "diff_dydx_max",
-            "diff_dydx_min",
-        ]
-        self.MM = pd.read_csv(
-            self.hparams["module_map_path"],
-            names=names,
-            header=None,
-            delim_whitespace=True,
-        )
+        module_map_filename = self.hparams["module_map_path"]
+
+        logging.info(f"Loading module map from {module_map_filename}")
+
+        if module_map_filename.endswith('.root'):
+            self.MM = utils.load_module_map_uproot(self.hparams["module_map_path"])
+        elif module_map_filename.endswith('.csv') or module_map_filename.endswith('.txt'):
+            names = [
+                "mid_1",
+                "mid_2",
+                "mid_3",
+                "occurence",
+                "z0max_12",
+                "z0min_12",
+                "dphimax_12",
+                "dphimin_12",
+                "phiSlopemax_12",
+                "phiSlopemin_12",
+                "detamax_12",
+                "detamin_12",
+                "z0max_23",
+                "z0min_23",
+                "dphimax_23",
+                "dphimin_23",
+                "phiSlopemax_23",
+                "phiSlopemin_23",
+                "detamax_23",
+                "detamin_23",
+                "diff_dzdr_max",
+                "diff_dzdr_min",
+                "diff_dydx_max",
+                "diff_dydx_min",
+            ]
+            self.MM = pd.read_csv(
+                self.hparams["module_map_path"],
+                names=names,
+                header=None,
+                delim_whitespace=True,
+            )
+        else:
+            raise ValueError("Unsupported module map file extension, should be .root, .txt or .csv")
+
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features(self.MM)
 
         if self.gpu_available:
