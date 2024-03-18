@@ -80,11 +80,6 @@ class FilterMixin:
 
         return sample_hard_negatives, sample_easy_negatives
     
-    def stack_x(self, batch):
-        return torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).to(self.dtype)
-    
     def memory_robust_eval(self, node_features, edge_index):
         """
         A recursive function that splits the batch into smaller batches and evaluates them one by one. If there is a memory error, it splits the batch in half and tries again.
@@ -163,7 +158,7 @@ class Filter(EdgeClassifierStage, FilterMixin):
         return output.squeeze(-1)
 
     def training_step(self, batch, batch_idx):
-        node_features = self.stack_x(batch)
+        node_features = batch.input_node_features
         if self.hparams["ratio"] not in [0, None]:
             with torch.no_grad():
                 no_grad_scores = torch.sigmoid(self.memory_robust_eval(node_features, batch.edge_index))
@@ -200,7 +195,7 @@ class Filter(EdgeClassifierStage, FilterMixin):
         return loss
 
     def shared_evaluation(self, batch, batch_idx):
-        output = self.memory_robust_eval(self.stack_x(batch), batch.edge_index)
+        output = self.memory_robust_eval(batch.input_node_features, batch.edge_index)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         scores = torch.sigmoid(output)
@@ -254,7 +249,7 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
         return output.squeeze(-1)
 
     def training_step(self, batch, batch_idx):
-        x = self.stack_x(batch)
+        x = batch.input_node_features
         if self.hparams["ratio"] not in [0, None]:
             with torch.no_grad():
                 z = self.gnn(x, batch.adj_t)
@@ -275,7 +270,7 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
         return loss
 
     def shared_evaluation(self, batch, batch_idx):
-        z = self.gnn(self.stack_x(batch), batch.adj_t)
+        z = self.gnn(batch.input_node_features, batch.adj_t)
         output = self.memory_robust_eval(z, batch.edge_index)
         loss, pos_loss, neg_loss = self.loss_function(
             output, batch, self.hparams.get("loss_balance")

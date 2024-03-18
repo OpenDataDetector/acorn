@@ -210,29 +210,7 @@ class EdgeClassifierStage(LightningModule):
         ):
             return None
 
-        node_features = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
-        edge_index = batch.edge_index
-        if len(node_features) == 9:
-            # Same features on the 3 channels in the STRIP ENDCAP
-            mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
-            node_features[mask] = torch.cat(
-                [
-                    node_features[mask, 0:4],
-                    node_features[mask, 0:4],
-                    node_features[mask, 0:4],
-                ],
-                dim=1,
-            )
-
-        if "edge_features" in self.hparams and len(self.hparams) != 0:
-            edge_attr = torch.stack(
-                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
-            ).float()
-        else:
-            edge_attr = None
-        output = self(node_features, edge_index, edge_attr)
+        output = self(batch.input_node_features, batch.edge_index, batch.edge_attr)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         self.log(
@@ -319,29 +297,8 @@ class EdgeClassifierStage(LightningModule):
             )
 
     def shared_evaluation(self, batch, batch_idx):
-        node_features = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
-        edge_index = batch.edge_index
-        if len(node_features) == 9:
-            # Same features on the 3 channels in the STRIP ENDCAP
-            mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
-            node_features[mask] = torch.cat(
-                [
-                    node_features[mask, 0:4],
-                    node_features[mask, 0:4],
-                    node_features[mask, 0:4],
-                ],
-                dim=1,
-            )
 
-        if "edge_features" in self.hparams and len(self.hparams) != 0:
-            edge_attr = torch.stack(
-                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
-            ).float()
-        else:
-            edge_attr = None
-        output = self(node_features, edge_index, edge_attr)
+        output = self(batch.input_node_features, batch.edge_index, batch.edge_attr)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         scores = torch.sigmoid(output)
@@ -640,7 +597,30 @@ class GraphDataset(Dataset):
         if self.transform is not None:
             event = self.transform(event)
 
-        # return (event, event_path) if self.stage == "predict" else event
+        # add stacked node features as inputs to GNN and other models
+        event.input_node_features = torch.stack(
+            [event[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
+        # in case of dealing with heterogeneous data: pixel vs strip detector.
+        if len(event.input_node_features) == 9:
+            # Same features on the 3 channels in the STRIP ENDCAP
+            mask = torch.logical_or(event.region == 2, event.region == 6).reshape(-1)
+            event.input_node_features[mask] = torch.cat(
+                [
+                    event.input_node_features[mask, 0:4],
+                    event.input_node_features[mask, 0:4],
+                    event.input_node_features[mask, 0:4],
+                ],
+                dim=1,
+            )
+        event.edge_attr = (
+            None
+            if "edge_features" not in self.hparams
+            else torch.stack(
+                [event[feature] for feature in self.hparams["edge_features"]], dim=-1
+            ).float()
+        )
+
         return event
 
     def preprocess_event(self, event):
