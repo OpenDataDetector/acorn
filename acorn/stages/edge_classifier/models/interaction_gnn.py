@@ -421,6 +421,7 @@ class InteractionGNN2(EdgeClassifierStage):
         self.params["edge_net_recurrent"] = hparams.get("edge_net_recurrent", True)
         self.n_graph_iters: int = hparams.get("n_graph_iters", 8)
         self.in_out_diff_agg: bool = hparams.get("in_out_diff_agg", True)
+        self.ckpting_reentrant: bool = hparams.get("ckpting_reentrant", False)
 
         if hparams["concat"]:
             if hparams["in_out_diff_agg"]:
@@ -622,15 +623,14 @@ class InteractionGNN2(EdgeClassifierStage):
     ):
         src, dst = edge_index
         x.requires_grad = True
-        # see the notes: https://pytorch.org/docs/stable/checkpoint.html
-        use_reentrant = True
+
         if edge_attr is not None:
             edge_attr.requires_grad = True
 
         # Encode nodes and edges features into latent spaces
-        x = checkpoint(self.node_encoder, x, use_reentrant=use_reentrant)
+        x = checkpoint(self.node_encoder, x, use_reentrant=self.ckpting_reentrant)
         if edge_attr is not None:
-            e = checkpoint(self.edge_encoder, edge_attr, use_reentrant=use_reentrant)
+            e = checkpoint(self.edge_encoder, edge_attr, use_reentrant=self.ckpting_reentrant)
         else:
             e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
 
