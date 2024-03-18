@@ -79,6 +79,49 @@ class FilterMixin:
             ]
 
         return sample_hard_negatives, sample_easy_negatives
+    
+    def stack_x(self, batch):
+        return torch.stack(
+            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).to(self.dtype)
+    
+    def memory_robust_eval(self, node_features, edge_index):
+        """
+        A recursive function that splits the batch into smaller batches and evaluates them one by one. If there is a memory error, it splits the batch in half and tries again.
+        """
+        n = 1
+        if hasattr(self, "cached_n"):
+            n = self.cached_n
+
+        while n <= 128:
+            try:
+                output = self.split_batch(node_features, edge_index, n)
+                self.cached_n = n
+                return output
+            except RuntimeError as e:
+                if "out of memory" in str(e):
+                    n *= 2
+                else:
+                    raise e
+
+        raise RuntimeError("Splitting into 128 parts was not enough")
+    
+    def split_batch(self, x, edge_index, n):
+        """Splitting inputs into batches for evaluation. This is a workaround for GPU memory constraints.
+
+        Warning: This function assumes the model's network is `self.net`. 
+        If you are using a different network, you will need to override this function.
+        """
+        if hasattr(torch.cuda, "empty_cache"):
+            torch.cuda.empty_cache()
+
+        outputs = []
+        for subset in torch.tensor_split(edge_index, n, dim=1):
+            outputs.append(
+                self.net(torch.cat([x[subset[0]], x[subset[1]]], dim=-1)).squeeze(-1)
+            )
+
+        return torch.cat(outputs)
 
 
 class Filter(EdgeClassifierStage, FilterMixin):
@@ -112,22 +155,21 @@ class Filter(EdgeClassifierStage, FilterMixin):
             track_running_stats=hparams["track_running_stats"],
         )
 
-    def forward(self, batch):
-        x = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
+    def forward(self, node_features: torch.Tensor,
+                edge_index: torch.Tensor) -> torch.Tensor:
         output = self.net(
-            torch.cat([x[batch.edge_index[0]], x[batch.edge_index[1]]], dim=-1)
+            torch.cat([node_features[edge_index[0]], node_features[edge_index[1]]], dim=-1)
         )
         return output.squeeze(-1)
 
     def training_step(self, batch, batch_idx):
+        node_features = self.stack_x(batch)
         if self.hparams["ratio"] not in [0, None]:
             with torch.no_grad():
-                no_grad_scores = torch.sigmoid(self.memory_robust_eval(batch))
+                no_grad_scores = torch.sigmoid(self.memory_robust_eval(node_features, batch.edge_index))
                 batch = self.subsample(batch, no_grad_scores, self.hparams["ratio"])
 
-        output = self.memory_robust_eval(batch)
+        output = self.memory_robust_eval(node_features, batch.edge_index)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         self.log(
@@ -158,7 +200,7 @@ class Filter(EdgeClassifierStage, FilterMixin):
         return loss
 
     def shared_evaluation(self, batch, batch_idx):
-        output = self.memory_robust_eval(batch)
+        output = self.memory_robust_eval(self.stack_x(batch), batch.edge_index)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         scores = torch.sigmoid(output)
@@ -175,41 +217,6 @@ class Filter(EdgeClassifierStage, FilterMixin):
             "neg_loss": neg_loss,
             "batch": batch,
         }
-
-    def memory_robust_eval(self, batch):
-        """
-        A recursive function that splits the batch into smaller batches and evaluates them one by one. If there is a memory error, it splits the batch in half and tries again.
-        """
-        n = 1
-        if hasattr(self, "cached_n"):
-            n = self.cached_n
-
-        while n <= 128:
-            try:
-                output = self.split_batch(batch, n)
-                self.cached_n = n
-                return output
-            except RuntimeError as e:
-                if "out of memory" in str(e):
-                    n *= 2
-                else:
-                    raise e
-
-        raise RuntimeError("Splitting into 128 parts was not enough")
-
-    def split_batch(self, batch, n):
-        warnings.warn(f"Splitting batch due to memory error in {n} parts")
-        if hasattr(torch.cuda, "empty_cache"):
-            torch.cuda.empty_cache()
-
-        outputs = []
-        for edge_index in torch.tensor_split(batch.edge_index, n, dim=1):
-            subbatch = batch.clone()
-            subbatch.edge_index = edge_index.clone()
-            outputs.append(self(subbatch))
-            del subbatch
-
-        return torch.cat(outputs)
 
 
 class GNNFilter(EdgeClassifierStage, FilterMixin):
@@ -241,19 +248,14 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
 
         self.gnn = GCNEncoder(self.hparams["gnn_config"])
 
-    def stack_x(self, batch):
-        return torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).to(self.dtype)
-
     def forward(self, x, edge_index, adj_t):
         x = self.gnn(x, adj_t)
         output = self.net(torch.cat([x[edge_index[0]], x[edge_index[1]]], dim=-1))
         return output.squeeze(-1)
 
     def training_step(self, batch, batch_idx):
+        x = self.stack_x(batch)
         if self.hparams["ratio"] not in [0, None]:
-            x = self.stack_x(batch)
             with torch.no_grad():
                 z = self.gnn(x, batch.adj_t)
                 no_grad_output = self.memory_robust_eval(z, batch.edge_index)
@@ -261,9 +263,6 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
                     batch, torch.sigmoid(no_grad_output), self.hparams["ratio"]
                 )
 
-            # batch.requires_grad_(*self.hparams['node_features'])
-
-        x = self.stack_x(batch)
         output = self(x, batch.edge_index, batch.adj_t)
         loss, pos_loss, neg_loss = self.loss_function(
             output, batch, self.hparams.get("loss_balance")
@@ -274,37 +273,6 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
         self.log("train_neg_loss", neg_loss, on_step=False, on_epoch=True, batch_size=1)
 
         return loss
-
-    def memory_robust_eval(self, x, edge_index):
-        n = 1
-        if hasattr(self, "cached_n"):
-            n = self.cached_n
-
-        while n <= 128:
-            try:
-                output = self.split_batch(x, edge_index, n)
-                self.cached_n = n
-                return output
-            except RuntimeError as e:
-                if "out of memory" in str(e):
-                    n *= 2
-                else:
-                    raise e
-
-        raise RuntimeError("Splitting into 128 parts was not enough")
-
-    def split_batch(self, x, edge_index, n):
-        # warnings.warn(f"Splitting batch due to memory error in {n} parts")
-        if hasattr(torch.cuda, "empty_cache"):
-            torch.cuda.empty_cache()
-
-        outputs = []
-        for subset in torch.tensor_split(edge_index, n, dim=1):
-            outputs.append(
-                self.net(torch.cat([x[subset[0]], x[subset[1]]], dim=-1)).squeeze(-1)
-            )
-
-        return torch.cat(outputs)
 
     def shared_evaluation(self, batch, batch_idx):
         z = self.gnn(self.stack_x(batch), batch.adj_t)
