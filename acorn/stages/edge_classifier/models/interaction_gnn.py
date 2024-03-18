@@ -36,7 +36,6 @@ from typing import Dict, Tuple
 
 
 class InteractionGNN(EdgeClassifierStage):
-
     """
     An interaction network class
     """
@@ -631,7 +630,9 @@ class InteractionGNN2(EdgeClassifierStage):
         # Encode nodes and edges features into latent spaces
         x = checkpoint(self.node_encoder, x, use_reentrant=self.ckpting_reentrant)
         if edge_attr is not None:
-            e = checkpoint(self.edge_encoder, edge_attr, use_reentrant=self.ckpting_reentrant)
+            e = checkpoint(
+                self.edge_encoder, edge_attr, use_reentrant=self.ckpting_reentrant
+            )
         else:
             e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
 

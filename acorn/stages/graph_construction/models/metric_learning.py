@@ -511,9 +511,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         TODO: Make this more readable
         """
 
-        event.edge_index[
-            :, event.edge_index[0] > event.edge_index[1]
-        ] = event.edge_index[:, event.edge_index[0] > event.edge_index[1]].flip(0)
+        event.edge_index[:, event.edge_index[0] > event.edge_index[1]] = (
+            event.edge_index[:, event.edge_index[0] > event.edge_index[1]].flip(0)
+        )
         event.edge_index, edge_inverse = event.edge_index.unique(
             return_inverse=True, dim=-1
         )

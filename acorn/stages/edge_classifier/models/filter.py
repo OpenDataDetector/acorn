@@ -79,7 +79,7 @@ class FilterMixin:
             ]
 
         return sample_hard_negatives, sample_easy_negatives
-    
+
     def memory_robust_eval(self, node_features, edge_index):
         """
         A recursive function that splits the batch into smaller batches and evaluates them one by one. If there is a memory error, it splits the batch in half and tries again.
@@ -100,11 +100,11 @@ class FilterMixin:
                     raise e
 
         raise RuntimeError("Splitting into 128 parts was not enough")
-    
+
     def split_batch(self, x, edge_index, n):
         """Splitting inputs into batches for evaluation. This is a workaround for GPU memory constraints.
 
-        Warning: This function assumes the model's network is `self.net`. 
+        Warning: This function assumes the model's network is `self.net`.
         If you are using a different network, you will need to override this function.
         """
         if hasattr(torch.cuda, "empty_cache"):
@@ -120,7 +120,6 @@ class FilterMixin:
 
 
 class Filter(EdgeClassifierStage, FilterMixin):
-
     """
     An interaction network class
     """
@@ -150,10 +149,13 @@ class Filter(EdgeClassifierStage, FilterMixin):
             track_running_stats=hparams["track_running_stats"],
         )
 
-    def forward(self, node_features: torch.Tensor,
-                edge_index: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, node_features: torch.Tensor, edge_index: torch.Tensor
+    ) -> torch.Tensor:
         output = self.net(
-            torch.cat([node_features[edge_index[0]], node_features[edge_index[1]]], dim=-1)
+            torch.cat(
+                [node_features[edge_index[0]], node_features[edge_index[1]]], dim=-1
+            )
         )
         return output.squeeze(-1)
 
@@ -161,7 +163,9 @@ class Filter(EdgeClassifierStage, FilterMixin):
         node_features = batch.input_node_features
         if self.hparams["ratio"] not in [0, None]:
             with torch.no_grad():
-                no_grad_scores = torch.sigmoid(self.memory_robust_eval(node_features, batch.edge_index))
+                no_grad_scores = torch.sigmoid(
+                    self.memory_robust_eval(node_features, batch.edge_index)
+                )
                 batch = self.subsample(batch, no_grad_scores, self.hparams["ratio"])
 
         output = self.memory_robust_eval(node_features, batch.edge_index)
