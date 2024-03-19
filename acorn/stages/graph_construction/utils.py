@@ -35,8 +35,8 @@ def get_weight_mask(event, edges, weight_conditions, true_edges=None, truth_map=
     graph_mask = torch.ones_like(edges[0], dtype=torch.bool)
 
     for condition_key, condition_val in weight_conditions.items():
-        assert (
-            condition_key in get_pyg_data_keys(event)
+        assert condition_key in get_pyg_data_keys(
+            event
         ), f"Condition key {condition_key} not found in event keys {get_pyg_data_keys(event)}"
         condition_lambda = get_condition_lambda(condition_key, condition_val)
         value_mask = condition_lambda(event)
@@ -118,8 +118,8 @@ def handle_hard_cuts(event, hard_cuts_config):
     true_track_mask = torch.ones_like(event.truth_map, dtype=torch.bool)
 
     for condition_key, condition_val in hard_cuts_config.items():
-        assert (
-            condition_key in get_pyg_data_keys(event)
+        assert condition_key in get_pyg_data_keys(
+            event
         ), f"Condition key {condition_key} not found in event keys {get_pyg_data_keys(event)}"
         condition_lambda = get_condition_lambda(condition_key, condition_val)
         value_mask = condition_lambda(event)
