@@ -9,7 +9,8 @@ As of writing, 2024/02/27, it supports the following models:
 * InteractionGNN2
 """
 
-from typing import Optional
+from __future__ import annotations
+
 from pathlib import Path
 
 import yaml
@@ -30,7 +31,7 @@ def model_save(
     model_name: str,
     checkpoint_path: str,
     output_path: str,
-    tag_name: Optional[str] = None,
+    tag_name: str | None = None,
 ):
     lightning_model = getattr(getattr(stages, stage_name), model_name)
     if not issubclass(lightning_model, LightningModule):

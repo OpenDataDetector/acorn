@@ -297,7 +297,6 @@ class EdgeClassifierStage(LightningModule):
             )
 
     def shared_evaluation(self, batch, batch_idx):
-
         output = self(batch.input_node_features, batch.edge_index, batch.edge_attr)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
@@ -473,9 +472,10 @@ class EdgeClassifierStage(LightningModule):
 
         datatype = dataset.data_name
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
-        event_id = (
-            event.event_id[0] if isinstance(event.event_id, list) else event.event_id
-        )
+        event_id = event.event_id
+        while isinstance(event_id, list):
+            event_id = event_id[0]
+        event_id = event_id.replace("'", "")
         torch.save(
             event.cpu(),
             os.path.join(self.hparams["stage_dir"], datatype, f"event{event_id}.pyg"),
