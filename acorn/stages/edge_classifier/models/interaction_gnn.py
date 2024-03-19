@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from __future__ import annotations
 from functools import partial
 import warnings
 import torch
@@ -32,7 +31,7 @@ from .gnn_submodule.updater import (
 from .gnn_submodule.igcn import InteractionConv, InteractionConv2
 from .gnn_submodule.decoder import HeteroEdgeDecoder
 from itertools import product, combinations_with_replacement
-from typing import Dict, Tuple
+from typing import Dict, Tuple, Optional
 
 
 class InteractionGNN(EdgeClassifierStage):
@@ -199,7 +198,7 @@ class InteractionGNN(EdgeClassifierStage):
         self,
         x: torch.Tensor,
         edge_index: torch.Tensor,
-        edge_attr: torch.Tensor | None = None,
+        edge_attr: Optional[torch.Tensor] = None,
     ):
         start, end = edge_index[0], edge_index[1]
         if "undirected" in self.hparams and self.hparams["undirected"]:
@@ -330,7 +329,7 @@ class InteractionGNNWithPyG(EdgeClassifierStage):
         self,
         x: torch.Tensor,
         edge_index: torch.Tensor,
-        edge_attr: torch.Tensor | None = None,
+        edge_attr: Optional[torch.Tensor] = None,
     ):
         # if undirected, extend the edge index to include the inverse graph
         if "undirected" in self.hparams and self.hparams["undirected"]:
@@ -555,7 +554,7 @@ class InteractionGNN2(EdgeClassifierStage):
         self,
         node_features: torch.Tensor,
         edge_index: torch.Tensor,
-        edge_attr: torch.Tensor | None = None,
+        edge_attr: Optional[torch.Tensor] = None,
     ):
         if self.params["checkpointing"] and self.training:
             return self.forward_with_checkpoint(node_features, edge_index, edge_attr)
@@ -567,7 +566,7 @@ class InteractionGNN2(EdgeClassifierStage):
         self,
         x: torch.Tensor,
         edge_index: torch.Tensor,
-        edge_attr: torch.Tensor | None = None,
+        edge_attr: Optional[torch.Tensor] = None,
     ):
         src, dst = edge_index[0], edge_index[1]
         x = self.node_encoder(x)
@@ -619,7 +618,7 @@ class InteractionGNN2(EdgeClassifierStage):
         self,
         x: torch.Tensor,
         edge_index: torch.Tensor,
-        edge_attr: torch.Tensor | None = None,
+        edge_attr: Optional[torch.Tensor] = None,
     ):
         src, dst = edge_index
         x.requires_grad = True
