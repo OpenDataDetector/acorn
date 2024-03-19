@@ -13,18 +13,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import yaml
 import torch
-
-torch.use_deterministic_algorithms(True)
-
+import yaml
+from pytorch_lightning import LightningModule
 
 from acorn import stages
-from acorn.stages import *  # noqa
-
-from pytorch_lightning import LightningModule
 from acorn.core.core_utils import find_latest_checkpoint
+from acorn.stages import * # noqa: F403
 
+torch.use_deterministic_algorithms(True)
 
 def model_save(
     stage_name: str,
