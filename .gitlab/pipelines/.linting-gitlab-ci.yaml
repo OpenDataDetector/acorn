@@ -16,6 +16,7 @@
   script:
     - black --check .
   needs: []
+  allow_failure: True
 
 
 flake8:

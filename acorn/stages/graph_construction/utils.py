@@ -99,9 +99,9 @@ def handle_weighting(
 
     # Set the default value of weights, which is to mask (weight=0), which will be overwritten if specified in the config
     weights = torch.zeros_like(pred_edges[0], dtype=torch.float)
-    weights[truth == 0] = (
-        1.0  # Default to 1.0 for negative edges - can overwritten in config
-    )
+    weights[
+        truth == 0
+    ] = 1.0  # Default to 1.0 for negative edges - can overwritten in config
 
     for weight_spec in weighting_config:
         weight_val = weight_spec["weight"]
