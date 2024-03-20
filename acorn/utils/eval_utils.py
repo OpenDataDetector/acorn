@@ -83,7 +83,7 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
             err,
             xlabel,
             plot_config["title"],
-            plot_config.get("ylim", [0.9, 1.04]),
+            plot_config.get("ylim", [0.7, 1.04]),
             "Efficiency",
             logx=logx,
         )
@@ -227,7 +227,7 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
             err,
             xlabel,
             plot_config["title"],
-            plot_config.get("ylim", [0.9, 1.04]),
+            plot_config.get("ylim", [0.7, 1.04]),
             "Efficiency",
             logx=logx,
         )

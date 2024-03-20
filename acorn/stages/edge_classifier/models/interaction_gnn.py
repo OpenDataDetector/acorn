@@ -30,6 +30,8 @@ from brevitas.quant.solver.trunc import TruncQuantSolver
 from brevitas.inject import ExtendedInjector
 from brevitas.inject.enum import ScalingImplType, StatsOp, RestrictValueType
 from torch.quantization import QuantStub, DeQuantStub
+import torch.nn.utils.prune as prune
+
 
 
 
@@ -687,6 +689,10 @@ class InteractionGNN2Quantized(EdgeClassifierStage):
 
     def __init__(self, hparams):
         super().__init__(hparams)
+        self.last_pruned = -1
+        self.val_loss = []
+        self.pruned = 0
+
 
         hparams["batchnorm"] = (
             False if "batchnorm" not in hparams else hparams["batchnorm"]
@@ -710,8 +716,8 @@ class InteractionGNN2Quantized(EdgeClassifierStage):
         # Define the dataset to be used, if not using the default
         self.save_hyperparameters(hparams)
 
-        # self.setup_layer_sizes()
-        self.quant = QuantStub()
+        #self.setup_layer_sizes()
+        #self.quant = QuantStub()
 
         if hparams["concat"]:
             if hparams["in_out_diff_agg"]:

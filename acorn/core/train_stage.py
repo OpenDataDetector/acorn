@@ -29,7 +29,15 @@ try:
 except ImportError:
     wandb = None
 
+import torch.nn.utils.prune as prune
 from pytorch_lightning import LightningModule
+from pytorch_lightning.callbacks import ModelPruning
+
+from brevitas.nn import QuantLinear
+import torch.onnx
+#from .core_utils import onnx_export
+
+
 
 from .core_utils import str_to_class, get_trainer, get_stage_module
 
@@ -91,22 +99,81 @@ def train(config_file, checkpoint=None, sweep=False, checkpoint_resume_dir=None)
         )
     else:
         stage_module = stage_module_class(config)
+        
         stage_module.setup(stage="fit")
         stage_module.train()
-
-
-def lightning_train(
-    config, stage_module_class, checkpoint=None, checkpoint_resume_dir=None
-):
+##########################
+        
+def lightning_train(config, stage_module_class, checkpoint=None, checkpoint_resume_dir=None):
+    global stage_module, trainer
     stage_module, ckpt_config, default_root_dir = get_stage_module(
         config,
         stage_module_class,
         checkpoint_path=checkpoint,
         checkpoint_resume_dir=checkpoint_resume_dir,
     )
+
     trainer = get_trainer(config, default_root_dir)
+
+    if config.get("pruning_allow", False):
+        parameters_to_prune = [
+            (module, "weight")
+            for name, module in stage_module.named_modules()
+            if isinstance(module, QuantLinear)
+        ]
+
+        pruning_callback = ModelPruning(
+            pruning_fn="l1_unstructured",
+            parameters_to_prune=parameters_to_prune,
+            amount=config["pruning_amount"],
+            apply_pruning=apply_pruning,
+        )
+
+        trainer.callbacks.append(pruning_callback)
+
     trainer.fit(stage_module)
 
+    # Count pruned and unpruned parameters
+    total_parameters = 0
+    pruned_parameters = 0
 
+    for name, param in stage_module.named_parameters():
+        total_parameters += param.numel()
+        if 'weight' in name:  # Check if the parameter is a weight tensor
+            pruned_parameters += (param == 0).sum().item()
+
+    unpruned_parameters = total_parameters - pruned_parameters
+    pruning_percentage = (pruned_parameters / total_parameters) * 100
+
+    print(f"Total parameters: {total_parameters}")
+    print(f"Pruned parameters: {pruned_parameters}")
+    print(f"Unpruned parameters: {unpruned_parameters}")
+    print(f"Pruning Percentage: {pruning_percentage:.2f}%")
+
+def apply_pruning(epoch):
+    val_loss = trainer.callback_metrics["val_loss"].cpu().numpy()
+
+    # Check for the pruning condition if the number of prunings is greater than or equal to 9
+    # OR if the validation loss is less than 0.0020 (for 1K_48_qat_6: 0.0009836)
+    if (stage_module.pruned >= 9 and (epoch - stage_module.last_pruned > 50)) or (val_loss < 0.00211): #0.0021
+        stage_module.last_pruned = epoch
+        stage_module.pruned += 1
+        stage_module.log("pruned", stage_module.pruned)
+        print("Pruning at epoch", epoch)
+        print("Validation Loss:", val_loss.item())
+
+        # Print efficiency and total purity
+        if 'eff' in trainer.callback_metrics and 'total_pur' in trainer.callback_metrics:
+            efficiency = trainer.callback_metrics['eff']
+            total_purity = trainer.callback_metrics['total_pur']
+            print(f"Efficiency: {efficiency:.4f}, Total Purity: {total_purity:.4f}")
+
+        return True
+
+    return False
+
+
+
+########################
 if __name__ == "__main__":
     main()

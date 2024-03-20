@@ -86,6 +86,42 @@ def lightning_infer(config, stage_module, checkpoint=None):
 
     stage_module = stage_module.load_from_checkpoint(checkpoint_path)
     stage_module._hparams = {**stage_module._hparams, **config}
+####check quantization###
+#    has_quantized_layer = any('quant' in name.lower() for name, _ in stage_module.named_modules())
+
+#    if has_quantized_layer:
+#        quantized_layer = [name for name, _ in stage_module.named_modules() if 'quant' in name.lower()]
+#        print("The model loaded from the checkpoint contains layers with 'quant' in their name.")
+#        for layer in quantized_layer:
+#            print(layer)
+#    else:
+#        print("The model loaded from the checkpoint does not contain layers with 'quant' in their name.")
+
+    # Count the total number of parameters in the loaded model
+
+    #total_nonzero_params = 0
+    #total_params = 0
+   # for name, param in stage_module.named_parameters():
+   #     if 'weight' in name:
+   #         total_nonzero_params += torch.sum(param != 0).item()
+   #         total_params += param.numel()
+
+   # print("Total number of parameters in the model:", total_params)
+   # print("Total number of non-zero parameters in the model:", total_nonzero_params)
+
+
+    total_params = sum(p.numel() for p in stage_module.parameters())
+    print("Total number of parameters in the model:", total_params)
+    total_nonzero_params = sum(k[k != 0].numel() for k in stage_module.parameters())
+    print("Total number of non-zero parameters in the model:", total_nonzero_params)
+
+    # Check if any parameter has a data type other than torch.float32 (indicating quantization)
+#    quantized_params = any(p.dtype != torch.float32 for p in stage_module.parameters())
+
+#    if quantized_params:
+#        print("The model loaded from the checkpoint has been quantized.")
+#    else:
+#        print("The model loaded from the checkpoint has not been quantized.")
 
     # setup stage
     stage_module.setup(stage="predict")

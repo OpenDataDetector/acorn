@@ -24,6 +24,16 @@ from brevitas.quant.solver.trunc import TruncQuantSolver
 from brevitas.inject import ExtendedInjector
 from brevitas.inject.enum import ScalingImplType, StatsOp, RestrictValueType
 from torch.quantization import QuantStub, DeQuantStub
+import torch.nn.utils.prune as prune
+import torch.onnx
+
+import brevitas.quant as quant
+from brevitas.quant_tensor import QuantTensor
+from brevitas.export import export_qonnx
+
+
+
+
 
 def make_mlp(
     input_size,
@@ -84,7 +94,7 @@ def make_mlp(
 def make_quantized_mlp(
     input_size,
     sizes,
-    hidden_activation="ReLU",
+    hidden_activation=None,
     output_activation=None,
     layer_norm=False,
     output_layer_norm=False,
@@ -92,11 +102,13 @@ def make_quantized_mlp(
     output_batch_norm=False,
     input_dropout=0,
     hidden_dropout=0,
+    width=6,
+    #prune_ratio=0.5,
     track_running_stats=False,
 ):
     """Construct an MLP with specified fully-connected layers."""
     if  hidden_activation == 'QuantReLU':
-        hidden_activation = QuantReLU
+        hidden_activation = QuantReLU(bit_width=width)
     else:
         hidden_activation = getattr(nn, hidden_activation)
     if output_activation is not None:
@@ -108,7 +120,7 @@ def make_quantized_mlp(
     for i in range(n_layers - 1):
         if i == 0 and input_dropout > 0:
             layers.append(nn.Dropout(input_dropout))
-        layers.append(QuantLinear(sizes[i], sizes[i + 1], bias=False, weight_bit_width=8))
+        layers.append(QuantLinear(sizes[i], sizes[i + 1], bias=True, weight_bit_width=width, bias_bit_width=width))
         if layer_norm:  # hidden_layer_norm
             layers.append(nn.LayerNorm(sizes[i + 1], elementwise_affine=False))
         if batch_norm:  # hidden_batch_norm
@@ -120,11 +132,13 @@ def make_quantized_mlp(
                     affine=True,
                 )  # TODO : Set BatchNorm and LayerNorm parameters in config file ?
             )
-        layers.append(hidden_activation())
+        layers.append(hidden_activation)
         if hidden_dropout > 0:
             layers.append(nn.Dropout(hidden_dropout))
     # Final layer
-    layers.append(QuantLinear(sizes[-2], sizes[-1], bias=False, weight_bit_width=8))
+    #final_linear_layer = QuantLinear(sizes[-2], sizes[-1], bias=True, weight_bit_width=width, bias_bit_width=width)
+    #layers.append(final_linear_layer)        
+    layers.append(QuantLinear(sizes[-2], sizes[-1], bias=True, weight_bit_width=width, bias_bit_width=width))
     if output_activation is not None:
         if output_layer_norm:
             layers.append(nn.LayerNorm(sizes[-1], elementwise_affine=False))
@@ -138,12 +152,14 @@ def make_quantized_mlp(
                 )  # TODO : Set BatchNorm and LayerNorm parameters in config file ?
             )
         layers.append(output_activation())
-    return nn.Sequential(*layers)
-
+    model = nn.Sequential(*layers)
+    return model
 
 def get_optimizers(parameters, hparams):
     """Get the optimizer and scheduler."""
     weight_decay = hparams.get("lr_weight_decay", 0.01)
+    l1_lambda = hparams.get("l1_lambda", 0.0)  # Adjust the value of L1 regularization strength
+
     optimizer = [
         torch.optim.AdamW(
             parameters,
@@ -154,6 +170,10 @@ def get_optimizers(parameters, hparams):
             weight_decay=weight_decay,
         )
     ]
+    # Adding L1 regularization to the optimizer
+    if l1_lambda > 0:
+        for param in parameters:
+            optimizer[0].add_param_group({"params": param, 'weight_decay': l1_lambda})
 
     if (
         "scheduler" not in hparams
