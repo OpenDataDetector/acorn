@@ -85,7 +85,15 @@ class PyModuleMap(GraphConstructionStage):
             names=names,
             header=None,
             delim_whitespace=True,
-        )
+        ).dropna()
+
+        # for column in self.MM.columns:
+        #     if self.MM[column].dtype == 'float64' or self.MM[column].dtype == 'object':
+        #         try:
+        #             self.MM[column] = self.MM[column].astype(float)
+        #         except ValueError:
+        #             pass  # This handles cases where conversion to float is not possible
+
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features(self.MM)
 
         if self.gpu_available:
@@ -308,16 +316,18 @@ class PyModuleMap(GraphConstructionStage):
         ]
         MM_ids_2 = MM[cols_2]
 
-        cols_3 = [
-            "mid_1",
-            "mid_2",
-            "mid_3",
-            "diff_dzdr_max",
-            "diff_dzdr_min",
-            "diff_dydx_max",
-            "diff_dydx_min",
-        ]
-        MM_triplet = MM[cols_3]
+        # cols_3 = [
+        #     "mid_1",
+        #     "mid_2",
+        #     "mid_3",
+        #     "diff_dzdr_max",
+        #     "diff_dzdr_min",
+        #     "diff_dydx_max",
+        #     "diff_dydx_min",
+        # ]
+        # MM_triplet = MM[cols_3]
+
+        MM_triplet = MM
 
         return MM_ids_1, MM_ids_2, MM_triplet
 
@@ -335,15 +345,69 @@ class PyModuleMap(GraphConstructionStage):
 
         return delta_eta, delta_phi, z0, phi_slope
 
+    # @staticmethod
+    # def reset_angle(angles):
+    #     angles[angles > np.pi] = angles[angles > np.pi] - 2 * np.pi
+    #     angles[angles < -np.pi] = angles[angles < -np.pi] + 2 * np.pi
+
+    #     return angles
+
     @staticmethod
     def reset_angle(angles):
-        angles[angles > np.pi] = angles[angles > np.pi] - 2 * np.pi
-        angles[angles < -np.pi] = angles[angles < -np.pi] + 2 * np.pi
-
+        # Much faster implementation
+        angles = angles.where(angles <= np.pi, angles - 2 * np.pi)
+        angles = angles.where(angles >= -np.pi, angles + 2 * np.pi)
         return angles
+
+    # def apply_doublet_cuts(self, hits, first_doublet=True):
+    #     suffix = "12" if first_doublet else "23"
+
+    #     delta_eta = hits.eta_1 - hits.eta_2
+    #     eta_mask = (delta_eta < hits[f"detamax_{suffix}"]) & (
+    #         delta_eta > hits[f"detamin_{suffix}"]
+    #     )
+
+    #     hits = hits[eta_mask]
+
+    #     delta_z = hits.z_2 - hits.z_1
+    #     delta_r = hits.r_2 - hits.r_1
+    #     z0 = hits.z_1 - (hits.r_1 * delta_z / delta_r)
+
+    #     r_z_mask = (z0 < hits[f"z0max_{suffix}"]) & (z0 > hits[f"z0min_{suffix}"])
+    #     hits = hits[r_z_mask]
+
+    #     delta_phi = hits.phi_2 - hits.phi_1
+    #     delta_phi = self.reset_angle(delta_phi)
+
+    #     phi_mask = (delta_phi < hits[f"dphimax_{suffix}"]) & (
+    #         delta_phi > hits[f"dphimin_{suffix}"]
+    #     )
+    #     hits = hits[phi_mask]
+
+    #     delta_phi = hits.phi_2 - hits.phi_1
+    #     delta_phi = self.reset_angle(delta_phi)
+    #     delta_r = hits.r_2 - hits.r_1
+    #     phi_slope = delta_phi / delta_r
+    #     phi_slope_mask = (phi_slope < hits[f"phiSlopemax_{suffix}"]) & (
+    #         phi_slope > hits[f"phiSlopemin_{suffix}"]
+    #     )
+
+    #     hits = hits[phi_slope_mask]
+
+    #     return hits
 
     def apply_doublet_cuts(self, hits, first_doublet=True):
         suffix = "12" if first_doublet else "23"
+
+        delta_phi = hits.phi_2 - hits.phi_1
+        delta_phi = self.reset_angle(delta_phi)
+        delta_r = hits.r_2 - hits.r_1
+        phi_slope = delta_phi / delta_r
+        phi_slope_mask = (phi_slope < hits[f"phiSlopemax_{suffix}"]) & (
+            phi_slope > hits[f"phiSlopemin_{suffix}"]
+        )
+
+        hits = hits[phi_slope_mask]
 
         delta_eta = hits.eta_1 - hits.eta_2
         eta_mask = (delta_eta < hits[f"detamax_{suffix}"]) & (
@@ -367,17 +431,90 @@ class PyModuleMap(GraphConstructionStage):
         )
         hits = hits[phi_mask]
 
-        delta_phi = hits.phi_2 - hits.phi_1
-        delta_phi = self.reset_angle(delta_phi)
-        delta_r = hits.r_2 - hits.r_1
-        phi_slope = delta_phi / delta_r
-        phi_slope_mask = (phi_slope < hits[f"phiSlopemax_{suffix}"]) & (
-            phi_slope > hits[f"phiSlopemin_{suffix}"]
-        )
-
-        hits = hits[phi_slope_mask]
-
         return hits
+
+    # def apply_doublet_cuts(self, hits, first_doublet=True):
+    #     suffix = "12" if first_doublet else "23"
+
+    #     delta_z = hits.z_2 - hits.z_1
+    #     delta_r = hits.r_2 - hits.r_1
+    #     z0 = hits.z_1 - (hits.r_1 * delta_z / delta_r)
+
+    #     r_z_mask = (z0 < hits[f"z0max_{suffix}"]) & (z0 > hits[f"z0min_{suffix}"])
+    #     print(f"Removing {len(hits) - r_z_mask.sum()} hits with r_z_mask")
+
+    #     delta_eta = hits.eta_1 - hits.eta_2
+    #     eta_mask = (delta_eta < hits[f"detamax_{suffix}"]) & (
+    #         delta_eta > hits[f"detamin_{suffix}"]
+    #     )
+    #     print(f"Removing {len(hits) - eta_mask.sum()} hits with eta_mask")
+
+    #     delta_phi = hits.phi_2 - hits.phi_1
+    #     delta_phi = self.reset_angle(delta_phi)
+    #     delta_r = hits.r_2 - hits.r_1
+    #     phi_slope = delta_phi / delta_r
+    #     phi_slope_mask = (phi_slope < hits[f"phiSlopemax_{suffix}"]) & (
+    #         phi_slope > hits[f"phiSlopemin_{suffix}"]
+    #     )
+    #     print(f"Removing {len(hits) - phi_slope_mask.sum()} hits with phi_slope_mask")
+
+    #     delta_phi = hits.phi_2 - hits.phi_1
+    #     delta_phi = self.reset_angle(delta_phi)
+
+    #     phi_mask = (delta_phi < hits[f"dphimax_{suffix}"]) & (
+    #         delta_phi > hits[f"dphimin_{suffix}"]
+    #     )
+    #     print(f"Removing {len(hits) - phi_mask.sum()} hits with phi_mask")
+
+    #     hits = hits[r_z_mask & eta_mask & phi_slope_mask & phi_mask]
+
+    #     return hits
+
+    # def apply_doublet_cuts(self, hits, first_doublet=True):
+    #     from itertools import permutations
+    #     suffix = "12" if first_doublet else "23"
+
+    #         # Define a dictionary to hold the mask functions
+    #     def calculate_masks(hits):
+    #         delta_z = hits.z_2 - hits.z_1
+    #         delta_r = hits.r_2 - hits.r_1
+    #         z0 = hits.z_1 - (hits.r_1 * delta_z / delta_r)
+    #         r_z_mask = (z0 < hits[f"z0max_{suffix}"]) & (z0 > hits[f"z0min_{suffix}"])
+
+    #         delta_eta = hits.eta_1 - hits.eta_2
+    #         eta_mask = (delta_eta < hits[f"detamax_{suffix}"]) & (delta_eta > hits[f"detamin_{suffix}"])
+
+    #         delta_phi = hits.phi_2 - hits.phi_1
+    #         delta_phi = self.reset_angle(delta_phi)
+    #         phi_slope = delta_phi / delta_r
+    #         phi_slope_mask = (phi_slope < hits[f"phiSlopemax_{suffix}"]) & (phi_slope > hits[f"phiSlopemin_{suffix}"])
+
+    #         delta_phi = self.reset_angle(delta_phi)
+    #         phi_mask = (delta_phi < hits[f"dphimax_{suffix}"]) & (delta_phi > hits[f"dphimin_{suffix}"])
+
+    #         return {
+    #             'r_z_mask': r_z_mask,
+    #             'eta_mask': eta_mask,
+    #             'phi_slope_mask': phi_slope_mask,
+    #             'phi_mask': phi_mask
+    #         }
+
+    #     # Generate all permutations of the mask names
+    #     mask_names = ['r_z_mask', 'eta_mask', 'phi_slope_mask', 'phi_mask']
+    #     for perm in permutations(mask_names):
+    #         print(f"Applying masks in the order: {', '.join(perm)}")
+    #         temp_hits = hits.copy()
+    #         torch.cuda.synchronize()
+    #         permutation_start_time = time.time()
+    #         for mask_name in perm:
+    #             masks = calculate_masks(temp_hits)  # Recalculate masks on the updated hits dataframe
+    #             initial_len = len(temp_hits)
+    #             temp_hits = temp_hits[masks[mask_name]]
+    #             removed = initial_len - len(temp_hits)
+    #             print(f"Applying {mask_name}: Removed {removed} hits")
+    #         torch.cuda.synchronize()
+    #         permutation_end_time = time.time()
+    #         print(f"Total time for permutation: {permutation_end_time - permutation_start_time:.4f} seconds\n")
 
     @staticmethod
     def apply_triplet_cuts(triplet_edges):
