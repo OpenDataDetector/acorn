@@ -17,7 +17,7 @@ import warnings
 import torch
 import torch.nn as nn
 from torch.utils.checkpoint import checkpoint
-from torch_scatter import scatter_add
+from torch_scatter import scatter_add, scatter_mean
 from torch_geometric.nn import aggr
 
 from acorn.utils import make_mlp
@@ -305,7 +305,7 @@ class InteractionGNNWithPyG(EdgeClassifierStage):
                 else InteractionConv(
                     self.network_input_size,
                     aggr=self.hparams["aggregation"],
-                    **self.hparams
+                    **self.hparams,
                 )
             )
 
@@ -627,8 +627,24 @@ class InteractionGNN2(EdgeClassifierStage):
         else:
             e_updated = self.edge_network[i](edge_inputs)
         # Update nodes
-        edge_messages_from_src = scatter_add(e_updated, dst, dim=0, dim_size=x.shape[0])
-        edge_messages_from_dst = scatter_add(e_updated, src, dim=0, dim_size=x.shape[0])
+        if self.hparams.get("aggr", "add") in {"add", "sum"}:
+            edge_messages_from_src = scatter_add(
+                e_updated, dst, dim=0, dim_size=x.shape[0]
+            )
+            edge_messages_from_dst = scatter_add(
+                e_updated, src, dim=0, dim_size=x.shape[0]
+            )
+        elif self.hparams.get("aggr", "add") == "mean":
+            edge_messages_from_src = scatter_mean(
+                e_updated, dst, dim=0, dim_size=x.shape[0]
+            )
+            edge_messages_from_dst = scatter_mean(
+                e_updated, src, dim=0, dim_size=x.shape[0]
+            )
+        else:
+            raise RuntimeError(
+                f'{self.hparams.get("aggr", "add")} is not an option for aggregation!'
+            )
         if self.hparams["in_out_diff_agg"]:
             node_inputs = torch.cat(
                 [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
