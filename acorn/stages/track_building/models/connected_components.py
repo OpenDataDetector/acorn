@@ -17,7 +17,6 @@ import os
 from functools import partial
 from time import process_time
 
-import numpy as np
 import scipy.sparse as sps
 import torch
 from torch_geometric.utils import remove_isolated_nodes
