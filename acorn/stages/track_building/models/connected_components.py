@@ -12,31 +12,125 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# 3rd party imports
-import os
 import logging
-import torch
-import scipy.sparse as sps
-from tqdm import tqdm
-import numpy as np
+import os
+from functools import partial
 from time import process_time
 
+import numpy as np
+import scipy.sparse as sps
+import torch
+from torch_geometric.utils import remove_isolated_nodes
+from tqdm import tqdm
+from tqdm.contrib.concurrent import process_map
+
+from acorn.stages.track_building.track_building_stage import TrackBuildingStage
+
+from .. import utils
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # Local imports
-from ..track_building_stage import TrackBuildingStage
 from torch_geometric.utils import to_scipy_sparse_matrix
 
 
 class ConnectedComponents(TrackBuildingStage):
-    def __init__(self, hparams):
+    def __init__(self, hparams, on_truth=False, on_true_edges=False):
         super().__init__(hparams)
         """
         Initialise the PyModuleMap - a python implementation of the Triplet Module Map.
         """
         self.hparams = hparams
         self.gpu_available = torch.cuda.is_available()
+        self.on_truth = on_truth
+        self.on_true_graph = on_true_edges
+
+        assert not all(
+            [on_truth, on_true_edges]
+        ), "Cannot process both truth and true graph, choose one"
+        if on_truth:
+            self.log.info("Using truth edges as input graph for track reco")
+        if on_true_edges:
+            self.log.info("Using true edges in the input graph for track reco")
+
+    def _build_event(self, graph, on_truth=False, on_true_edges=False, score_cut=0.5):
+        """
+        Build track candidates for 1 event.
+        graph: input graph, must have track_edges, edge_index, scores
+        on_truth: whether or not build tracks using truth graph (track_edges)
+        on_true_edges : whether or not to build tracks using true edges in the graph
+        score_cut: only used if both on_truth and on_true_edges are set to False, a score cut to get edges prediction
+        """
+        # get edge list based on input selection
+        start_time = process_time()
+        if on_truth:
+            edges = graph.track_edges
+        elif on_true_edges:
+            edges = graph.edge_index[:, graph.y]
+        else:
+            edge_mask = graph.scores > score_cut
+            edges = graph.edge_index[:, edge_mask]
+
+        # Get number of nodes
+        if hasattr(graph, "x"):
+            num_nodes = graph.x.size(0)
+        else:
+            num_nodes = graph.edge_index.max().item() + 1
+
+        # remove isolated nodes
+        edges, _, mask = remove_isolated_nodes(edges, num_nodes=num_nodes)
+
+        # Convert to sparse scipy array
+        sparse_edges = to_scipy_sparse_matrix(edges, num_nodes=mask.sum().item())
+
+        # Run connected components
+        _, candidate_labels = sps.csgraph.connected_components(
+            sparse_edges, directed=False, return_labels=True
+        )
+
+        # get labels. isolated nodes get -1 as label
+        labels = (torch.ones(num_nodes) * -1).long()
+        labels[mask] = torch.from_numpy(candidate_labels).long()
+        graph.labels = labels
+        graph.time_taken = process_time() - start_time
+
+        return graph
+
+    def _build_and_save(
+        self, graph, output_dir, on_truth=False, on_true_edges=False, score_cut=0.5
+    ):
+        """
+        Build and save to disk
+        """
+        graph = self._build_event(graph, on_truth, on_true_edges, score_cut)
+        graph.config.append(self.hparams)
+        # Make a dataframe from pyg graph
+        d = utils.load_reconstruction_df(graph)
+        # Keep only hit_id associtated to a tracks (label >= 0, not -1)
+        d = d[d.track_id >= 0]
+        # Make a dataframe of list of hits (one row = one list of hits, ie one track)
+        tracks = d.groupby("track_id")["hit_id"].apply(list)
+        os.makedirs(
+            os.path.join(
+                self.hparams["stage_dir"], os.path.basename(output_dir) + "_tracks"
+            ),
+            exist_ok=True,
+        )
+        with open(
+            os.path.join(
+                self.hparams["stage_dir"],
+                os.path.basename(output_dir) + "_tracks",
+                f"event{graph.event_id[0]}.txt",
+            ),
+            "w",
+        ) as f:
+            f.write(
+                "\n".join(
+                    str(t).replace(",", "").replace("[", "").replace("]", "")
+                    for t in tracks.values
+                )
+            )
+        torch.save(graph, os.path.join(output_dir, f"event{graph.event_id[0]}.pyg"))
 
     def build_tracks(self, dataset, data_name):
         """
@@ -51,40 +145,27 @@ class ConnectedComponents(TrackBuildingStage):
         os.makedirs(output_dir, exist_ok=True)
         logging.info(f"Saving tracks to {output_dir}")
 
-        for graph in tqdm(dataset):
-            # Apply score cut
-            start_time = process_time()
-            edge_mask = (graph.scores > self.hparams["score_cut"]) & (
-                torch.rand(graph.edge_index.shape[1])
-                >= self.hparams.get("random_drop", 0)
-            )
+        max_workers = (
+            self.hparams["max_workers"] if "max_workers" in self.hparams else None
+        )
+        build_func = partial(
+            self._build_and_save,
+            output_dir=output_dir,
+            on_truth=self.hparams.get("on_truth", False),
+            on_true_edges=self.hparams.get("on_true_edges", False),
+            score_cut=self.hparams.get("score_cut", 0.5),
+        )
 
-            # Get number of nodes
-            if hasattr(graph, "num_nodes"):
-                num_nodes = graph.num_nodes
-            elif hasattr(graph, "x"):
-                num_nodes = graph.x.size(0)
-            elif hasattr(graph, "x_x"):
-                num_nodes = graph.x_x.size(0)
-            else:
-                num_nodes = graph.edge_index.max().item() + 1
-
-            # Convert to sparse scipy array
-            sparse_edges = to_scipy_sparse_matrix(
-                graph.edge_index[:, edge_mask], num_nodes=num_nodes
+        if max_workers != 1:
+            process_map(
+                build_func,
+                dataset,
+                max_workers=max_workers,
+                chunksize=1,
+                desc=f"Reconstructing tracks for {data_name} data",
             )
-
-            # Run connected components
-            _, candidate_labels = sps.csgraph.connected_components(
-                sparse_edges, directed=False, return_labels=True
-            )
-            _, inverse, counts = np.unique(
-                candidate_labels, return_counts=True, return_inverse=True
-            )
-            candidate_labels[counts[inverse] <= 1] = -1
-            graph.labels = torch.from_numpy(candidate_labels).long()
-            graph.config.append(self.hparams)
-            graph.time_taken = process_time() - start_time
-
-            # TODO: Graph name file??
-            torch.save(graph, os.path.join(output_dir, f"event{graph.event_id[0]}.pyg"))
+        else:
+            for event in tqdm(
+                dataset, desc=f"Reconstructing tracks for {data_name} data"
+            ):
+                build_func(event)
