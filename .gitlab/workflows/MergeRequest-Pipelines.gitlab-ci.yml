@@ -8,8 +8,8 @@
 
 workflow:
   rules:
-    - if: $CI_COMMIT_BRANCH == "master"  # only run on master
-    - if: $CI_COMMIT_BRANCH == "dev"' # only run on develop
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" # only run on MR
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: '$CI_COMMIT_BRANCH == "master"'
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: always
