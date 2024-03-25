@@ -11,6 +11,7 @@ stages:
   - deploy
 
 include:
+  - ".gitlab/workflows/MergeRequest-Pipelines.gitlab-ci.yml"
   - ".gitlab/pipelines/.linting-gitlab-ci.yaml"
   - ".gitlab/pipelines/.pages-gitlab-ci.yaml"
   - ".gitlab/pipelines/.build-gitlab-ci.yaml"
