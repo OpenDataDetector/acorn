@@ -23,9 +23,8 @@ from torch_geometric.utils import remove_isolated_nodes
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
 
+from acorn.stages.track_building import utils
 from acorn.stages.track_building.track_building_stage import TrackBuildingStage
-
-from .. import utils
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -34,22 +33,22 @@ from torch_geometric.utils import to_scipy_sparse_matrix
 
 
 class ConnectedComponents(TrackBuildingStage):
-    def __init__(self, hparams, on_truth=False, on_true_edges=False):
+    def __init__(self, hparams):
         super().__init__(hparams)
         """
         Initialise the PyModuleMap - a python implementation of the Triplet Module Map.
         """
         self.hparams = hparams
         self.gpu_available = torch.cuda.is_available()
-        self.on_truth = on_truth
-        self.on_true_graph = on_true_edges
+        self.on_truth = self.hparams.get("on_truth", False)
+        self.on_true_edges = self.hparams.get("on_true_edges", False)
 
         assert not all(
-            [on_truth, on_true_edges]
+            [self.on_truth, self.on_true_edges]
         ), "Cannot process both truth and true graph, choose one"
-        if on_truth:
+        if self.on_truth:
             self.log.info("Using truth edges as input graph for track reco")
-        if on_true_edges:
+        if self.on_true_edges:
             self.log.info("Using true edges in the input graph for track reco")
 
     def _build_event(self, graph, on_truth=False, on_true_edges=False, score_cut=0.5):
@@ -150,8 +149,8 @@ class ConnectedComponents(TrackBuildingStage):
         build_func = partial(
             self._build_and_save,
             output_dir=output_dir,
-            on_truth=self.hparams.get("on_truth", False),
-            on_true_edges=self.hparams.get("on_true_edges", False),
+            on_truth=self.on_truth,
+            on_true_edges=self.on_true_edges,
             score_cut=self.hparams.get("score_cut", 0.5),
         )
 
