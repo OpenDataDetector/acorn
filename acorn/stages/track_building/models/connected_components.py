@@ -19,12 +19,19 @@ from time import process_time
 
 import scipy.sparse as sps
 import torch
+from torch_geometric.data import Data
 from torch_geometric.utils import remove_isolated_nodes
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
 
 from acorn.stages.track_building import utils
-from acorn.stages.track_building.track_building_stage import TrackBuildingStage
+from acorn.stages.track_building.track_building_stage import (
+    GraphDataset,
+    TrackBuildingStage,
+)
+    GraphDataset,
+    TrackBuildingStage,
+)
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -51,7 +58,13 @@ class ConnectedComponents(TrackBuildingStage):
         if self.on_true_edges:
             self.log.info("Using true edges in the input graph for track reco")
 
-    def _build_event(self, graph, on_truth=False, on_true_edges=False, score_cut=0.5):
+    def _build_event(
+        self,
+        graph: Data,
+        on_truth: bool = False,
+        on_true_edges: bool = False,
+        score_cut: float = 0.5,
+    ):
         """
         Build track candidates for 1 event.
         graph: input graph, must have track_edges, edge_index, scores
@@ -95,7 +108,12 @@ class ConnectedComponents(TrackBuildingStage):
         return graph
 
     def _build_and_save(
-        self, graph, output_dir, on_truth=False, on_true_edges=False, score_cut=0.5
+        self,
+        graph: Data,
+        output_dir: str,
+        on_truth: bool = False,
+        on_true_edges: bool = False,
+        score_cut: bool = 0.5,
     ):
         """
         Build and save to disk
@@ -104,8 +122,10 @@ class ConnectedComponents(TrackBuildingStage):
         graph.config.append(self.hparams)
         # Make a dataframe from pyg graph
         d = utils.load_reconstruction_df(graph)
+        #include distance from origin to sort hits
+        d['r2'] = (graph.r ** 2 + graph.z**2).cpu().numpy()
         # Keep only hit_id associtated to a tracks (label >= 0, not -1)
-        d = d[d.track_id >= 0]
+        d = d[d.track_id >= 0].sort_values(['track_id', 'r2'])
         # Make a dataframe of list of hits (one row = one list of hits, ie one track)
         tracks = d.groupby("track_id")["hit_id"].apply(list)
         os.makedirs(
@@ -130,7 +150,7 @@ class ConnectedComponents(TrackBuildingStage):
             )
         torch.save(graph, os.path.join(output_dir, f"event{graph.event_id[0]}.pyg"))
 
-    def build_tracks(self, dataset, data_name):
+    def build_tracks(self, dataset: GraphDataset, data_name: str):
         """
         Given a set of scored graphs, and a score cut, build tracks from graphs by:
         1. Applying the score cut to the graph
@@ -143,9 +163,7 @@ class ConnectedComponents(TrackBuildingStage):
         os.makedirs(output_dir, exist_ok=True)
         logging.info(f"Saving tracks to {output_dir}")
 
-        max_workers = (
-            self.hparams["max_workers"] if "max_workers" in self.hparams else None
-        )
+        max_workers = self.hparams.get('max_workers', 1)
         build_func = partial(
             self._build_and_save,
             output_dir=output_dir,
