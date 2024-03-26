@@ -29,9 +29,6 @@ from acorn.stages.track_building.track_building_stage import (
     GraphDataset,
     TrackBuildingStage,
 )
-    GraphDataset,
-    TrackBuildingStage,
-)
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -122,10 +119,10 @@ class ConnectedComponents(TrackBuildingStage):
         graph.config.append(self.hparams)
         # Make a dataframe from pyg graph
         d = utils.load_reconstruction_df(graph)
-        #include distance from origin to sort hits
-        d['r2'] = (graph.r ** 2 + graph.z**2).cpu().numpy()
+        # include distance from origin to sort hits
+        d["r2"] = (graph.r**2 + graph.z**2).cpu().numpy()
         # Keep only hit_id associtated to a tracks (label >= 0, not -1), sort by track_id and r2
-        d = d[d.track_id >= 0].sort_values(['track_id', 'r2'])
+        d = d[d.track_id >= 0].sort_values(["track_id", "r2"])
         # Make a dataframe of list of hits (one row = one list of hits, ie one track)
         tracks = d.groupby("track_id")["hit_id"].apply(list)
         os.makedirs(
@@ -163,7 +160,7 @@ class ConnectedComponents(TrackBuildingStage):
         os.makedirs(output_dir, exist_ok=True)
         logging.info(f"Saving tracks to {output_dir}")
 
-        max_workers = self.hparams.get('max_workers', 1)
+        max_workers = self.hparams.get("max_workers", 1)
         build_func = partial(
             self._build_and_save,
             output_dir=output_dir,
