@@ -113,7 +113,7 @@ class ConnectedComponents(TrackBuildingStage):
         output_dir: str,
         on_truth: bool = False,
         on_true_edges: bool = False,
-        score_cut: bool = 0.5,
+        score_cut: float = 0.5,
     ):
         """
         Build and save to disk
