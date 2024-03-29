@@ -276,7 +276,7 @@ class EventDataset(Dataset):
 
         event_file_root_name = f"event{self.evt_ids[idx]}"
 
-        if self.hparams["event_prefix"]:
+        if self.hparams.get("event_prefix"):
             event_file_root_name = (
                 f"{self.hparams['event_prefix']}_{event_file_root_name}"
             )
@@ -341,7 +341,7 @@ class EventDataset(Dataset):
             all_event_ids = all_event_ids[: self.num_events]
 
         # Check that events are present for the requested filetypes
-        if self.hparams["event_prefix"]:
+        if self.hparams.get("event_prefix"):
             prefix = self.hparams["event_prefix"] + "_"
         else:
             prefix = ""
