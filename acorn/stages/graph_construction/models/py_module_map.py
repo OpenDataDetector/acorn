@@ -140,8 +140,6 @@ class PyModuleMap(GraphConstructionStage):
             if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
                 print(f"Graph {graph.event_id} already exists, skipping...")
                 continue
-            # if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
-            #     continue
 
             graph = self.build_graph(graph, truth)
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
