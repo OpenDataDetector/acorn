@@ -101,12 +101,13 @@ class PyModuleMap(GraphConstructionStage):
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
         logging.info(f"Building graphs for {data_name}")
+        print(f"Building graphs for {data_name}")
 
         for graph, _, truth in tqdm(dataset):
             if graph is None:
                 continue
-            if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
-                continue
+            # if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
+            #     continue
 
             graph = self.build_graph(graph, truth)
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
@@ -119,12 +120,20 @@ class PyModuleMap(GraphConstructionStage):
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
 
         hits = self.get_hit_features(hits)
-        merged_hits_1 = hits.merge(
-            self.MM_1, how="inner", left_on="mid", right_on="mid_2"
-        ).to_pandas()  # .drop(columns="mid")
-        merged_hits_2 = hits.merge(
-            self.MM_2, how="inner", left_on="mid", right_on="mid_2"
-        ).to_pandas()  # .drop(columns="mid")
+        if self.device == "cuda":
+            merged_hits_1 = hits.merge(
+                self.MM_1, how="inner", left_on="mid", right_on="mid_2"
+            ).to_pandas()  # .drop(columns="mid")
+            merged_hits_2 = hits.merge(
+                self.MM_2, how="inner", left_on="mid", right_on="mid_2"
+            ).to_pandas()  # .drop(columns="mid")
+        else:
+            merged_hits_1 = hits.merge(
+                self.MM_1, how="inner", left_on="mid", right_on="mid_2"
+            ).drop(columns="mid")
+            merged_hits_2 = hits.merge(
+                self.MM_2, how="inner", left_on="mid", right_on="mid_2"
+            ).drop(columns="mid")
 
         doublet_edges_1 = self.get_doublet_edges(
             hits, merged_hits_1, "mid", "mid_1", first_doublet=True
@@ -253,7 +262,10 @@ class PyModuleMap(GraphConstructionStage):
             start_idx, end_idx = batch_idx, batch_idx + self.batch_size
             # subset_edges = hits.merge(merged_hits.iloc[start_idx:end_idx], how="inner", left_on=left_merge, right_on=right_merge, suffixes=suffixes)
             # print(f"Memory usage a: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
-            subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
+            if self.device == "cuda":
+                subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
+            else:
+                subset_merged = merged_hits.iloc[start_idx:end_idx]
             subset_edges = hits.merge(
                 subset_merged,
                 how="inner",
@@ -269,12 +281,10 @@ class PyModuleMap(GraphConstructionStage):
             del subset_edges
 
         # print(f"Memory usage 2: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
-
-        return (
-            cudf.concat(doublet_edges)
-            if isinstance(doublet_edges[0], cudf.DataFrame)
-            else pd.concat(doublet_edges)
-        )
+        if self.device == "cuda":
+            return cudf.concat(doublet_edges)
+        else:
+            return pd.concat(doublet_edges)
 
     @staticmethod
     def get_module_features(MM):
