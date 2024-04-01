@@ -44,36 +44,38 @@ class ConnectedComponents(TrackBuildingStage):
         """
         self.hparams = hparams
         self.gpu_available = torch.cuda.is_available()
-        self.on_truth = self.hparams.get("on_truth", False)
-        self.on_true_edges = self.hparams.get("on_true_edges", False)
+        self.on_truth_particle_edges = self.hparams.get(
+            "on_truth_particle_edges", False
+        )
+        self.on_true_graph_edges = self.hparams.get("on_true_graph_edges", False)
 
         assert not all(
-            [self.on_truth, self.on_true_edges]
+            [self.on_truth_particle_edges, self.on_true_graph_edges]
         ), "Cannot process both truth and true graph, choose one"
-        if self.on_truth:
-            self.log.info("Using truth edges as input graph for track reco")
-        if self.on_true_edges:
-            self.log.info("Using true edges in the input graph for track reco")
+        if self.on_truth_particle_edges:
+            self.log.info("Using truth particle edges as input graph for track reco")
+        if self.on_true_graph_edges:
+            self.log.info("Using true graph edges in the input graph for track reco")
 
     def _build_event(
         self,
         graph: Data,
-        on_truth: bool = False,
-        on_true_edges: bool = False,
+        on_truth_particle_edges: bool = False,
+        on_true_graph_edges: bool = False,
         score_cut: float = 0.5,
     ):
         """
         Build track candidates for 1 event.
         graph: input graph, must have track_edges, edge_index, scores
-        on_truth: whether or not build tracks using truth graph (track_edges)
-        on_true_edges : whether or not to build tracks using true edges in the graph
-        score_cut: only used if both on_truth and on_true_edges are set to False, a score cut to get edges prediction
+        on_truth_particle_edges: whether or not build tracks using truth graph (track_edges)
+        on_true_graph_edges : whether or not to build tracks using true edges in the graph (y)
+        score_cut: only used if both on_truth_particle_edges and on_true_graph_edges are set to False, a score cut to get edges prediction
         """
         # get edge list based on input selection
         start_time = process_time()
-        if on_truth:
+        if on_truth_particle_edges:
             edges = graph.track_edges
-        elif on_true_edges:
+        elif on_true_graph_edges:
             edges = graph.edge_index[:, graph.y]
         else:
             edge_mask = graph.scores > score_cut
@@ -108,14 +110,16 @@ class ConnectedComponents(TrackBuildingStage):
         self,
         graph: Data,
         output_dir: str,
-        on_truth: bool = False,
-        on_true_edges: bool = False,
+        on_truth_particle_edges: bool = False,
+        on_true_graph_edges: bool = False,
         score_cut: float = 0.5,
     ):
         """
         Build and save to disk
         """
-        graph = self._build_event(graph, on_truth, on_true_edges, score_cut)
+        graph = self._build_event(
+            graph, on_truth_particle_edges, on_true_graph_edges, score_cut
+        )
         graph.config.append(self.hparams)
         # Make a dataframe from pyg graph
         d = utils.load_reconstruction_df(graph)
@@ -164,8 +168,8 @@ class ConnectedComponents(TrackBuildingStage):
         build_func = partial(
             self._build_and_save,
             output_dir=output_dir,
-            on_truth=self.on_truth,
-            on_true_edges=self.on_true_edges,
+            on_truth_particle_edges=self.on_truth_particle_edges,
+            on_true_graph_edges=self.on_true_graph_edges,
             score_cut=self.hparams.get("score_cut", 0.5),
         )
 
