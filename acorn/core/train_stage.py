@@ -21,8 +21,9 @@ This script:
 5. Tests the output
 """
 import os
-import yaml
+
 import click
+import yaml
 
 try:
     import wandb
@@ -31,7 +32,8 @@ except ImportError:
 
 from pytorch_lightning import LightningModule
 
-from .core_utils import str_to_class, get_trainer, get_stage_module
+from .core_utils import get_stage_module, get_trainer, str_to_class
+from .core_utils import get_stage_module, get_trainer, str_to_class
 
 
 @click.command()
@@ -64,7 +66,11 @@ def train(config_file, checkpoint=None, sweep=False, checkpoint_resume_dir=None)
     # allows to use wandb.ai sweep functionality
     # only does wandb when explicitly set log_wandb: true in config
     # additional condition: only initiate wandb when do wandb sweep. Initialize wandb at this stage, the run name will not be the same as SLURM_JOB_ID
-    if wandb is not None and config.get("log_wandb", True) and sweep:
+    if (
+        wandb is not None
+        and config.get("logger", "CSVLogger") == "WandbLogger"
+        and sweep
+    ):
         wandb.init(
             project=config["project"],
             # track hyperparameters and run metadata

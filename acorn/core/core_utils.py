@@ -12,25 +12,26 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
 import os
 from pathlib import Path
 
 import torch
-import logging
 
 try:
     import wandb
 except ImportError:
     wandb = None
+from datetime import datetime
+
 import yaml
 from pytorch_lightning import Trainer
 from pytorch_lightning.callbacks import ModelCheckpoint
+from pytorch_lightning.loggers import CSVLogger, TensorBoardLogger, WandbLogger
+from pytorch_lightning.strategies.ddp import DDPStrategy
 
 from acorn import stages
-from acorn.stages import *  # noqa
-from pytorch_lightning.strategies.ddp import DDPStrategy
-from pytorch_lightning.loggers import CSVLogger
-from pytorch_lightning.loggers.wandb import WandbLogger
+from acorn.stages import *  # noqa  # noqa
 
 
 def str_to_class(stage, model):
@@ -96,13 +97,12 @@ def get_trainer(config, default_root_dir):
     logging.info(f"Setting default root dir: {default_root_dir}")
     resume = "allow"
 
+    # why do we require all of this stuff?
+    # suggestion: if a training job is run on a slurm system, use slurm job id as default. If not, use the current time stamp as the job id.
     job_id = (
         os.environ["SLURM_JOB_ID"]
         if "SLURM_JOB_ID" in os.environ
-        and "SLURM_JOB_QOS" in os.environ
-        and "interactive" not in os.environ["SLURM_JOB_QOS"]
-        and "jupyter" not in os.environ["SLURM_JOB_QOS"]
-        else None
+        else datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
     )
 
     if (
@@ -114,22 +114,36 @@ def get_trainer(config, default_root_dir):
             f" {find_latest_checkpoint(default_root_dir)}"
         )
 
-    logging.info(f"Job ID: {job_id}, resume: {resume}")
+    logging.info(f"Job ID: {job_id}")
 
     # handle wandb logging
-    logger = (
-        WandbLogger(
-            project=config["project"],
-            save_dir=config["stage_dir"],
-            id=job_id,
-            name=job_id,
-            group=config.get("group"),
-            resume=resume,
+    logger = config.get("logger", "CSVLogger")
+    if logger == "WandbLogger":
+        logging.info(f"resume: {resume}")
+        logger = (
+            WandbLogger(
+                project=config["project"],
+                save_dir=config["stage_dir"],
+                id=job_id,
+                name=job_id,
+                group=config.get("group"),
+                resume=resume,
+            )
+            if wandb is not None and config.get("log_wandb", True)
+            else CSVLogger(save_dir=config["stage_dir"])
         )
-        if wandb is not None and config.get("log_wandb", True)
-        else CSVLogger(save_dir=config["stage_dir"])
-    )
+    elif logger == "TensorBoardLogger":
+        logger = TensorBoardLogger(
+            save_dir=os.path.join(config["stage_dir"], "tensorboard_logs"),
+            name=(job_id if job_id is not None else ""),
+        )
+    else:
+        logger = CSVLogger(
+            save_dir=os.path.join(config["stage_dir"], "csv_logs"),
+            name=(job_id if job_id is not None else ""),
+        )
 
+    # set a suffix for checkpoint name
     filename_suffix = (
         str(logger.experiment.id)
         if (
@@ -137,9 +151,11 @@ def get_trainer(config, default_root_dir):
             and hasattr(logger.experiment, "id")
             and logger.experiment.id is not None
         )
-        else ""
+        else (job_id if job_id is not None else "")
     )
-    filename = "best-" + filename_suffix + "-{" + metric_to_monitor + ":5f}-{epoch}"
+    filename = (
+        "best-" + filename_suffix + "-{epoch}" + "-{" + metric_to_monitor + ":5f}"
+    )
     accelerator = config.get("accelerator")
     devices = config.get("devices")
 
@@ -151,7 +167,9 @@ def get_trainer(config, default_root_dir):
         save_top_k=config.get("save_top_k", 1),
         save_last=True,
     )
-    checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
+    checkpoint_callback.CHECKPOINT_NAME_LAST = (
+        f"last-{filename_suffix}" + "-{epoch}" + "-{" + metric_to_monitor + ":5f}"
+    )
 
     return Trainer(
         accelerator=accelerator,
