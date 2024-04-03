@@ -48,15 +48,10 @@ def str_to_class(stage, model):
 
 
 def get_default_root_dir():
-    if (
-        "SLURM_JOB_ID" in os.environ
-        and "SLURM_JOB_QOS" in os.environ
-        and "interactive" not in os.environ["SLURM_JOB_QOS"]
-        and "jupyter" not in os.environ["SLURM_JOB_QOS"]
-    ):
+    if "SLURM_JOB_ID" in os.environ:
         return os.path.join(".", os.environ["SLURM_JOB_ID"])
     else:
-        return None
+        return datetime.now().strftime("%Y-%m-%d:%H-%M-%S")
 
 
 def get_logger(config: dict, job_id: str, resume: str):
