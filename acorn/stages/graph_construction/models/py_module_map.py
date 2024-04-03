@@ -14,11 +14,15 @@
 
 # 3rd party imports
 import os
+import gc
 import logging
 import pandas as pd
 import numpy as np
 import torch
-from tqdm import tqdm
+
+# from tqdm import tqdm
+import time
+import rmm
 
 try:
     import cudf
@@ -40,11 +44,6 @@ class PyModuleMap(GraphConstructionStage):
         self.hparams = hparams
         self.use_pyg = True
         self.use_csv = True
-        self.gpu_available = torch.cuda.is_available()
-        if self.gpu_available:
-            self.device = "cuda"
-        else:
-            self.device = "cpu"
 
         # Logging config
         self.log = logging.getLogger("PyModuleMap")
@@ -63,6 +62,19 @@ class PyModuleMap(GraphConstructionStage):
         else:
             raise ValueError(f"Unknown logging level {log_level}")
 
+        self.gpu_available = torch.cuda.is_available()
+        if self.gpu_available:
+            self.log.info("CUDA is available! You can use GPU for Graph Construction.")
+            print("CUDA is available! You can use GPU for Graph Construction.")
+            self.device = "cuda"
+        else:
+            self.log.info(
+                "CUDA is not available! Graph Construction will be done on CPU."
+            )
+            print("CUDA is not available! Graph Construction will be done on CPU.")
+            self.device = "cpu"
+        self.load_module_map()
+
     def to(self, device):
         return self
 
@@ -70,7 +82,6 @@ class PyModuleMap(GraphConstructionStage):
         """
         Load in the module map dataframe. Should be in CSV format.
         """
-
         module_map_filename = self.hparams["module_map_path"]
 
         self.log.info(f"Loading module map from {module_map_filename}")
@@ -106,12 +117,20 @@ class PyModuleMap(GraphConstructionStage):
                 "diff_dydx_max",
                 "diff_dydx_min",
             ]
-            self.MM = pd.read_csv(
-                self.hparams["module_map_path"],
-                names=names,
-                header=None,
-                delim_whitespace=True,
-            )
+            if self.device == "cuda":
+                self.MM = cudf.read_csv(
+                    self.hparams["module_map_path"],
+                    names=names,
+                    header=None,
+                    delim_whitespace=True,
+                )
+            else:
+                self.MM = pd.read_csv(
+                    self.hparams["module_map_path"],
+                    names=names,
+                    header=None,
+                    delim_whitespace=True,
+                )
         else:
             raise ValueError(
                 "Unsupported module map file extension, should be .root, .txt or .csv"
@@ -119,46 +138,57 @@ class PyModuleMap(GraphConstructionStage):
 
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features(self.MM)
 
-        if self.gpu_available:
-            self.MM_1 = cudf.from_pandas(self.MM_1)
-            self.MM_2 = cudf.from_pandas(self.MM_2)
-            self.MM_triplet = cudf.from_pandas(self.MM_triplet)
+        # if self.gpu_available:
+        #     self.MM_1 = cudf.from_pandas(self.MM_1)
+        #     self.MM_2 = cudf.from_pandas(self.MM_2)
+        #     self.MM_triplet = cudf.from_pandas(self.MM_triplet)
 
     def build_graphs(self, dataset, data_name):
         """
         Build the graphs for the data.
         """
-        self.load_module_map()
+        # self.load_module_map()
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
         self.log.info(f"Building graphs for {data_name}")
         print(f"Building graphs for {data_name}")
 
-        for graph, _, truth in tqdm(dataset):
+        all_time = []
+        for graph, _, truth in dataset:  # tqdm(dataset):
             if graph is None:
                 continue
-            if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
-                print(f"Graph {graph.event_id} already exists, skipping...")
-                continue
+            # if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
+            #     print(f"Graph {graph.event_id} already exists, skipping...")
+            #     continue
 
-            graph = self.build_graph(graph, truth)
+            (graph, r_time) = self.build_graph(graph, truth)
+            all_time.append(r_time)
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
+            del graph
+        print(all_time)
 
     def build_graph(self, graph, truth):
         """
         Build the graph for the data.
         """
-
+        mr = rmm.mr.get_current_device_resource()
+        stats_pool_memory_resource = rmm.mr.StatisticsResourceAdaptor(mr)
+        rmm.mr.set_current_device_resource(stats_pool_memory_resource)
+        print("Event_id:", graph.event_id)
+        # Get timing
+        running_time_mm = []
+        start_time = time.time()
+        start_time_build = start_time
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
 
         hits = self.get_hit_features(hits)
         if self.device == "cuda":
             merged_hits_1 = hits.merge(
                 self.MM_1, how="inner", left_on="mid", right_on="mid_2"
-            ).to_pandas()  # .drop(columns="mid")
+            )
             merged_hits_2 = hits.merge(
                 self.MM_2, how="inner", left_on="mid", right_on="mid_2"
-            ).to_pandas()  # .drop(columns="mid")
+            )
         else:
             merged_hits_1 = hits.merge(
                 self.MM_1, how="inner", left_on="mid", right_on="mid_2"
@@ -166,6 +196,10 @@ class PyModuleMap(GraphConstructionStage):
             merged_hits_2 = hits.merge(
                 self.MM_2, how="inner", left_on="mid", right_on="mid_2"
             ).drop(columns="mid")
+
+        print(f"Time to merge: {time.time() - start_time}")
+        running_time_mm.extend([(time.time() - start_time)])
+        start_time = time.time()
 
         doublet_edges_1 = self.get_doublet_edges(
             hits, merged_hits_1, "mid", "mid_1", first_doublet=True
@@ -187,7 +221,9 @@ class PyModuleMap(GraphConstructionStage):
                 "z_2",
             ]
         ]
-
+        print(f"Time to get doublet edges 1: {time.time() - start_time}")
+        running_time_mm.extend([(time.time() - start_time)])
+        start_time = time.time()
         doublet_edges_2 = self.get_doublet_edges(
             hits, merged_hits_2, "mid", "mid_3", first_doublet=False
         )
@@ -219,7 +255,9 @@ class PyModuleMap(GraphConstructionStage):
             left_on=["mid_1", "mid_2", "mid_3"],
             right_on=["mid_1", "mid_2", "mid_3"],
         )
-
+        print(f"Time to get doublet edges 2: {time.time() - start_time}")
+        running_time_mm.extend([(time.time() - start_time)])
+        start_time = time.time()
         triplet_edges = doublet_edges_1.merge(
             doublet_edges_2,
             how="inner",
@@ -228,7 +266,9 @@ class PyModuleMap(GraphConstructionStage):
             suffixes=("_1", "_2"),
         )
         triplet_edges = self.apply_triplet_cuts(triplet_edges)
-
+        print(f"Time to get triplet edges: {time.time() - start_time}")
+        running_time_mm.extend([(time.time() - start_time)])
+        start_time = time.time()
         if self.gpu_available:
             doublet_edges = cudf.concat(
                 [
@@ -237,8 +277,12 @@ class PyModuleMap(GraphConstructionStage):
                         columns={"hid_2": "hid_1", "hid_3": "hid_2"}
                     ),
                 ]
-            )
-            doublet_edges = doublet_edges.to_pandas()
+            ).drop_duplicates()
+            # Convert cudf DataFrame to PyTorch tensor directly on GPU
+            edge_index_tensor = torch.from_dlpack(doublet_edges.to_dlpack()).long().T
+
+            # Free up the GPU memory by deleting the cudf DataFrame
+            del doublet_edges
         else:
             doublet_edges = pd.concat(
                 [
@@ -247,20 +291,39 @@ class PyModuleMap(GraphConstructionStage):
                         columns={"hid_2": "hid_1", "hid_3": "hid_2"}
                     ),
                 ]
-            )
-
-        doublet_edges = doublet_edges.drop_duplicates()
-        graph.edge_index = torch.tensor(doublet_edges.values.T, dtype=torch.long)
+            ).drop_duplicates()
+            # Convert pandas DataFrame to PyTorch tensor
+            edge_index_tensor = torch.tensor(doublet_edges.values.T, dtype=torch.long)
+        print(f"Time to concat: {time.time() - start_time}")
+        running_time_mm.extend([(time.time() - start_time)])
+        start_time = time.time()
+        graph.edge_index = edge_index_tensor
         y, truth_map = utils.graph_intersection(
-            graph.edge_index.to(device),
-            graph.track_edges.to(device),
+            graph.edge_index,
+            graph.track_edges.to(self.device),
             return_y_pred=True,
             return_truth_to_pred=True,
         )
-        graph.y = y.cpu()
-        graph.truth_map = truth_map.cpu()
+        graph.y = y
+        graph.truth_map = truth_map
 
-        return graph
+        max_mem = stats_pool_memory_resource.allocation_counts["peak_bytes"] / 1024**3
+        print("Max memory usage: ", max_mem)
+        del (
+            merged_hits_1,
+            merged_hits_2,
+            doublet_edges_1,
+            doublet_edges_2,
+            triplet_edges,
+            hits,
+        )
+        gc.collect()
+        print(f"Time to get y: {time.time() - start_time}")
+        running_time_mm.extend([(time.time() - start_time)])
+        running_time_mm.extend([(time.time() - start_time_build)])
+        print(f"Total build time: {time.time() - start_time_build}")
+        running_time_mm.extend([max_mem])
+        return (graph, running_time_mm)
 
     def get_hit_features(self, hits):
         hits = hits.rename(columns={"hit_id": "hid", "module_id": "mid"})
@@ -295,7 +358,7 @@ class PyModuleMap(GraphConstructionStage):
             # subset_edges = hits.merge(merged_hits.iloc[start_idx:end_idx], how="inner", left_on=left_merge, right_on=right_merge, suffixes=suffixes)
             # print(f"Memory usage a: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
             if self.device == "cuda":
-                subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
+                subset_merged = merged_hits.iloc[start_idx:end_idx]
             else:
                 subset_merged = merged_hits.iloc[start_idx:end_idx]
             subset_edges = hits.merge(
