@@ -84,7 +84,6 @@ def get_logger(config: dict, job_id: str, resume: str):
             rest_api_key=os.environ.get("COMET_API_KEY"),
             experiment_name=config["group"],
         )
-        print(logger._experiment_key)
     else:
         logger = CSVLogger(
             save_dir=os.path.join(config["stage_dir"], "csv_logs"),

@@ -33,9 +33,8 @@ except ImportError:
 from pytorch_lightning import LightningModule
 
 from .core_utils import get_stage_module, get_trainer, str_to_class
-    get_stage_module,
-    get_trainer,
-    str_to_class,
+
+
 @click.argument("config_file")
 # Add an optional click argument to specify the checkpoint to use
 @click.option("--checkpoint", "-c", default=None, help="Checkpoint to use for training")
