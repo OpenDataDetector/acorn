@@ -27,7 +27,12 @@ from datetime import datetime
 import yaml
 from pytorch_lightning import Trainer
 from pytorch_lightning.callbacks import ModelCheckpoint
-from pytorch_lightning.loggers import CSVLogger, TensorBoardLogger, WandbLogger
+from pytorch_lightning.loggers import (
+    CometLogger,
+    CSVLogger,
+    TensorBoardLogger,
+    WandbLogger,
+)
 from pytorch_lightning.strategies.ddp import DDPStrategy
 
 from acorn import stages
@@ -52,6 +57,41 @@ def get_default_root_dir():
         return os.path.join(".", os.environ["SLURM_JOB_ID"])
     else:
         return None
+
+
+def get_logger(config: dict, job_id: str, resume: str):
+    logger = config.get("logger", "CSVLogger")
+    if logger == "WandbLogger":
+        logging.info(f"resume: {resume}")
+        logger = WandbLogger(
+            project=config["project"],
+            save_dir=config["stage_dir"],
+            id=job_id,
+            name=job_id,
+            group=config.get("group"),
+            resume=resume,
+        )
+    elif logger == "TensorBoardLogger":
+        logger = TensorBoardLogger(
+            save_dir=os.path.join(config["stage_dir"], "tensorboard_logs"),
+            name=(job_id if job_id is not None else ""),
+        )
+    elif logger == "CometLogger":
+        logger = CometLogger(
+            save_dir=config["stage_dir"],
+            workspace=os.environ.get("COMET_WORKSPACE"),
+            project_name=config["project"],
+            rest_api_key=os.environ.get("COMET_API_KEY"),
+            experiment_name=config["group"],
+        )
+        print(logger._experiment_key)
+    else:
+        logger = CSVLogger(
+            save_dir=os.path.join(config["stage_dir"], "csv_logs"),
+            name=(job_id if job_id is not None else ""),
+        )
+
+    return logger
 
 
 def load_config_and_checkpoint(config_path, default_root_dir):
@@ -102,7 +142,7 @@ def get_trainer(config, default_root_dir):
     job_id = (
         os.environ["SLURM_JOB_ID"]
         if "SLURM_JOB_ID" in os.environ
-        else datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
+        else datetime.now().strftime("%Y-%m-%d:%H-%M-%S")
     )
 
     if (
@@ -116,43 +156,19 @@ def get_trainer(config, default_root_dir):
 
     logging.info(f"Job ID: {job_id}")
 
-    # handle wandb logging
-    logger = config.get("logger", "CSVLogger")
-    if logger == "WandbLogger":
-        logging.info(f"resume: {resume}")
-        logger = (
-            WandbLogger(
-                project=config["project"],
-                save_dir=config["stage_dir"],
-                id=job_id,
-                name=job_id,
-                group=config.get("group"),
-                resume=resume,
-            )
-            if wandb is not None and config.get("log_wandb", True)
-            else CSVLogger(save_dir=config["stage_dir"])
-        )
-    elif logger == "TensorBoardLogger":
-        logger = TensorBoardLogger(
-            save_dir=os.path.join(config["stage_dir"], "tensorboard_logs"),
-            name=(job_id if job_id is not None else ""),
-        )
-    else:
-        logger = CSVLogger(
-            save_dir=os.path.join(config["stage_dir"], "csv_logs"),
-            name=(job_id if job_id is not None else ""),
-        )
+    # handle logging
+    logger = get_logger(config, job_id, resume)
 
     # set a suffix for checkpoint name
-    filename_suffix = (
-        str(logger.experiment.id)
+    filename_suffix = job_id if job_id is not None else ""
+    if config.get("logger") == "WandbLogger":
         if (
             hasattr(logger, "experiment")
             and hasattr(logger.experiment, "id")
             and logger.experiment.id is not None
-        )
-        else (job_id if job_id is not None else "")
-    )
+        ):
+            filename_suffix = str(logger.experiment.id)
+
     filename = (
         "best-" + filename_suffix + "-{epoch}" + "-{" + metric_to_monitor + ":5f}"
     )
