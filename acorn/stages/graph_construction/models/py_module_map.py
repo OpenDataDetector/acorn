@@ -46,6 +46,8 @@ class PyModuleMap(GraphConstructionStage):
         else:
             self.device = "cpu"
 
+        self.load_module_map()
+
     def to(self, device):
         return self
 
@@ -97,7 +99,7 @@ class PyModuleMap(GraphConstructionStage):
         """
         Build the graphs for the data.
         """
-        self.load_module_map()
+
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
         logging.info(f"Building graphs for {data_name}")
@@ -107,7 +109,6 @@ class PyModuleMap(GraphConstructionStage):
                 continue
             if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
                 continue
-
             graph = self.build_graph(graph, truth)
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
 
@@ -116,6 +117,7 @@ class PyModuleMap(GraphConstructionStage):
         Build the graph for the data.
         """
 
+        graph = graph.to(self.device)
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
 
         hits = self.get_hit_features(hits)
@@ -196,8 +198,12 @@ class PyModuleMap(GraphConstructionStage):
                         columns={"hid_2": "hid_1", "hid_3": "hid_2"}
                     ),
                 ]
-            )
-            doublet_edges = doublet_edges.to_pandas()
+            ).drop_duplicates()
+            # Convert cudf DataFrame to PyTorch tensor directly on GPU
+            edge_index_tensor = torch.from_dlpack(doublet_edges.to_dlpack()).long().T
+
+            # Free up the GPU memory by deleting the cudf DataFrame
+            del doublet_edges
         else:
             doublet_edges = pd.concat(
                 [
@@ -206,18 +212,19 @@ class PyModuleMap(GraphConstructionStage):
                         columns={"hid_2": "hid_1", "hid_3": "hid_2"}
                     ),
                 ]
-            )
+            ).drop_duplicates()
+            # Convert pandas DataFrame to PyTorch tensor
+            edge_index_tensor = torch.tensor(doublet_edges.values.T, dtype=torch.long)
 
-        doublet_edges = doublet_edges.drop_duplicates()
-        graph.edge_index = torch.tensor(doublet_edges.values.T, dtype=torch.long)
+        graph.edge_index = edge_index_tensor
         y, truth_map = utils.graph_intersection(
-            graph.edge_index.to(device),
-            graph.track_edges.to(device),
+            graph.edge_index,
+            graph.track_edges.to(self.device),
             return_y_pred=True,
             return_truth_to_pred=True,
         )
-        graph.y = y.cpu()
-        graph.truth_map = truth_map.cpu()
+        graph.y = y
+        graph.truth_map = truth_map
 
         return graph
 

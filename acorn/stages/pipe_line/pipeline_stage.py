@@ -84,19 +84,20 @@ class PipeLineStage:
         for data_name, data_num in zip(
             ["trainset", "valset", "testset"], self.hparams["data_split"]
         ):
-            dataset = self.dataset_class(
-                input_dir,
-                data_name,
-                data_num,
-                use_pyg=self.use_pyg,
-                use_csv=self.use_csv,
-                hparams=self.hparams,
-            )
-            setattr(self, data_name, dataset)
+            if data_num > 0:
+                dataset = self.dataset_class(
+                    input_dir,
+                    data_name,
+                    data_num,
+                    use_pyg=self.use_pyg,
+                    use_csv=self.use_csv,
+                    hparams=self.hparams,
+                )
+                setattr(self, data_name, dataset)
 
         print(
-            f"Loaded {len(self.trainset)} training events,"
-            f" {len(self.valset)} validation events and {len(self.testset)} testing"
+            f"Loaded {len(self.trainset or [])} training events,"
+            f" {len(self.valset or [])} validation events and {len(self.testset or [])} testing"
             " events"
         )
 
@@ -123,30 +124,17 @@ class PipeLineStage:
             optional_features,
         )
 
-        # TODO: Add test for the building of input data
-        # assert self.trainset[0].x.shape[1] == self.hparams["spatial_channels"], "Input dimension does not match the data"
-
-        # TODO: Add test for the building of truth data
-
     @classmethod
     def infer(cls, config):
         """
         The gateway for the inference stage. This class method is called from the infer_stage.py script.
         """
-        # if isinstance(cls, LightningModule):
-        #     graph_constructor = cls.load_from_checkpoint(
-        #         os.path.join(config["input_dir"], "checkpoints", "last.ckpt")
-        #     )
-        #     graph_constructor.hparams.update(
-        #         config
-        #     )  # Update the configs used in training with those to be used in inference
-        # else:
         event_constructor = cls(config)
 
         event_constructor.setup(stage="predict")
 
         for data_name in ["trainset", "valset", "testset"]:
-            if hasattr(event_constructor, data_name):
+            if getattr(event_constructor, data_name):
                 event_constructor.infer_events(
                     dataset=getattr(event_constructor, data_name), data_name=data_name
                 )
