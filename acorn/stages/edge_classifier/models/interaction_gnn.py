@@ -634,7 +634,7 @@ class InteractionGNN2(EdgeClassifierStage):
             edge_messages_from_dst = scatter_add(
                 e_updated, src, dim=0, dim_size=x.shape[0]
             )
-        elif self.hparams.get("aggr", "add") == "mean":
+        elif self.hparams.get("aggr") == "mean":
             edge_messages_from_src = scatter_mean(
                 e_updated, dst, dim=0, dim_size=x.shape[0]
             )
