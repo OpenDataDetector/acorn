@@ -46,8 +46,6 @@ class PyModuleMap(GraphConstructionStage):
         else:
             self.device = "cpu"
 
-        self.load_module_map()
-
         # Logging config
         self.log = logging.getLogger("PyModuleMap")
         log_level = (
@@ -64,6 +62,8 @@ class PyModuleMap(GraphConstructionStage):
             self.log.setLevel(logging.DEBUG)
         else:
             raise ValueError(f"Unknown logging level {log_level}")
+
+        self.load_module_map()
 
     def to(self, device):
         return self
