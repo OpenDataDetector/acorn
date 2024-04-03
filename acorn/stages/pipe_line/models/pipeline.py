@@ -1,5 +1,4 @@
 import os
-import gc
 import yaml
 import torch
 import scipy.sparse as sps
@@ -8,20 +7,12 @@ from tqdm import tqdm
 import time
 import logging
 import importlib
-import torch_geometric.transforms as T
+from pytorch_lightning import LightningModule
+from collections import OrderedDict
 
-# from rmm.allocators.torch import rmm_torch_allocator
-
-from acorn.stages.graph_construction.models.metric_learning import MetricLearning
-from acorn.stages.edge_classifier.models.filter import GNNFilter
-from acorn.stages.edge_classifier import InteractionGNN2
-from acorn.stages.graph_construction.models.py_module_map import PyModuleMap
-from acorn.stages.graph_construction.models.utils import build_edges
 from acorn.stages.track_building import utils
 from torch_geometric.utils import to_scipy_sparse_matrix
 from acorn.utils.version_utils import get_pyg_data_keys
-
-# from acorn.stages.track_building.models.cc_and_walk import _build_tracks_one_evt
 from acorn.stages.track_building.models import cc_and_walk_utils
 
 from acorn.utils import handle_edge_features
@@ -47,59 +38,65 @@ class PipeLine(PipeLineStage):
         else:
             self.device = "cpu"
 
-        # Initializing the Model
-        if self.hparams["graph_construction"] == "ModuleMap":
-            configMm = "examples/CTD_2023/" + self.hparams["module_map"] + ".yaml"
-            print("Loading Module Map", configMm)
-            config_mm = yaml.load(open(configMm), Loader=yaml.FullLoader)
-            self.model_mm = PyModuleMap(config_mm)
-            self.model_mm.load_module_map()
-            # model_mm.load_data(dataPath_ml)
-            self.model_mm = self.model_mm.to(self.device)
-            print("Loaded Module Map")
-        else:
-            print("Loading Metric Learning")
-            # model_ml = MetricLearning(config_ml)
-            self.model_ml = MetricLearning.load_from_checkpoint(
-                self.hparam["metric_learning_stage_dir"]
-                + "artifacts/best-11292882-f1=0.006355.ckpt",
-                map_location=torch.device(self.device),
-            )
-            configML = self.model_ml.hparams
-            print(configML)
-            # config_fil = yaml.load(open(configFil), Loader=yaml.FullLoader)
-            print("Loading Filtering")
-            # model_fil = Filter(config_fil)
-            self.model_fil = GNNFilter.load_from_checkpoint(
-                self.hparams["filter_stage_dir"]
-                + "artifacts/best-21725764-auc=0.991198-epoch=42.ckpt",
-                map_location=torch.device(self.device),
-            )
-            configFil = self.model_fil.hparams
-            print(configFil)
-            # with open(exPath + 'filter_infer.yaml', "w", encoding = "utf-8") as yaml_file:
-            #     dump = yaml.dump(configFil, default_flow_style = False, allow_unicode = True, encoding = None)
-            #     yaml_file.write( dump )
-            print(self.model_fil.hparams["edge_cut"])
-            # model_fil.hparams['edge_cut'] = 0.02
-            # model_fil.hparams['data_split'] = [1,1,100]
-            # model_fil.load_data('fit',dataPath_fil)
-            self.model_fil = self.model_fil.to(self.device)
-            print("Loaded Filtering")
-            # config_gnn = yaml.load(open(configGnn_infer), Loader=yaml.FullLoader)
-        configTbi = "examples/CTD_2023/" + self.hparams["track_building"] + ".yaml"
-        configTbe = "examples/CTD_2023/" + self.hparams["track_evaluation"] + ".yaml"
-        self.config_tbi = yaml.load(open(configTbi), Loader=yaml.FullLoader)
-        self.config_tbe = yaml.safe_load(open(configTbe, "r"))
+        self.model_inference_function_lookup = {
+            "AthenaReader": "AthenaReaderInfer",
+            "PyModuleMap": "moduleMapInfer",
+            "InteractionGNN2": "interactionGNN2Infer",
+            "ConnectedComponents": "cCInfer",
+        }
 
-        self.model_gnn = InteractionGNN2.load_from_checkpoint(
-            self.hparams["gnn_stage_dir"] + "artifacts/last-v2-180.ckpt",
-            map_location=torch.device(self.device),
-        )
-        # model_gnn.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-        # model_gnn.hparams['input_dir'] = mmPath
-        # model_gnn.setup('predict')
-        self.model_gnn = self.model_gnn.to(self.device)
+        self.stages = self.initialize_stages()
+
+    def initialize_stages(self):
+        stages = []
+        for stage_info in self.hparams["infer_stages"]:
+            model_instance, model_function = self.setup_stage(stage_info)
+            stages.append({"model": model_instance, "model_function": model_function})
+        return stages
+
+    def setup_stage(self, stage_info):
+        config_path = stage_info["config"]
+        model_name = stage_info["model"]
+        module_path = f"acorn.stages.{stage_info['stage_type']}"
+        model_class = self.get_class_from_module(module_path, model_name)
+        model_config = self.load_config(config_path)
+        model_instance = self.create_model_instance(model_class, model_config)
+        model_function = self.get_inference_function(model_name)
+        return model_instance, model_function
+
+    def load_config(self, config_path):
+        with open(config_path, "r") as f:
+            return yaml.load(f, Loader=yaml.FullLoader)
+
+    def create_model_instance(self, model_class, model_config):
+        if issubclass(model_class, LightningModule):
+            checkpoint_path = model_config.get("checkpoint")
+            if checkpoint_path:
+                model_instance = model_class.load_from_checkpoint(
+                    checkpoint_path, map_location=self.device
+                )
+                model_instance._hparams = self.merge_configs(
+                    model_instance._hparams, model_config
+                )
+            else:
+                model_instance = model_class(model_config)
+        else:
+            model_instance = model_class(model_config)
+        return model_instance
+
+    def merge_configs(self, model_hparams, pipeline_config):
+        return {**model_hparams, **pipeline_config}
+
+    def assign_device(self, model_instance):
+        return model_instance.to(self.device)
+
+    def get_inference_function(self, model_name):
+        return getattr(self, self.model_inference_function_lookup[model_name])
+
+    @staticmethod
+    def get_class_from_module(module_path, class_name):
+        module = importlib.import_module(module_path)
+        return getattr(module, class_name)
 
     def to(self, device):
         return self
@@ -108,18 +105,12 @@ class PipeLine(PipeLineStage):
         """
         Build the graphs for the data.
         """
-        # model_mm = self.load_models()
-        output_dir = os.path.join(self.hparams["stage_dir"], data_name)
-        os.makedirs(output_dir, exist_ok=True)
         logging.info(f"Run inference for {data_name}")
 
-        # mr = rmm.mr.get_current_device_resource()
-        # stats_pool_memory_resource = rmm.mr.StatisticsResourceAdaptor(mr)
-        # rmm.mr.set_current_device_resource(stats_pool_memory_resource)
         resultsDF = pd.DataFrame()
 
         graphs = []
-        all_events_time = []
+        all_metrics = []
         gpu_time = 0
         if self.device == "cuda":
             starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(
@@ -129,21 +120,22 @@ class PipeLine(PipeLineStage):
 
         if self.device == "cuda":
             starter.record()
-        self.infer_event(0, dataset[0][0], dataset[0][2])
-        # for graph, _, truth in tqdm(dataset):
-        for batch_idx, (graph, _, truth) in enumerate(dataset):
-            batch, running_time, mm_time_ind = self.infer_event(batch_idx, graph, truth)
+        logging.info(f"Warming up on {data_name}...")
+        self.infer_event(dataset[0][0], dataset[0][2])
+        for graph, _, truth in tqdm(dataset):
+            batch, metrics = self.infer_event(graph, truth)
 
             graphs.append(batch.to("cpu"))
-            all_events_time.append(running_time)
+            all_metrics.append(metrics)
 
-        # print(all_events_time)
-        resultsDF = save_results(all_events_time, resultsDF)
+        logging.info(all_metrics)
+
+        resultsDF = metrics_to_dataframe(all_metrics)
         resultsDF.set_index("event_id", inplace=True)
         resultsDF.loc["mean"] = resultsDF.mean()
         resultsDF.loc["std"] = resultsDF.std()
-        resultsDF["#nodes"] = resultsDF["#nodes"].astype(int)
-        resultsDF["#edges"] = resultsDF["#edges"].astype(int)
+        resultsDF["num_nodes"] = resultsDF["num_nodes"].astype(int)
+        resultsDF["num_edges"] = resultsDF["num_edges"].astype(int)
         print(resultsDF)
         resultsDF.to_csv(
             self.hparams["stage_dir"] + "results_final.csv", mode="w", header=True
@@ -156,107 +148,22 @@ class PipeLine(PipeLineStage):
             torch.cuda.synchronize()
             gpu_time = starter.elapsed_time(ender) / 1000.0
         print("Total: ", ((end - start), gpu_time))
-        # tracking_efficiency(graphs, self.config_tbe)
 
-    def infer_event(self, batch_idx, batch, truth):
-        running_time = []
-        # if config['debug']==True:
-        #    print(batch.event_id)
+    def infer_event(self, batch, truth):
+        metrics = OrderedDict(
+            [("event_id", batch.event_id), ("num_nodes", batch.x.size(0))]
+        )
 
-        running_time.append(batch.event_id)
-        # if config['debug']==True:
-        #    print(batch.x.size(0))
-        running_time.append(batch.x.size(0))
+        for stage in self.stages:
+            model = stage["model"]
+            model_function = stage["model_function"]
+            batch, stage_metrics = model_function(batch, model, truth=truth)
+            metrics.update(stage_metrics)
 
-        if self.hparams["graph_construction"] == "ModuleMap":
-            gpu_time = 0
-            if self.device == "cuda":
-                starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(
-                    enable_timing=True
-                )
-            start = time.time()
-            start_event = start
-            if self.device == "cuda":
-                starter.record()  # gpu
-                starter_event = starter
-            batch = self.model_mm.build_graph(batch, truth)
+        return batch, metrics
 
-            if self.device == "cuda":
-                ender.record()
-                torch.cuda.synchronize()
-                gpu_time = starter.elapsed_time(ender) / 1000.0
-            end = time.time()
-            running_time.extend(((end - start), gpu_time))
-            if self.hparams["debug"] is True:
-                print("ModuleM: ", ((end - start), gpu_time))
-            # print(nvsmi.DeviceQuery('memory.free, memory.used'))
-
-        else:
-            gpu_time = 0
-            if self.device == "cuda":
-                starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(
-                    enable_timing=True
-                )
-            start = time.time()
-            start_event = start
-            if self.device == "cuda":
-                starter.record()  # gpu
-                starter_event = starter
-            batch = batch.to(self.device)
-            # print(batch.phi.min(), batch.phi.max())
-            with torch.no_grad():
-                if self.device == "cuda":
-                    with torch.cuda.amp.autocast():
-                        embedding = self.model_ml.apply_embedding(batch)
-
-            batch.edge_index = build_edges(
-                query=embedding,
-                database=embedding,
-                indices=None,
-                r_max=0.1,
-                k_max=1000,
-                backend="FRNN",
-            )
-            # print(batch.edge_index.shape)
-            R = batch.r**2 + batch.z**2
-            flip_edge_mask = R[batch.edge_index[0]] > R[batch.edge_index[1]]
-            batch.edge_index[:, flip_edge_mask] = batch.edge_index[
-                :, flip_edge_mask
-            ].flip(0)
-            batch = self.model_fil.testset[batch_idx]
-            if self.model_fil.hparams.get("transform") is not None:
-                t_list = []
-                for t in self.model_fil.hparams["transform"]:
-                    # dynamically initiate transformations from pyg. The 'transform' configuration should be a list of elements like
-                    # {module_name: torch_geometric.transforms, class_name: ToSparseTensor, init_kwargs: {remove_edge_index: false}}
-                    module = importlib.import_module(t["module_name"])
-                    t = getattr(module, t["class_name"])(**t["init_kwargs"])
-                    t_list.append(t)
-                transform = T.Compose(t_list)
-                batch = transform(batch)
-
-            with torch.no_grad():
-                if self.device == "cuda":
-                    # with torch.cuda.amp.autocast():
-                    # out = model_fil(batch['x'],batch['edge_index'],batch['adj_t'])
-                    # out = model_fil.split_batch(batch['x'],batch['edge_index'],8)
-                    batch = batch.to(self.device)
-                    x = self.model_fil.stack_x(batch)
-                    z = self.model_fil.gnn(x, batch.adj_t)
-                    out = self.model_fil.memory_robust_eval(z, batch.edge_index)
-            preds = torch.sigmoid(out)
-            batch.edge_index = batch.edge_index[
-                :, preds > self.model_fil.hparams["edge_cut"]
-            ]
-            if self.device == "cuda":
-                ender.record()
-                torch.cuda.synchronize()
-                gpu_time = starter.elapsed_time(ender) / 1000.0
-            end = time.time()
-            running_time.extend(((end - start), gpu_time))
-            if self.hparams["debug"] is True:
-                print("MetricLearning: ", ((end - start), gpu_time))
-
+    def moduleMapInfer(self, batch, model, truth):
+        metrics = OrderedDict()
         gpu_time = 0
         if self.device == "cuda":
             starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(
@@ -264,88 +171,89 @@ class PipeLine(PipeLineStage):
             )
         start = time.time()
         if self.device == "cuda":
-            starter.record()  # gpu
-        # handle_hard_cuts(batch, model_gnn.hparams["hard_cuts"])
-        # batch = scale_features(batch, model_gnn.hparams)
+            starter.record()
+        batch = model.build_graph(batch, truth)
 
-        if self.model_gnn.hparams["edge_features"] is not None:
-            batch = add_edge_features(
-                batch, self.model_gnn.hparams
-            )  # scaling must be done before adding features
-        batch = batch.to(self.device)
         if self.device == "cuda":
             ender.record()
             torch.cuda.synchronize()
             gpu_time = starter.elapsed_time(ender) / 1000.0
         end = time.time()
-        running_time.extend(((end - start), gpu_time))
-        if self.hparams["debug"] is True:
-            print("Preprocess GNN: ", ((end - start), gpu_time))
+        metrics["moduleMap_time"] = end - start
+        metrics["moduleMap_gpu_time"] = gpu_time
+        metrics["num_edges"] = batch.edge_index.size(1)
+        return batch, metrics
 
-        # print(batch.edge_index.size(1))
-        running_time.append(batch.edge_index.size(1))
-
-        gpu_time = 0
+    def interactionGNN2Infer(self, batch, model, **kwargs):
+        metrics = OrderedDict()
+        gpu_preprocess_time = 0
+        gpu_gnn_time = 0
         if self.device == "cuda":
-            starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(
+            starter_preprocess, ender_preprocess = torch.cuda.Event(
                 enable_timing=True
-            )
-        start = time.time()
+            ), torch.cuda.Event(enable_timing=True)
+            starter_gnn, ender_gnn = torch.cuda.Event(
+                enable_timing=True
+            ), torch.cuda.Event(enable_timing=True)
+        start_preprocess = time.time()
         if self.device == "cuda":
-            starter.record()  # gpu
+            starter_preprocess.record()
 
+        if model.hparams["edge_features"] is not None:
+            batch = add_edge_features(batch, model.hparams)
+
+        if self.device == "cuda":
+            ender_preprocess.record()
+            torch.cuda.synchronize()
+            gpu_preprocess_time = (
+                starter_preprocess.elapsed_time(ender_preprocess) / 1000.0
+            )
+        end_preprocess = time.time()
+
+        # Apply the GNN model to the batch
+        start_gnn = time.time()
+        if self.device == "cuda":
+            starter_gnn.record()
         with torch.no_grad():
-            with torch.cuda.amp.autocast():
-                batch.scores = torch.sigmoid(self.model_gnn(batch))
-        max_memory_py = torch.cuda.max_memory_allocated(self.device) / 1024**3
-        # max_memory_py = stats_pool_memory_resource.allocation_counts['peak_bytes'] / 1024**3
-        # max_memory_py = 0
-        if self.hparams["debug"] is True:
-            print(f"Maximum memory allocated on {self.device}: {max_memory_py} GB")
-
+            if self.device == "cuda":
+                with torch.cuda.amp.autocast():
+                    batch.scores = torch.sigmoid(model(batch))
+            else:
+                batch.scores = torch.sigmoid(model(batch))
         if self.device == "cuda":
-            ender.record()
+            ender_gnn.record()
             torch.cuda.synchronize()
-            gpu_time = starter.elapsed_time(ender) / 1000.0
-        end = time.time()
-        running_time.extend(((end - start), gpu_time))
-        if self.hparams["debug"] is True:
-            print("GNN: ", ((end - start), gpu_time))
+            gpu_gnn_time = starter_gnn.elapsed_time(ender_gnn) / 1000.0
+        end_gnn = time.time()
 
+        metrics["preprocess_time"] = end_preprocess - start_preprocess
+        metrics["preprocess_gpu_time"] = gpu_preprocess_time
+        metrics["interactionGNN2_time"] = end_gnn - start_gnn
+        metrics["interactionGNN2_gpu_time"] = gpu_gnn_time
+        # Add metrics for the GNN application
+        metrics["num_scores_above_threshold"] = (batch.scores > 0.5).sum().item()
+        return batch, metrics
+
+    def cCInfer(self, batch, model, **kwargs):
+        metrics = OrderedDict()
+        start_event = time.time()
         gpu_time = 0
         if self.device == "cuda":
             starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(
                 enable_timing=True
             )
-        start = time.time()
+            starter.record()
+        batch.labels = build_tracks_cc(batch, model.hparams["score_cut_cc"])
 
-        if self.device == "cuda":
-            starter.record()  # gpu
-
-        batch.labels = build_tracks_cc(batch, self.config_tbi["score_cut_cc"])
-        # batch = _build_tracks_one_evt(batch)
-
-        # tracking_efficiency(graphs, config_tbe)
         if self.device == "cuda":
             ender.record()
             torch.cuda.synchronize()
             gpu_time = starter.elapsed_time(ender) / 1000.0
-            gpu_time_event = starter_event.elapsed_time(ender) / 1000.0
         end = time.time()
 
-        running_time.extend(((end - start), gpu_time))
-        if self.hparams["debug"] is True:
-            print("Tracking: ", ((end - start), gpu_time))
-        running_time.extend(((end - start_event), gpu_time_event))
-        if self.hparams["debug"] is True:
-            print("Total per event: ", ((end - start_event), gpu_time_event))
-        # max_memory_py = stats_pool_memory_resource.allocation_counts['peak_bytes'] / 1024**3
-        # max_memory_py = 0
-        running_time.extend([max_memory_py])
-        gc.collect()
-        torch.cuda.empty_cache()
-        mm_time_ind = []
-        return batch, running_time, mm_time_ind
+        metrics["cCInfer_time"] = end - start_event
+        metrics["cCInfer_gpu_time"] = gpu_time
+        return batch, metrics
 
 
 def make_result_summary(
@@ -571,31 +479,18 @@ def build_tracks_ccWalk(graph, score_cut, cc_only=False):
     return tracks
 
 
-def save_results(list1, resultsDF):
+def metrics_to_dataframe(metrics):
     """
-    Save results to a file
+    Convert a list of metric dictionaries to a pandas DataFrame.
+    Handles cases where dictionaries may have different sets of keys.
     """
-    df1 = pd.DataFrame(
-        list1,
-        columns=[
-            "event_id",
-            "#nodes",
-            "MM",
-            "MM_gpu",
-            "Pre",
-            "Pre_gpu",
-            "#edges",
-            "GNN",
-            "GNN_gpu",
-            "Track",
-            "Track_gpu",
-            "Total",
-            "Total_gpu",
-            "MemoryPyT",
-        ],
-    )
-    # df2 = pd.DataFrame(list2, columns=['merge',"doublet","doublet2","triplet","concat","get y","max_memory"])
-    # resultsIter = pd.concat([df1 , df2], axis=1)
-    # resultsDF = pd.concat([resultsDF, resultsIter], axis=0)
-    resultsDF = df1
+    # Ensure all dictionaries have the same set of keys
+    all_keys = set().union(*(d.keys() for d in metrics))
+    normalized_metrics = [
+        {key: metric.get(key, None) for key in all_keys} for metric in metrics
+    ]
+
+    # Create DataFrame
+    resultsDF = pd.DataFrame.from_records(normalized_metrics)
+
     return resultsDF
