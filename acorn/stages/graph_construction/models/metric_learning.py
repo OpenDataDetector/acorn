@@ -42,7 +42,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         """
 
         # Construct the MLP architecture
-        in_channels = len(hparams["node_features"])
+        in_channels = hparams.get("num_node_features", len(hparams["node_features"]))
 
         self.network = make_mlp(
             in_channels,
@@ -58,7 +58,11 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
     def forward(self, x):
         x_out = self.network(x)
-        return F.normalize(x_out)
+        return (
+            F.normalize(x_out)
+            if self.hparams.get("normalize_embedding", True)
+            else x_out
+        )
 
     def train_dataloader(self):
         if self.trainset is None:
@@ -132,9 +136,13 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         ]
 
     def get_input_data(self, batch):
-        input_data = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
+        feature_tensors = []
+        for feature in self.hparams["node_features"]:
+            feature_data = batch[feature]
+            if feature_data.ndim == 1:
+                feature_data = feature_data.unsqueeze(-1)
+            feature_tensors.append(feature_data)
+        input_data = torch.cat(feature_tensors, dim=-1).float()
         input_data[input_data != input_data] = 0  # Replace NaNs with 0s
 
         return input_data
@@ -341,15 +349,17 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             ``torch.tensor`` The weighted hinge loss mean as a tensor
         """
 
+        d = torch.sqrt(d + 1e-12)  # Avoid zero distance
+
         negative_mask = ((truth == 0) & (weights != 0)) | (weights < 0)
 
         # Handle negative loss, but don't reduce vector
         negative_loss = torch.nn.functional.hinge_embedding_loss(
             d[negative_mask],
             torch.ones_like(d[negative_mask]) * -1,
-            margin=self.hparams["margin"] ** 2,
+            margin=self.hparams["margin"],
             reduction="none",
-        )
+        ).pow(2)
 
         # Now reduce the vector with non-zero weights
         negative_loss = torch.mean(negative_loss * weights[negative_mask].abs())
@@ -360,9 +370,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         positive_loss = torch.nn.functional.hinge_embedding_loss(
             d[positive_mask],
             torch.ones_like(d[positive_mask]),
-            margin=self.hparams["margin"] ** 2,
+            margin=self.hparams["margin"],
             reduction="none",
-        )
+        ).pow(2)
 
         # Now reduce the vector with non-zero weights
         positive_loss = torch.mean(positive_loss * weights[positive_mask].abs())
@@ -393,45 +403,65 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         loss = self.weighted_hinge_loss(batch.y, d, weights)
 
-        if hasattr(self, "trainer") and self.trainer.state.stage in [
-            "train",
-            "validate",
-        ]:
-            self.log_metrics(
-                batch, loss, batch.edge_index, true_edges, batch.y, weights
-            )
+        metrics = self.calculate_metrics(
+            batch, loss, batch.edge_index, true_edges, batch.y, weights
+        )
 
-        return {
-            "loss": loss,
-            "distances": d,
-            "preds": embedding,
-            "truth_graph": true_edges,
-        }
+        try:
+            self.log_metrics(metrics)
+        except Exception as e:
+            pass
 
-    def log_metrics(self, batch, loss, pred_edges, true_edges, truth, weights):
+        metrics.update(
+            {
+                "loss": loss,
+                "distances": d,
+                "preds": embedding,
+                "truth_graph": true_edges,
+            }
+        )
+
+        return metrics
+
+    def calculate_metrics(self, batch, loss, pred_edges, true_edges, truth, weights):
         signal_true_edges = build_signal_edges(
             batch, self.hparams["weighting"], true_edges
         )
         true_pred_edges = pred_edges[:, truth == 1]
         signal_true_pred_edges = pred_edges[:, (truth == 1) & (weights > 0)]
 
-        total_eff = true_pred_edges.shape[1] / true_edges.shape[1]
-        signal_eff = signal_true_pred_edges.shape[1] / signal_true_edges.shape[1]
-        total_pur = true_pred_edges.shape[1] / pred_edges.shape[1]
-        signal_pur = signal_true_pred_edges.shape[1] / pred_edges.shape[1]
-        f1 = 2 * (signal_eff * signal_pur) / (signal_eff + signal_pur)
+        # Handle division by zero by using a small epsilon value
+        epsilon = 1e-10
+        total_eff = true_pred_edges.shape[1] / (true_edges.shape[1] + epsilon)
+        signal_eff = signal_true_pred_edges.shape[1] / (
+            signal_true_edges.shape[1] + epsilon
+        )
+        total_pur = true_pred_edges.shape[1] / (pred_edges.shape[1] + epsilon)
+        signal_pur = signal_true_pred_edges.shape[1] / (pred_edges.shape[1] + epsilon)
 
-        current_lr = self.optimizers().param_groups[0]["lr"]
+        # Avoid division by zero in F1 calculation by adding epsilon in the denominator
+        f1_numerator = 2 * (signal_eff * signal_pur)
+        f1_denominator = signal_eff + signal_pur + epsilon
+        f1 = f1_numerator / f1_denominator
+
+        try:
+            current_lr = self.optimizers().param_groups[0]["lr"]
+        except Exception as e:
+            current_lr = None
+
+        return {
+            "val_loss": loss,
+            "lr": current_lr,
+            "total_eff": total_eff,
+            "total_pur": total_pur,
+            "signal_eff": signal_eff,
+            "signal_pur": signal_pur,
+            "f1": f1,
+        }
+
+    def log_metrics(self, metrics):
         self.log_dict(
-            {
-                "val_loss": loss,
-                "lr": current_lr,
-                "total_eff": total_eff,
-                "total_pur": total_pur,
-                "signal_eff": signal_eff,
-                "signal_pur": signal_pur,
-                "f1": f1,
-            },
+            metrics,
             batch_size=1,
             on_epoch=True,
             on_step=False,

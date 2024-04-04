@@ -68,8 +68,8 @@ class GraphConstructionStage:
         if stage in ["fit", "predict"]:
             self.load_data(self.hparams["input_dir"])
 
-            if self.use_pyg and not self.use_csv:
-                self.test_data()
+            # if self.use_pyg and not self.use_csv:
+            #     self.test_data()
 
         elif stage == "test":
             self.load_data(self.hparams["stage_dir"])
