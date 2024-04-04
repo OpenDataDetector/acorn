@@ -14,13 +14,12 @@
 
 
 from typing import List
-import numpy as np
+
 import matplotlib.pyplot as plt
-
-import torch
+import numpy as np
 import scipy
-
 import seaborn as sns
+import torch
 
 
 def clopper_pearson(passed: float, total: float, level: float = 0.68):
@@ -183,7 +182,7 @@ def plot_score_histogram(scores, y, bins=100, ax=None, inverse_dataset_length=1)
     ax = sns.histplot(
         x=scores,
         hue=y,
-        bins=100,
+        bins=bins,
         stat="count",
         weights=weights,
         log_scale=(False, True),

@@ -1,12 +1,14 @@
-from atlasify import atlasify
 import os
-from matplotlib import pyplot as plt
+
 import numpy as np
+import torch
+import yaml
+from atlasify import atlasify
+from matplotlib import pyplot as plt
 from pytorch_lightning import LightningModule
 from sklearn.metrics import auc, roc_curve
-import torch
 from tqdm import tqdm
-import yaml
+from tqdm import tqdm
 
 from acorn.stages.track_building.utils import rearrange_by_distance
 from acorn.utils.plotting_utils import (
@@ -372,7 +374,13 @@ def graph_roc_curve(lightning_module, plot_config, config):
     labels[all_y_truth == 1] = "Target True"
     labels[all_y_truth == 2] = "Non-target True"
     weight = 1 / dataset.len()
-    ax = plot_score_histogram(all_scores, labels, ax=ax, inverse_dataset_length=weight)
+    ax = plot_score_histogram(
+        all_scores,
+        labels,
+        ax=ax,
+        inverse_dataset_length=weight,
+        bins=plot_config.get("score_hist_bins", 40),
+    )
     ax.set_xlabel("Edge score", ha="right", x=0.95, fontsize=14)
     ax.set_ylabel("Count/event", ha="right", y=0.95, fontsize=14)
     atlasify(
