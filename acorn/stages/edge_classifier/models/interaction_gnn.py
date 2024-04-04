@@ -546,6 +546,10 @@ class InteractionGNN2(EdgeClassifierStage):
         # hyperparams
         # self.hparams = hparams
 
+        self.aggr_function = (
+            scatter_add if self.hparams.get("aggr", "sum") == "sum" else scatter_mean
+        )
+
     def forward(self, batch):
         x = torch.stack(
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
@@ -627,24 +631,12 @@ class InteractionGNN2(EdgeClassifierStage):
         else:
             e_updated = self.edge_network[i](edge_inputs)
         # Update nodes
-        if self.hparams.get("aggr", "add") in {"add", "sum"}:
-            edge_messages_from_src = scatter_add(
-                e_updated, dst, dim=0, dim_size=x.shape[0]
-            )
-            edge_messages_from_dst = scatter_add(
-                e_updated, src, dim=0, dim_size=x.shape[0]
-            )
-        elif self.hparams.get("aggr") == "mean":
-            edge_messages_from_src = scatter_mean(
-                e_updated, dst, dim=0, dim_size=x.shape[0]
-            )
-            edge_messages_from_dst = scatter_mean(
-                e_updated, src, dim=0, dim_size=x.shape[0]
-            )
-        else:
-            raise RuntimeError(
-                f'{self.hparams.get("aggr", "add")} is not an option for aggregation!'
-            )
+        edge_messages_from_src = self.aggr_function(
+            e_updated, dst, dim=0, dim_size=x.shape[0]
+        )
+        edge_messages_from_dst = self.aggr_function(
+            e_updated, src, dim=0, dim_size=x.shape[0]
+        )
         if self.hparams["in_out_diff_agg"]:
             node_inputs = torch.cat(
                 [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
