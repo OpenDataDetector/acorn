@@ -70,6 +70,7 @@ class PyModuleMap(GraphConstructionStage):
             print("CUDA is not available! Graph Construction will be done on CPU.")
             self.device = "cpu"
         self.load_module_map()
+
     def to(self, device):
         return self
 
@@ -134,7 +135,6 @@ class PyModuleMap(GraphConstructionStage):
         """
         Build the graphs for the data.
         """
-        # self.load_module_map()
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
         self.log.info(f"Building graphs for {data_name}")
