@@ -120,8 +120,9 @@ class PipeLine(PipeLineStage):
 
         if self.device == "cuda":
             starter.record()
-        logging.info(f"Warming up on {data_name}...")
-        self.infer_event(dataset[0][0], dataset[0][2])
+            logging.info(f"Warming GPU up on {data_name}...")
+            self.infer_event(dataset[0][0], dataset[0][2])
+
         for graph, _, truth in tqdm(dataset):
             batch, metrics = self.infer_event(graph, truth)
 
