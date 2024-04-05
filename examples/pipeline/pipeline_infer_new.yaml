@@ -9,17 +9,17 @@ stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/Example_
 infer_stages:
   - stage_type: graph_construction
     model: PyModuleMap
-    config: /global/homes/d/danieltm/ExaTrkX/GNN4ITkTeam/commonframework/examples/CTD_2023_B_dev/module_map_infer.yaml
+    config: CTD_2023/module_map_infer.yaml
   - stage_type: edge_classifier
     model: InteractionGNN2
-    config: /global/homes/d/danieltm/ExaTrkX/GNN4ITkTeam/commonframework/examples/CTD_2023_B_dev/gnn_infer.yaml
+    config: CTD_2023/gnn_infer.yaml
   - stage_type: track_building
     model: ConnectedComponents
-    config: /global/homes/d/danieltm/ExaTrkX/GNN4ITkTeam/commonframework/examples/CTD_2023_B_dev/track_building_infer.yaml
+    config: CTD_2023/track_building_infer.yaml
 eval_stages:
   - stage_type: track_building
     model: ConnectedComponents
-    config: /global/homes/d/danieltm/ExaTrkX/GNN4ITkTeam/commonframework/examples/CTD_2023_B_dev/track_building_eval.yaml
+    config: CTD_2023/track_building_eval.yaml
 
 # Dataset parameters
-data_split: [0, 0, 10] # Number of [training, validation, testing] examples
+data_split: [0, 1, 0] # Number of [training, validation, testing] examples

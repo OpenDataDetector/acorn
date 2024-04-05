@@ -45,6 +45,7 @@ class PipeLine(PipeLineStage):
             "ConnectedComponents": "cCInfer",
         }
 
+        logging.info("Initializing the pipeline...")
         self.stages = self.initialize_stages()
 
     def initialize_stages(self):
@@ -106,6 +107,7 @@ class PipeLine(PipeLineStage):
         Build the graphs for the data.
         """
         logging.info(f"Run inference for {data_name}")
+        os.makedirs(self.hparams["stage_dir"], exist_ok=True)
 
         resultsDF = pd.DataFrame()
 

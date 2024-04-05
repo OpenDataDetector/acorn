@@ -34,6 +34,7 @@ import torch
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
+import logging
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -80,6 +81,7 @@ class PipeLineStage:
         """
         Load in the data for training, validation and testing.
         """
+        logging.info(self.hparams["data_split"])
 
         for data_name, data_num in zip(
             ["trainset", "valset", "testset"], self.hparams["data_split"]
@@ -95,7 +97,7 @@ class PipeLineStage:
                 )
                 setattr(self, data_name, dataset)
 
-        print(
+        logging.info(
             f"Loaded {len(self.trainset or [])} training events,"
             f" {len(self.valset or [])} validation events and {len(self.testset or [])} testing"
             " events"
@@ -129,6 +131,8 @@ class PipeLineStage:
         """
         The gateway for the inference stage. This class method is called from the infer_stage.py script.
         """
+
+        logging.info("Running inference stage")
         event_constructor = cls(config)
 
         event_constructor.setup(stage="predict")

@@ -1,0 +1,25 @@
+# Acorn configuration: pipe_infer.yaml
+stage: pipe_line
+model: PipeLine
+debug: True
+time: True
+input_dir: test_pipeline_data/CTD2023/feature_store
+stage_dir: test_pipeline_data/CTD2023/track/
+
+infer_stages:
+  - stage_type: graph_construction
+    model: PyModuleMap
+    config: stages/pipeline/CTD_2023/module_map_infer.yaml
+  - stage_type: edge_classifier
+    model: InteractionGNN2
+    config: stages/pipeline/CTD_2023/gnn_infer.yaml
+  - stage_type: track_building
+    model: ConnectedComponents
+    config: stages/pipeline/CTD_2023/track_building_infer.yaml
+eval_stages:
+  - stage_type: track_building
+    model: ConnectedComponents
+    config: stages/pipeline/CTD_2023/track_building_eval.yaml
+
+# Dataset parameters
+data_split: [0, 1, 0] # Number of [training, validation, testing] examples
