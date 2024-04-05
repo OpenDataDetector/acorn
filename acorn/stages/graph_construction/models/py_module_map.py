@@ -40,11 +40,10 @@ class PyModuleMap(GraphConstructionStage):
         self.hparams = hparams
         self.use_pyg = True
         self.use_csv = True
-        self.gpu_available = torch.cuda.is_available()
-        if self.gpu_available:
-            self.device = "cuda"
-        else:
-            self.device = "cpu"
+        # Refactor: Use hparams to get the accelerator type, default to "cpu"
+        accelerator = self.hparams.get("accelerator", "cpu")
+        self.gpu_available = accelerator == "cuda" and torch.cuda.is_available()
+        self.device = torch.device(accelerator if self.gpu_available else "cpu")
 
         # Logging config
         self.log = logging.getLogger("PyModuleMap")
@@ -72,7 +71,6 @@ class PyModuleMap(GraphConstructionStage):
         """
         Load in the module map dataframe. Should be in CSV format.
         """
-
         module_map_filename = self.hparams["module_map_path"]
 
         self.log.info(f"Loading module map from {module_map_filename}")
@@ -130,7 +128,6 @@ class PyModuleMap(GraphConstructionStage):
         """
         Build the graphs for the data.
         """
-
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
         self.log.info(f"Building graphs for {data_name}")
@@ -141,6 +138,7 @@ class PyModuleMap(GraphConstructionStage):
             if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
                 print(f"Graph {graph.event_id} already exists, skipping...")
                 continue
+
             graph = self.build_graph(graph, truth)
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
 
@@ -153,12 +151,20 @@ class PyModuleMap(GraphConstructionStage):
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
 
         hits = self.get_hit_features(hits)
-        merged_hits_1 = hits.merge(
-            self.MM_1, how="inner", left_on="mid", right_on="mid_2"
-        ).to_pandas()  # .drop(columns="mid")
-        merged_hits_2 = hits.merge(
-            self.MM_2, how="inner", left_on="mid", right_on="mid_2"
-        ).to_pandas()  # .drop(columns="mid")
+        if self.device == "cuda":
+            merged_hits_1 = hits.merge(
+                self.MM_1, how="inner", left_on="mid", right_on="mid_2"
+            ).to_pandas()  # .drop(columns="mid")
+            merged_hits_2 = hits.merge(
+                self.MM_2, how="inner", left_on="mid", right_on="mid_2"
+            ).to_pandas()  # .drop(columns="mid")
+        else:
+            merged_hits_1 = hits.merge(
+                self.MM_1, how="inner", left_on="mid", right_on="mid_2"
+            ).drop(columns="mid")
+            merged_hits_2 = hits.merge(
+                self.MM_2, how="inner", left_on="mid", right_on="mid_2"
+            ).drop(columns="mid")
 
         doublet_edges_1 = self.get_doublet_edges(
             hits, merged_hits_1, "mid", "mid_1", first_doublet=True
@@ -288,32 +294,36 @@ class PyModuleMap(GraphConstructionStage):
         # Print memory usage with cudf
         # print(f"Memory usage 1: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
 
-        for batch_idx in np.arange(0, merged_hits.shape[0], self.batch_size):
-            start_idx, end_idx = batch_idx, batch_idx + self.batch_size
-            # subset_edges = hits.merge(merged_hits.iloc[start_idx:end_idx], how="inner", left_on=left_merge, right_on=right_merge, suffixes=suffixes)
-            # print(f"Memory usage a: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
-            subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
+        if self.device == "cuda":
+            for batch_idx in np.arange(0, merged_hits.shape[0], self.batch_size):
+                start_idx, end_idx = batch_idx, batch_idx + self.batch_size
+                subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
+                subset_edges = hits.merge(
+                    subset_merged,
+                    how="inner",
+                    left_on=left_merge,
+                    right_on=right_merge,
+                    suffixes=suffixes,
+                )
+                subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
+                doublet_edges.append(subset_edges)
+                del subset_edges
+        else:
             subset_edges = hits.merge(
-                subset_merged,
+                merged_hits,
                 how="inner",
                 left_on=left_merge,
                 right_on=right_merge,
                 suffixes=suffixes,
             )
             subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
-            # print(f"Memory usage b: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
             doublet_edges.append(subset_edges)
-            # print(f"Memory usage c: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
-            # Delete everything
-            del subset_edges
 
         # print(f"Memory usage 2: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
-
-        return (
-            cudf.concat(doublet_edges)
-            if isinstance(doublet_edges[0], cudf.DataFrame)
-            else pd.concat(doublet_edges)
-        )
+        if self.device == "cuda":
+            return cudf.concat(doublet_edges)
+        else:
+            return pd.concat(doublet_edges)
 
     @staticmethod
     def get_module_features(MM):

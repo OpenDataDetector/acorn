@@ -1,8 +1,8 @@
 stage: edge_classifier
 model: InteractionGNN2
-input_dir: test_pipeline_data/CTD2023/module_map/ # Should contain the files used in training and inference
-stage_dir: test_pipeline_data/CTD2023/gnn/ # A directory to be created that will store logs, artifacts, and output data
-checkpoint: test_pipeline_data/CTD2023/gnn/GNN_IN2_epochs169.ckpt
+input_dir: test_pipeline_data_dev/CTD2023/module_map/ # Should contain the files used in training and inference
+stage_dir: test_pipeline_data_dev/CTD2023/gnn/ # A directory to be created that will store logs, artifacts, and output data
+checkpoint: test_pipeline_data_dev/CTD2023/gnn/GNN_IN2_epochs169.ckpt
 project: CTD_2023 # Used in logging
 accelerator: gpu
 devices: 1

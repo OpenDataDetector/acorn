@@ -8,9 +8,11 @@ run tests:
   script:
     - cd tests
     - ls -la
-    - wget https://portal.nersc.gov/project/m3443/dtmurnane/GNN4ITk/TestData/test_files.zip 2>&1 >& /dev/null
+    - wget https://portal.nersc.gov/project/m3443/dtmurnane/GNN4ITk/TestData/test_files.zip -O example_1_files.zip 2>&1 >& /dev/null
+    - wget https://portal.nersc.gov/project/m3443/dtmurnane/GNN4ITk/CTDData/test_files.zip -O ctd_files.zip 2>&1 >& /dev/null
     - ls -la
-    - unzip test_files.zip 2>&1 >& /dev/null
+    - unzip example_1_files.zip 2>&1 >& /dev/null
+    - unzip ctd_files.zip 2>&1 >& /dev/null
     - source activate gnn4itk
     - which python
     - wandb disabled

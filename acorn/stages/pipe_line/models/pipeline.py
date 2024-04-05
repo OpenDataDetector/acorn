@@ -32,11 +32,9 @@ class PipeLine(PipeLineStage):
         self.hparams = hparams
         self.use_pyg = True
         self.use_csv = True
-        self.gpu_available = torch.cuda.is_available()
-        if self.gpu_available:
-            self.device = "cuda"
-        else:
-            self.device = "cpu"
+        self.device = self.hparams.get(
+            "accelerator", "cuda" if torch.cuda.is_available() else "cpu"
+        )
 
         self.model_inference_function_lookup = {
             "AthenaReader": "AthenaReaderInfer",
