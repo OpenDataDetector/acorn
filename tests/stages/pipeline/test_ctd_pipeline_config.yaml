@@ -3,8 +3,8 @@ stage: pipe_line
 model: PipeLine
 debug: True
 time: True
-input_dir: test_pipeline_data_dev/CTD2023/feature_store
-stage_dir: test_pipeline_data_dev/CTD2023/track/
+input_dir: test_pipeline_data/CTD2023/feature_store
+stage_dir: test_pipeline_data/CTD2023/track/
 accelerator: cpu
 
 infer_stages:

@@ -1,8 +1,8 @@
 # CommonFramework configuration
 stage: track_building
 model: CCandWalk
-input_dir: test_pipeline_data_dev/CTD2023/gnn/
-stage_dir: test_pipeline_data_dev/CTD2023/track/ # directory of the reco tracks
+input_dir: test_pipeline_data/CTD2023/gnn/
+stage_dir: test_pipeline_data/CTD2023/track/ # directory of the reco tracks
 
 # Dataset parameters
 data_split: [10, 10, 10] # Number of [training, validation, testing] examples
