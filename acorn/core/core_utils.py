@@ -48,10 +48,14 @@ def str_to_class(stage, model):
 
 
 def get_default_root_dir():
-    if "SLURM_JOB_ID" in os.environ:
+    if (
+        "SLURM_JOB_ID" in os.environ
+        and "jupyter" not in os.environ.get("SLURM_JOB_QOS", "")
+        and "interactive" not in os.environ.get("SLURM_JOB_QOS", "")
+    ):
         return os.path.join(".", os.environ["SLURM_JOB_ID"])
     else:
-        return os.path.join(".", datetime.now().strftime("%Y-%m-%d:%H-%M-%S"))
+        return os.path.join(".", datetime.now().strftime("%Y-%m-%d_%H-%M-%S"))
 
 
 def get_logger(config: dict, job_id: str, resume: str):
@@ -133,7 +137,7 @@ def get_trainer(config, default_root_dir):
 
     # why do we require all of this stuff?
     # suggestion: if a training job is run on a slurm system, use slurm job id as default. If not, use the current time stamp as the job id.
-    job_id = default_root_dir.split("/")[-1]
+    job_id = default_root_dir.replace("/", " ").rstrip().split(" ")[-1]
 
     if (
         isinstance(default_root_dir, str)
