@@ -1,6 +1,6 @@
 test_docker_gpu:
   stage: test
-  needs: ["build_docker_test_gpu"]
+  # needs: ["build_docker_test_gpu"]
   tags:
     - docker-gpu-nvidia
   image: $CI_REGISTRY_IMAGE/temporary_images:${CI_COMMIT_REF_SLUG}-test-gpu
