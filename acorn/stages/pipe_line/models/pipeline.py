@@ -9,6 +9,7 @@ import logging
 import importlib
 from pytorch_lightning import LightningModule
 from collections import OrderedDict
+import psutil
 
 from acorn.stages.track_building import utils
 from torch_geometric.utils import to_scipy_sparse_matrix
@@ -45,6 +46,13 @@ class PipeLine(PipeLineStage):
 
         logging.info("Initializing the pipeline...")
         self.stages = self.initialize_stages()
+        self.log_memory_usage("After initializing stages: ")
+
+    def log_memory_usage(self, message_prefix=""):
+        memory_usage = psutil.Process().memory_info().rss / (
+            1024 * 1024
+        )  # Convert to MB
+        logging.info(f"{message_prefix}Current memory usage: {memory_usage:.2f} MB")
 
     def initialize_stages(self):
         stages = []
@@ -65,7 +73,9 @@ class PipeLine(PipeLineStage):
 
     def load_config(self, config_path):
         with open(config_path, "r") as f:
-            return yaml.load(f, Loader=yaml.FullLoader)
+            config = yaml.load(f, Loader=yaml.FullLoader)
+        self.log_memory_usage(f"After loading config {config_path}: ")
+        return config
 
     def create_model_instance(self, model_class, model_config):
         if issubclass(model_class, LightningModule):
@@ -124,7 +134,9 @@ class PipeLine(PipeLineStage):
             self.infer_event(dataset[0][0], dataset[0][2])
 
         for graph, _, truth in tqdm(dataset):
+            self.log_memory_usage(f"Before inferring event {graph.event_id}: ")
             batch, metrics = self.infer_event(graph, truth)
+            self.log_memory_usage(f"After inferring event {graph.event_id}: ")
 
             graphs.append(batch.to("cpu"))
             all_metrics.append(metrics)
