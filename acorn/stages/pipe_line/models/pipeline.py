@@ -170,12 +170,17 @@ class PipeLine(PipeLineStage):
         for stage in self.stages:
             model = stage["model"]
             model_function = stage["model_function"]
+            self.log_memory_usage(
+                f"Before {model.__class__.__name__} stage inference: "
+            )
             batch, stage_metrics = model_function(batch, model, truth=truth)
+            self.log_memory_usage(f"After {model.__class__.__name__} stage inference: ")
             metrics.update(stage_metrics)
 
         return batch, metrics
 
     def moduleMapInfer(self, batch, model, truth):
+        self.log_memory_usage("Before moduleMapInfer processing: ")
         metrics = OrderedDict()
         gpu_time = 0
         if self.device == "cuda":
@@ -195,9 +200,11 @@ class PipeLine(PipeLineStage):
         metrics["moduleMap_time"] = end - start
         metrics["moduleMap_gpu_time"] = gpu_time
         metrics["num_edges"] = batch.edge_index.size(1)
+        self.log_memory_usage("After moduleMapInfer processing: ")
         return batch, metrics
 
     def interactionGNN2Infer(self, batch, model, **kwargs):
+        self.log_memory_usage("Before interactionGNN2Infer processing: ")
         metrics = OrderedDict()
         gpu_preprocess_time = 0
         gpu_gnn_time = 0
@@ -245,9 +252,11 @@ class PipeLine(PipeLineStage):
         metrics["interactionGNN2_gpu_time"] = gpu_gnn_time
         # Add metrics for the GNN application
         metrics["num_scores_above_threshold"] = (batch.scores > 0.5).sum().item()
+        self.log_memory_usage("After interactionGNN2Infer processing: ")
         return batch, metrics
 
     def cCInfer(self, batch, model, **kwargs):
+        self.log_memory_usage("Before cCInfer processing: ")
         metrics = OrderedDict()
         start_event = time.time()
         gpu_time = 0
@@ -266,6 +275,7 @@ class PipeLine(PipeLineStage):
 
         metrics["cCInfer_time"] = end - start_event
         metrics["cCInfer_gpu_time"] = gpu_time
+        self.log_memory_usage("After cCInfer processing: ")
         return batch, metrics
 
 

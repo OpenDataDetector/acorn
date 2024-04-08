@@ -294,9 +294,11 @@ class PyModuleMap(GraphConstructionStage):
         # Print memory usage with cudf
         # print(f"Memory usage 1: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
 
-        if self.device == "cuda":
-            for batch_idx in np.arange(0, merged_hits.shape[0], self.batch_size):
-                start_idx, end_idx = batch_idx, batch_idx + self.batch_size
+        if self.hparams.get("batch_size", None) is not None:
+            for batch_idx in np.arange(
+                0, merged_hits.shape[0], self.hparams["batch_size"]
+            ):
+                start_idx, end_idx = batch_idx, batch_idx + self.hparams["batch_size"]
                 subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
                 subset_edges = hits.merge(
                     subset_merged,
@@ -470,7 +472,3 @@ class PyModuleMap(GraphConstructionStage):
         return (diff_dAdB < triplet_edges[feats_min_max[1]]) & (
             diff_dAdB > triplet_edges[feats_min_max[0]]
         )
-
-    @property
-    def batch_size(self):
-        return self.hparams["batch_size"] if "batch_size" in self.hparams else int(1e6)
