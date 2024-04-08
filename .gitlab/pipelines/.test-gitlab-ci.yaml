@@ -1,6 +1,8 @@
 run tests:
   stage: test
   needs: [build_docker_test]
+  tags:
+    - docker-privileged-xl
   image: '$CI_REGISTRY_IMAGE/temporary_images:${CI_COMMIT_REF_SLUG}-test'
   before_script:
     - apt-get update
@@ -24,7 +26,7 @@ run tests:
       coverage_report:
         coverage_format: cobertura
         path: tests/coverage.xml
-  rules:
-    - if: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - when: manual
-      allow_failure: true
+  # rules:
+  #   - if: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  #   - when: manual
+  #     allow_failure: true
