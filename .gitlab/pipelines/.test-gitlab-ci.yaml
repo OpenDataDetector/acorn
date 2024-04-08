@@ -1,6 +1,6 @@
 run tests:
   stage: test
-  needs: [build_docker_test]
+  # needs: [build_docker_test]
   tags:
     - docker-privileged-xl
   image: '$CI_REGISTRY_IMAGE/temporary_images:${CI_COMMIT_REF_SLUG}-test'
