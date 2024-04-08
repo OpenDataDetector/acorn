@@ -62,6 +62,10 @@ class PyModuleMap(GraphConstructionStage):
         else:
             raise ValueError(f"Unknown logging level {log_level}")
 
+        self.log.info("Initializing PyModuleMap")
+        self.log.info(f"Device set to {self.device}")
+        self.log.info(f"Logging level set to {log_level}")
+
         self.load_module_map()
 
     def to(self, device):
@@ -71,6 +75,7 @@ class PyModuleMap(GraphConstructionStage):
         """
         Load in the module map dataframe. Should be in CSV format.
         """
+        self.log.info("Loading module map")
         module_map_filename = self.hparams["module_map_path"]
 
         self.log.info(f"Loading module map from {module_map_filename}")
@@ -117,6 +122,8 @@ class PyModuleMap(GraphConstructionStage):
                 "Unsupported module map file extension, should be .root, .txt or .csv"
             )
 
+        self.log.info(f"Module map loaded from {module_map_filename}")
+
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features(self.MM)
 
         if self.gpu_available:
@@ -128,6 +135,7 @@ class PyModuleMap(GraphConstructionStage):
         """
         Build the graphs for the data.
         """
+        self.log.info(f"Starting to build graphs for {data_name}")
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
         self.log.info(f"Building graphs for {data_name}")
@@ -142,10 +150,13 @@ class PyModuleMap(GraphConstructionStage):
             graph = self.build_graph(graph, truth)
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
 
+        self.log.info(f"Completed building graphs for {data_name}")
+
     def build_graph(self, graph, truth):
         """
         Build the graph for the data.
         """
+        self.log.info(f"Building graph for event {graph.event_id}")
 
         graph = graph.to(self.device)
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
@@ -264,9 +275,12 @@ class PyModuleMap(GraphConstructionStage):
         graph.y = y
         graph.truth_map = truth_map
 
+        self.log.info(f"Graph built for event {graph.event_id}")
+
         return graph
 
     def get_hit_features(self, hits):
+        self.log.debug("Extracting hit features")
         hits = hits.rename(columns={"hit_id": "hid", "module_id": "mid"})
         hits["r"] = np.sqrt(hits.x**2 + hits.y**2)
         hits["z"] = hits.z
@@ -285,14 +299,9 @@ class PyModuleMap(GraphConstructionStage):
     def get_doublet_edges(
         self, hits, merged_hits, left_merge, right_merge, first_doublet=True
     ):
-        """
-        Get the doublet edges for the merged hits.
-        """
+        self.log.debug("Generating doublet edges")
         suffixes = ("_1", "_2") if first_doublet else ("_2", "_1")
         doublet_edges = []
-
-        # Print memory usage with cudf
-        # print(f"Memory usage 1: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
 
         if self.hparams.get("batch_size", None) is not None:
             if self.device == "cuda":
@@ -345,7 +354,6 @@ class PyModuleMap(GraphConstructionStage):
             subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
             doublet_edges.append(subset_edges)
 
-        # print(f"Memory usage 2: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
         if self.device == "cuda":
             return cudf.concat(doublet_edges)
         else:
@@ -418,6 +426,7 @@ class PyModuleMap(GraphConstructionStage):
         return angles
 
     def apply_doublet_cuts(self, hits, first_doublet=True):
+        self.log.debug("Applying doublet cuts")
         suffix = "12" if first_doublet else "23"
 
         delta_eta = hits.eta_1 - hits.eta_2
@@ -454,8 +463,8 @@ class PyModuleMap(GraphConstructionStage):
 
         return hits
 
-    @staticmethod
-    def apply_triplet_cuts(triplet_edges):
+    def apply_triplet_cuts(self, triplet_edges):
+        self.log.debug("Applying triplet cuts")
         dy_12 = triplet_edges.y_2 - triplet_edges.y_1
         dy_23 = triplet_edges.y_2 - triplet_edges.y_3
         dx_12 = triplet_edges.x_1 - triplet_edges.x_2
