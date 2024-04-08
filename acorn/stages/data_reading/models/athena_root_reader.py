@@ -34,6 +34,7 @@ class AthenaRootReader(EventReader):
 
         self.tree_name = "GNN4ITk"
         self.setnames = ["train", "valid", "test"]
+        self.fix_index_mismatch = False  # fix bug only for old dump version
 
         # Get list of all root files in input_dir (sorted)
         input_sets = {
@@ -148,6 +149,19 @@ class AthenaRootReader(EventReader):
                 f" number {event}"
             )
 
+            # Starting from v5 of dump, we have the branch 'SPisOverlap', together with the fix
+            # of SP->cluster indices (not more +1 shift to be corrected)
+            if "SPisOverlap" not in tree.keys():
+                self.fix_index_mismatch = True
+                self.log.info(
+                    "You are running on file older than v5, the +1 shift in cluster indices will be corrected"
+                )
+
+            if "SPisOverlap" not in tree.keys() and self.config.get("overlap_sp_cut"):
+                raise ValueError(
+                    "Error, we will try to cut on the overlap space points flag while it is absent in the TTree!"
+                )
+
             # Get the dict of np arrays corresponding the the wished TBranches, only for the desired event number
             part_branches = tree.arrays(
                 athena_root_utils.particle_branch_names,
@@ -174,7 +188,7 @@ class AthenaRootReader(EventReader):
             # Read particles
             particles = athena_root_utils.read_particles(part_branches)
             if particles is None:
-                warnings.warn(f"No particles found in event numbre {event}")
+                warnings.warn(f"No particles found in event number {event}")
                 return
             particles = athena_utils.convert_barcodes(particles)
             particles = particles.astype(
@@ -183,7 +197,9 @@ class AthenaRootReader(EventReader):
             self.log.debug("Particles data frame made")
 
             # Read spacepoints
-            spacepoints = athena_root_utils.read_spacepoints(sp_branches)
+            spacepoints = athena_root_utils.read_spacepoints(
+                sp_branches, self.config.get("overlap_sp_cut", 999)
+            )
             self.log.debug("Space points data frame made")
             if self.log.getEffectiveLevel() == logging.DEBUG:
                 print("\nSpace points\n")
@@ -191,7 +207,9 @@ class AthenaRootReader(EventReader):
                 print(spacepoints.dtypes)
 
             # Read clusters
-            clusters = athena_root_utils.read_clusters(cl_branches, particles)
+            clusters = athena_root_utils.read_clusters(
+                cl_branches, particles, self.fix_index_mismatch
+            )
             self.log.debug("Clusters data frame made")
             if self.log.getEffectiveLevel() == logging.DEBUG:
                 print("\nClusters\n")
