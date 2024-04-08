@@ -295,21 +295,45 @@ class PyModuleMap(GraphConstructionStage):
         # print(f"Memory usage 1: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
 
         if self.hparams.get("batch_size", None) is not None:
-            for batch_idx in np.arange(
-                0, merged_hits.shape[0], self.hparams["batch_size"]
-            ):
-                start_idx, end_idx = batch_idx, batch_idx + self.hparams["batch_size"]
-                subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
-                subset_edges = hits.merge(
-                    subset_merged,
-                    how="inner",
-                    left_on=left_merge,
-                    right_on=right_merge,
-                    suffixes=suffixes,
-                )
-                subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
-                doublet_edges.append(subset_edges)
-                del subset_edges
+            if self.device == "cuda":
+                for batch_idx in np.arange(
+                    0, merged_hits.shape[0], self.hparams["batch_size"]
+                ):
+                    start_idx, end_idx = (
+                        batch_idx,
+                        batch_idx + self.hparams["batch_size"],
+                    )
+                    subset_merged = cudf.from_pandas(
+                        merged_hits.iloc[start_idx:end_idx]
+                    )
+                    subset_edges = hits.merge(
+                        subset_merged,
+                        how="inner",
+                        left_on=left_merge,
+                        right_on=right_merge,
+                        suffixes=suffixes,
+                    )
+                    subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
+                    doublet_edges.append(subset_edges)
+                    del subset_edges
+            else:
+                for batch_idx in np.arange(
+                    0, merged_hits.shape[0], self.hparams["batch_size"]
+                ):
+                    start_idx, end_idx = (
+                        batch_idx,
+                        batch_idx + self.hparams["batch_size"],
+                    )
+                    subset_merged = merged_hits.iloc[start_idx:end_idx]
+                    subset_edges = hits.merge(
+                        subset_merged,
+                        how="inner",
+                        left_on=left_merge,
+                        right_on=right_merge,
+                        suffixes=suffixes,
+                    )
+                    subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
+                    doublet_edges.append(subset_edges)
         else:
             subset_edges = hits.merge(
                 merged_hits,
