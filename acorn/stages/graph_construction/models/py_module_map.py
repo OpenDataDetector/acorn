@@ -207,6 +207,8 @@ class PyModuleMap(GraphConstructionStage):
         # Add memory tests here
         self.run_memory_handling_tests()
 
+        self.log.info(graph)
+
         if not graph.x.device == self.device:
             self.log.debug(f"Moving graph to device: {self.device}")
             graph = graph.to(self.device)
