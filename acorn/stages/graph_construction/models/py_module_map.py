@@ -159,10 +159,16 @@ class PyModuleMap(GraphConstructionStage):
         self.log.info(f"Building graph for event {graph.event_id}")
 
         graph = graph.to(self.device)
+        self.log.debug(f"Graph moved to device: {self.device}")
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
+        self.log.debug(
+            f"Hit data prepared {'using cudf' if self.gpu_available else 'as pandas DataFrame'}."
+        )
 
         hits = self.get_hit_features(hits)
+        self.log.debug("Hit features extracted.")
         if self.device == "cuda":
+            self.log.debug("Merging hits with module map on CUDA.")
             merged_hits_1 = hits.merge(
                 self.MM_1, how="inner", left_on="mid", right_on="mid_2"
             ).to_pandas()  # .drop(columns="mid")
@@ -170,6 +176,7 @@ class PyModuleMap(GraphConstructionStage):
                 self.MM_2, how="inner", left_on="mid", right_on="mid_2"
             ).to_pandas()  # .drop(columns="mid")
         else:
+            self.log.debug("Merging hits with module map on CPU.")
             merged_hits_1 = hits.merge(
                 self.MM_1, how="inner", left_on="mid", right_on="mid_2"
             ).drop(columns="mid")
@@ -177,9 +184,11 @@ class PyModuleMap(GraphConstructionStage):
                 self.MM_2, how="inner", left_on="mid", right_on="mid_2"
             ).drop(columns="mid")
 
+        self.log.debug("Generating doublet edges.")
         doublet_edges_1 = self.get_doublet_edges(
             hits, merged_hits_1, "mid", "mid_1", first_doublet=True
         )
+        self.log.debug("First set of doublet edges generated.")
         doublet_edges_1 = doublet_edges_1[
             [
                 "hid_1",
@@ -201,6 +210,7 @@ class PyModuleMap(GraphConstructionStage):
         doublet_edges_2 = self.get_doublet_edges(
             hits, merged_hits_2, "mid", "mid_3", first_doublet=False
         )
+        self.log.debug("Second set of doublet edges generated.")
         doublet_edges_2 = doublet_edges_2[
             [
                 "hid_1",
@@ -223,12 +233,14 @@ class PyModuleMap(GraphConstructionStage):
                 "z_2": "z_3",
             }
         )
+        self.log.debug("Renaming columns for second set of doublet edges.")
         doublet_edges_2 = doublet_edges_2.merge(
             self.MM_triplet,
             how="inner",
             left_on=["mid_1", "mid_2", "mid_3"],
             right_on=["mid_1", "mid_2", "mid_3"],
         )
+        self.log.debug("Merged with MM_triplet for triplet edges.")
 
         triplet_edges = doublet_edges_1.merge(
             doublet_edges_2,
@@ -237,9 +249,12 @@ class PyModuleMap(GraphConstructionStage):
             right_on=["mid_1", "hid_2", "mid_3"],
             suffixes=("_1", "_2"),
         )
+        self.log.debug("Triplet edges generated.")
         triplet_edges = self.apply_triplet_cuts(triplet_edges)
+        self.log.debug("Applied triplet cuts.")
 
         if self.gpu_available:
+            self.log.debug("Concatenating and deduplicating edges on GPU.")
             doublet_edges = cudf.concat(
                 [
                     triplet_edges[["hid_1", "hid_2"]],
@@ -248,12 +263,17 @@ class PyModuleMap(GraphConstructionStage):
                     ),
                 ]
             ).drop_duplicates()
+            self.log.debug(
+                "Converting cudf DataFrame to PyTorch tensor directly on GPU."
+            )
             # Convert cudf DataFrame to PyTorch tensor directly on GPU
             edge_index_tensor = torch.from_dlpack(doublet_edges.to_dlpack()).long().T
 
             # Free up the GPU memory by deleting the cudf DataFrame
             del doublet_edges
+            self.log.debug("GPU memory freed.")
         else:
+            self.log.debug("Concatenating and deduplicating edges on CPU.")
             doublet_edges = pd.concat(
                 [
                     triplet_edges[["hid_1", "hid_2"]],
@@ -262,10 +282,12 @@ class PyModuleMap(GraphConstructionStage):
                     ),
                 ]
             ).drop_duplicates()
+            self.log.debug("Converting pandas DataFrame to PyTorch tensor.")
             # Convert pandas DataFrame to PyTorch tensor
             edge_index_tensor = torch.tensor(doublet_edges.values.T, dtype=torch.long)
 
         graph.edge_index = edge_index_tensor
+        self.log.debug("Edge index tensor assigned to graph.")
         y, truth_map = utils.graph_intersection(
             graph.edge_index,
             graph.track_edges.to(self.device),
@@ -274,7 +296,6 @@ class PyModuleMap(GraphConstructionStage):
         )
         graph.y = y
         graph.truth_map = truth_map
-
         self.log.info(f"Graph built for event {graph.event_id}")
 
         return graph
