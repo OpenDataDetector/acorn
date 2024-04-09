@@ -205,9 +205,15 @@ class PyModuleMap(GraphConstructionStage):
         self.log.info(f"Number of hits in truth: {truth.shape[0]}")
 
         # Add memory tests here
-        self.run_memory_handling_tests()
+        # self.run_memory_handling_tests()
 
         self.log.info(graph)
+
+        # Log every value in the graph object, and the device it is on
+        for key, value in graph.__dict__.items():
+            self.log.info(f"{key}: {value}")
+            # self.log.debug(f"Device: {value.device if hasattr(value, 'device') else None}")
+            self.log.debug(f"Device: {value.device}")
 
         if not graph.x.device == self.device:
             self.log.debug(f"Moving graph to device: {self.device}")
