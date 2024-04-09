@@ -158,7 +158,7 @@ class PyModuleMap(GraphConstructionStage):
         self.log.info(
             "Starting test: PyG Data object transfer to CPU with varying sizes."
         )
-        for num_nodes in [100, 1000, 10000, 100000]:
+        for num_nodes in [100, 1000, 10000, 100000, 1000000]:
             self.log.info(f"Creating feature matrix for {num_nodes} nodes.")
             x = torch.randn(num_nodes, 3)  # Feature matrix with 3 features per node
             self.log.info(f"Feature matrix for {num_nodes} nodes created.")
@@ -181,7 +181,7 @@ class PyModuleMap(GraphConstructionStage):
     # DELETE ME!
     def test_pandas_dataframe_to_cpu(self):
         self.log.info("Testing pandas DataFrame creation with varying sizes.")
-        for num_rows in [100, 1000, 10000, 100000]:
+        for num_rows in [100, 1000, 10000, 100000, 1000000]:
             df = pd.DataFrame(
                 np.random.randint(0, 100, size=(num_rows, 4)), columns=list("ABCD")
             )
