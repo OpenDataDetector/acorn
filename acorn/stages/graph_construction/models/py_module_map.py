@@ -210,7 +210,7 @@ class PyModuleMap(GraphConstructionStage):
         self.log.info(graph)
 
         # Log every value in the graph object, and the device it is on
-        for key, value in graph.__dict__.items():
+        for key, value in graph.to_dict().items():
             self.log.info(f"{key}: {value}")
             self.log.debug(
                 f"Device: {value.device if hasattr(value, 'device') else None}"
