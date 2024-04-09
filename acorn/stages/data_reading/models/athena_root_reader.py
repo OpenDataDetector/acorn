@@ -116,6 +116,11 @@ class AthenaRootReader(EventReader):
         self.testset = testset
         self.module_lookup = None
 
+        if self.config.get("overlap_sp_cut"):
+            self.log.info(
+                f"Selecting overlap space points with flag < {self.config.get('overlap_sp_cut')}"
+            )
+
     def _build_single_csv(self, event, output_dir=None):
         # Trick to make all workers are using separate CPUs
         # https://stackoverflow.com/questions/15639779/why-does-multiprocessing-use-only-a-single-core-after-i-import-numpy
