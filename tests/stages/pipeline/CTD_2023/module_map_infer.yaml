@@ -10,4 +10,4 @@ data_split: [7800, 1000, 1000] # Number of [training, validation, testing] examp
 module_map_path: test_pipeline_data/CTD2023/module_map/MMtriplet_1GeV_3hits_noE__merged__sorted.txt
 batch_size: 1000000
 
-max_workers: 1
+max_workers: 0

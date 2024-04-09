@@ -186,6 +186,9 @@ class PyModuleMap(GraphConstructionStage):
         Build the graph for the data.
         """
         self.log.info(f"Building graph for event {graph.event_id}")
+        self.log.info(f"Stats for event {graph.event_id}:")
+        self.log.info(f"Number of hits in graph: {graph.x.shape[0]}")
+        self.log.info(f"Number of hits in truth: {truth.shape[0]}")
 
         # Add memory tests here
         self.run_memory_handling_tests()
