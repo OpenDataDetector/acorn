@@ -137,7 +137,7 @@ def get_trainer(config, default_root_dir):
 
     # why do we require all of this stuff?
     # suggestion: if a training job is run on a slurm system, use slurm job id as default. If not, use the current time stamp as the job id.
-    job_id = default_root_dir.replace("/", " ").rstrip().split(" ")[-1]
+    job_id = default_root_dir.rstrip("/").split("/")[-1]
 
     if (
         isinstance(default_root_dir, str)
