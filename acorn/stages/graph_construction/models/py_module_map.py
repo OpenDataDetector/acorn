@@ -158,7 +158,8 @@ class PyModuleMap(GraphConstructionStage):
         """
         self.log.info(f"Building graph for event {graph.event_id}")
 
-        graph = graph.to(self.device)
+        if not graph.x.device == self.device:
+            graph = graph.to(self.device)
         self.log.debug(f"Graph moved to device: {self.device}")
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
         self.log.debug(
