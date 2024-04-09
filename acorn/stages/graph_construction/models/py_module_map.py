@@ -155,14 +155,28 @@ class PyModuleMap(GraphConstructionStage):
 
     # DELETE ME!
     def test_pyg_data_to_cpu(self):
-        self.log.info("Testing PyG Data object transfer to CPU with varying sizes.")
+        self.log.info(
+            "Starting test: PyG Data object transfer to CPU with varying sizes."
+        )
         for num_nodes in [100, 1000, 10000, 100000]:
+            self.log.info(f"Creating feature matrix for {num_nodes} nodes.")
             x = torch.randn(num_nodes, 3)  # Feature matrix with 3 features per node
-            edge_index = torch.randint(0, num_nodes, (2, num_nodes * 2))  # Random edges
+            self.log.info(f"Feature matrix for {num_nodes} nodes created.")
 
+            self.log.info(f"Generating random edges for {num_nodes} nodes.")
+            edge_index = torch.randint(0, num_nodes, (2, num_nodes * 2))  # Random edges
+            self.log.info(f"Random edges for {num_nodes} nodes generated.")
+
+            self.log.info(
+                f"Transferring PyG Data object with {num_nodes} nodes to CPU."
+            )
             data = Data(x=x, edge_index=edge_index).to("cpu")
+            self.log.info(f"PyG Data object with {num_nodes} nodes transferred to CPU.")
+
             assert data.x.is_cuda is False, "Data was not moved to CPU correctly"
-            self.log.info(f"PyG Data with {num_nodes} nodes successfully moved to CPU.")
+            self.log.info(
+                f"Verified: PyG Data with {num_nodes} nodes successfully moved to CPU."
+            )
 
     # DELETE ME!
     def test_pandas_dataframe_to_cpu(self):
