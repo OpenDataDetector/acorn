@@ -19,6 +19,7 @@ import pandas as pd
 import numpy as np
 import torch
 from tqdm import tqdm
+from torch_geometric.data import Data
 
 try:
     import cudf
@@ -152,11 +153,42 @@ class PyModuleMap(GraphConstructionStage):
 
         self.log.info(f"Completed building graphs for {data_name}")
 
+    # DELETE ME!
+    def test_pyg_data_to_cpu(self):
+        print("Testing PyG Data object transfer to CPU with varying sizes.")
+        for num_nodes in [100, 1000, 10000, 100000]:
+            x = torch.randn(num_nodes, 3)  # Feature matrix with 3 features per node
+            edge_index = torch.randint(0, num_nodes, (2, num_nodes * 2))  # Random edges
+
+            data = Data(x=x, edge_index=edge_index).to("cpu")
+            assert data.x.is_cuda is False, "Data was not moved to CPU correctly"
+            print(f"PyG Data with {num_nodes} nodes successfully moved to CPU.")
+
+    # DELETE ME!
+    def test_pandas_dataframe_to_cpu(self):
+        print("Testing pandas DataFrame creation with varying sizes.")
+        for num_rows in [100, 1000, 10000, 100000]:
+            df = pd.DataFrame(
+                np.random.randint(0, 100, size=(num_rows, 4)), columns=list("ABCD")
+            )
+            assert isinstance(df, pd.DataFrame), "Object is not a pandas DataFrame"
+            print(
+                f"pandas DataFrame with {num_rows} rows successfully created and is on CPU."
+            )
+
+    # DELETE ME!
+    def run_memory_handling_tests(self):
+        self.test_pyg_data_to_cpu()
+        self.test_pandas_dataframe_to_cpu()
+
     def build_graph(self, graph, truth):
         """
         Build the graph for the data.
         """
         self.log.info(f"Building graph for event {graph.event_id}")
+
+        # Add memory tests here
+        self.run_memory_handling_tests()
 
         if not graph.x.device == self.device:
             self.log.debug(f"Moving graph to device: {self.device}")
