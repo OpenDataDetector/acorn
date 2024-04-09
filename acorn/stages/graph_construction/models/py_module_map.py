@@ -207,6 +207,7 @@ class PyModuleMap(GraphConstructionStage):
         # Add memory tests here
         # self.run_memory_handling_tests()
 
+        self.log.info(f"Self device: {self.device}")
         self.log.info(graph)
 
         # Log every value in the graph object, and the device it is on
@@ -216,9 +217,9 @@ class PyModuleMap(GraphConstructionStage):
                 f"Device: {value.device if hasattr(value, 'device') else None}"
             )
 
-        if not graph.x.device == self.device:
-            self.log.debug(f"Moving graph to device: {self.device}")
-            graph = graph.to(self.device)
+        # if not graph.x.device == self.device:
+        #     self.log.debug(f"Moving graph to device: {self.device}")
+        #     graph = graph.to(self.device)
         self.log.debug(f"Graph moved to device: {self.device}")
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
         self.log.debug(
