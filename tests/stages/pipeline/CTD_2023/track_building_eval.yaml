@@ -5,7 +5,7 @@ input_dir: test_pipeline_data/CTD2023/gnn/
 stage_dir: test_pipeline_data/CTD2023/track/ # directory of the reco tracks
 
 # Dataset parameters
-data_split: [10, 10, 10] # Number of [training, validation, testing] examples
+data_split: [0, 10, 0] # Number of [training, validation, testing] examples
 
 target_tracks:
   pt: [1000, .inf]
