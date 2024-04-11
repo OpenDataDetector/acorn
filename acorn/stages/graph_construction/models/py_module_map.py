@@ -217,19 +217,19 @@ class PyModuleMap(GraphConstructionStage):
                 f"Device: {value.device if hasattr(value, 'device') else None}"
             )
 
-        # if not graph.x.device == self.device:
-        #     self.log.debug(f"Moving graph to device: {self.device}")
-        #     graph = graph.to(self.device)
-        self.log.debug(f"Graph moved to device: {self.device}")
+        if not graph.x.device == self.device:
+            self.log.info(f"Moving graph to device: {self.device}")
+            graph = graph.to(self.device)
+        self.log.info(f"Graph moved to device: {self.device}")
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
-        self.log.debug(
+        self.log.info(
             f"Hit data prepared {'using cudf' if self.gpu_available else 'as pandas DataFrame'}."
         )
 
         hits = self.get_hit_features(hits)
-        self.log.debug("Hit features extracted.")
+        self.log.info("Hit features extracted.")
         if self.device == "cuda":
-            self.log.debug("Merging hits with module map on CUDA.")
+            self.log.info("Merging hits with module map on CUDA.")
             merged_hits_1 = hits.merge(
                 self.MM_1, how="inner", left_on="mid", right_on="mid_2"
             ).to_pandas()  # .drop(columns="mid")
@@ -237,7 +237,7 @@ class PyModuleMap(GraphConstructionStage):
                 self.MM_2, how="inner", left_on="mid", right_on="mid_2"
             ).to_pandas()  # .drop(columns="mid")
         else:
-            self.log.debug("Merging hits with module map on CPU.")
+            self.log.info("Merging hits with module map on CPU.")
             merged_hits_1 = hits.merge(
                 self.MM_1, how="inner", left_on="mid", right_on="mid_2"
             ).drop(columns="mid")
