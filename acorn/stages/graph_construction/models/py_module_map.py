@@ -379,64 +379,59 @@ class PyModuleMap(GraphConstructionStage):
     ):
         suffixes = ("_1", "_2") if first_doublet else ("_2", "_1")
         doublet_edges = []
+        batch_size = self.hparams.get("batch_size", None)
 
-        if self.hparams.get("batch_size", None) is not None:
-            if self.device == "cuda":
-                for batch_idx in np.arange(
-                    0, merged_hits.shape[0], self.hparams["batch_size"]
-                ):
-                    start_idx, end_idx = (
-                        batch_idx,
-                        batch_idx + self.hparams["batch_size"],
-                    )
+        if batch_size is not None:
+            total_rows = merged_hits.shape[0]
+            for batch_idx in range(0, total_rows, batch_size):
+                start_idx = batch_idx
+                end_idx = min(batch_idx + batch_size, total_rows)
+
+                if self.device == "cuda":
+                    # Convert to cudf for GPU processing
                     subset_merged = cudf.from_pandas(
                         merged_hits.iloc[start_idx:end_idx]
                     )
-                    subset_edges = hits.merge(
-                        subset_merged,
-                        how="inner",
-                        left_on=left_merge,
-                        right_on=right_merge,
-                        suffixes=suffixes,
-                    )
-                    subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
-                    doublet_edges.append(subset_edges)
-                    del subset_edges
+                else:
+                    subset_merged = merged_hits.iloc[start_idx:end_idx]
+
+                subset_edges = hits.merge(
+                    subset_merged,
+                    how="inner",
+                    left_on=left_merge,
+                    right_on=right_merge,
+                    suffixes=suffixes,
+                )
+                subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
+                doublet_edges.append(subset_edges)
+
+                del subset_edges, subset_merged
+                gc.collect()
+                # Print memory usage
+                self.log.info(
+                    f"Memory usage after processing batch: {gc.mem_alloc() / 1e9} Gb"
+                )
+
+            # Concatenate all processed edges
+            if self.device == "cuda":
+                doublet_edges = cudf.concat(doublet_edges)
+                # Convert back to pandas if necessary
+                doublet_edges = doublet_edges.to_pandas()
             else:
-                for batch_idx in tqdm(
-                    np.arange(0, merged_hits.shape[0], self.hparams["batch_size"])
-                ):
-                    start_idx, end_idx = (
-                        batch_idx,
-                        batch_idx + self.hparams["batch_size"],
-                    )
-                    subset_edges = hits.merge(
-                        merged_hits.iloc[start_idx:end_idx],
-                        how="inner",
-                        left_on=left_merge,
-                        right_on=right_merge,
-                        suffixes=suffixes,
-                    )
-                    doublet_edges.append(
-                        self.apply_doublet_cuts(subset_edges, first_doublet)
-                    )
-                    del subset_edges
-                    gc.collect()
+                doublet_edges = pd.concat(doublet_edges)
+
         else:
-            subset_edges = hits.merge(
+            # Process without batching
+            doublet_edges = hits.merge(
                 merged_hits,
                 how="inner",
                 left_on=left_merge,
                 right_on=right_merge,
                 suffixes=suffixes,
             )
-            subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
-            doublet_edges.append(subset_edges)
+            doublet_edges = self.apply_doublet_cuts(doublet_edges, first_doublet)
 
-        if self.device == "cuda":
-            return cudf.concat(doublet_edges)
-        else:
-            return pd.concat(doublet_edges)
+        return doublet_edges
 
     @staticmethod
     def get_module_features(MM):
