@@ -269,19 +269,22 @@ class PyModuleMap(GraphConstructionStage):
         )
         gc.collect()
         self.log.info("Second set of doublet edges generated.")
-        doublet_edges_2 = doublet_edges_2[
-            [
-                "hid_1",
-                "hid_2",
-                "mid_1",
-                "mid_2",
-                "mid_3",
-                "x_2",
-                "y_2",
-                "r_2",
-                "z_2",
-            ]
-        ].rename(
+        cols_to_keep_2 = [
+            "hid_1",
+            "hid_2",
+            "mid_1",
+            "mid_2",
+            "mid_3",
+            "x_2",
+            "y_2",
+            "r_2",
+            "z_2",
+        ]
+        cols_to_drop_2 = [
+            col for col in doublet_edges_2.columns if col not in cols_to_keep_2
+        ]
+        doublet_edges_2.drop(columns=cols_to_drop_2, inplace=True)
+        doublet_edges_2.rename(
             columns={
                 "hid_1": "hid_2",
                 "hid_2": "hid_3",
@@ -289,9 +292,10 @@ class PyModuleMap(GraphConstructionStage):
                 "y_2": "y_3",
                 "r_2": "r_3",
                 "z_2": "z_3",
-            }
+            },
+            inplace=True,
         )
-        self.log.info("Renaming columns for second set of doublet edges.")
+        self.log.info("Renamed columns for second set of doublet edges.")
         doublet_edges_2 = doublet_edges_2.merge(
             self.MM_triplet,
             how="inner",
