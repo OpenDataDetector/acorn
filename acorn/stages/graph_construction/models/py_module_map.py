@@ -245,11 +245,11 @@ class PyModuleMap(GraphConstructionStage):
                 self.MM_2, how="inner", left_on="mid", right_on="mid_2"
             ).drop(columns="mid")
 
-        self.log.debug("Generating doublet edges.")
+        self.log.info("Generating doublet edges.")
         doublet_edges_1 = self.get_doublet_edges(
             hits, merged_hits_1, "mid", "mid_1", first_doublet=True
         )
-        self.log.debug("First set of doublet edges generated.")
+        self.log.info("First set of doublet edges generated.")
         doublet_edges_1 = doublet_edges_1[
             [
                 "hid_1",
@@ -381,7 +381,7 @@ class PyModuleMap(GraphConstructionStage):
     def get_doublet_edges(
         self, hits, merged_hits, left_merge, right_merge, first_doublet=True
     ):
-        self.log.debug("Generating doublet edges")
+        self.log.info("Generating doublet edges")
         suffixes = ("_1", "_2") if first_doublet else ("_2", "_1")
         doublet_edges = []
 
