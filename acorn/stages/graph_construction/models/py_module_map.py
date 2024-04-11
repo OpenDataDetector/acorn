@@ -397,9 +397,9 @@ class PyModuleMap(GraphConstructionStage):
                     doublet_edges.append(subset_edges)
                     del subset_edges
             else:
-                for batch_idx in np.arange(
+                for batch_idx in tqdm(np.arange(
                     0, merged_hits.shape[0], self.hparams["batch_size"]
-                ):
+                )):
                     start_idx, end_idx = (
                         batch_idx,
                         batch_idx + self.hparams["batch_size"],
