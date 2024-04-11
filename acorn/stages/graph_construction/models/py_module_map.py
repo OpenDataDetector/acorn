@@ -21,6 +21,7 @@ import torch
 from tqdm import tqdm
 from torch_geometric.data import Data
 import gc
+import psutil
 
 try:
     import cudf
@@ -396,7 +397,7 @@ class PyModuleMap(GraphConstructionStage):
                     subset_merged = merged_hits.iloc[start_idx:end_idx]
 
                 self.log.info(
-                    f"Memory usage before processing batch: {gc.mem_alloc() / 1e9} Gb"
+                    f"Memory usage before processing batch: {psutil.virtual_memory().used / 1e9} Gb"
                 )
                 subset_edges = hits.merge(
                     subset_merged,
@@ -406,19 +407,19 @@ class PyModuleMap(GraphConstructionStage):
                     suffixes=suffixes,
                 )
                 self.log.info(
-                    f"Memory usage after merging hits: {gc.mem_alloc() / 1e9} Gb"
+                    f"Memory usage after merging hits: {psutil.virtual_memory().used / 1e9} Gb"
                 )
                 subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
                 doublet_edges.append(subset_edges)
                 self.log.info(
-                    f"Memory usage after applying cuts: {gc.mem_alloc() / 1e9} Gb"
+                    f"Memory usage after applying cuts: {psutil.virtual_memory().used / 1e9} Gb"
                 )
 
                 del subset_edges, subset_merged
                 gc.collect()
                 # Print memory usage
                 self.log.info(
-                    f"Memory usage after processing batch: {gc.mem_alloc() / 1e9} Gb"
+                    f"Memory usage after processing batch: {psutil.virtual_memory().used / 1e9} Gb"
                 )
 
             # Concatenate all processed edges
