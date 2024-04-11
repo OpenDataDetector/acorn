@@ -20,6 +20,7 @@ import numpy as np
 import torch
 from tqdm import tqdm
 from torch_geometric.data import Data
+import gc
 
 try:
     import cudf
@@ -239,15 +240,33 @@ class PyModuleMap(GraphConstructionStage):
         doublet_edges_1 = self.get_doublet_edges(
             hits, merged_hits_1, "mid", "mid_1", first_doublet=True
         )
+        gc.collect()
         self.log.info("First set of doublet edges generated.")
-        cols_to_keep = ["hid_1", "hid_2", "mid_1", "mid_2", "mid_3", "x_1", "x_2", "y_1", "y_2", "r_1", "r_2", "z_1", "z_2"]
-        cols_to_drop = [col for col in doublet_edges_1.columns if col not in cols_to_keep]
+        cols_to_keep = [
+            "hid_1",
+            "hid_2",
+            "mid_1",
+            "mid_2",
+            "mid_3",
+            "x_1",
+            "x_2",
+            "y_1",
+            "y_2",
+            "r_1",
+            "r_2",
+            "z_1",
+            "z_2",
+        ]
+        cols_to_drop = [
+            col for col in doublet_edges_1.columns if col not in cols_to_keep
+        ]
         doublet_edges_1.drop(columns=cols_to_drop, inplace=True)
 
         self.log.info("Generating second doublet edges.")
         doublet_edges_2 = self.get_doublet_edges(
             hits, merged_hits_2, "mid", "mid_3", first_doublet=False
         )
+        gc.collect()
         self.log.info("Second set of doublet edges generated.")
         doublet_edges_2 = doublet_edges_2[
             [
@@ -384,25 +403,25 @@ class PyModuleMap(GraphConstructionStage):
                     doublet_edges.append(subset_edges)
                     del subset_edges
             else:
-                for batch_idx in tqdm(np.arange(
-                    0, merged_hits.shape[0], self.hparams["batch_size"]
-                )):
+                for batch_idx in tqdm(
+                    np.arange(0, merged_hits.shape[0], self.hparams["batch_size"])
+                ):
                     start_idx, end_idx = (
                         batch_idx,
                         batch_idx + self.hparams["batch_size"],
                     )
-                    subset_merged = merged_hits.iloc[start_idx:end_idx]
                     subset_edges = hits.merge(
-                        subset_merged,
+                        merged_hits.iloc[start_idx:end_idx],
                         how="inner",
                         left_on=left_merge,
                         right_on=right_merge,
                         suffixes=suffixes,
                     )
-                    subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
-                    doublet_edges.append(subset_edges)
+                    doublet_edges.append(
+                        self.apply_doublet_cuts(subset_edges, first_doublet)
+                    )
                     del subset_edges
-                    del subset_merged
+                    gc.collect()
         else:
             subset_edges = hits.merge(
                 merged_hits,
