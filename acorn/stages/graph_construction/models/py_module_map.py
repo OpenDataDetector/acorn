@@ -207,16 +207,6 @@ class PyModuleMap(GraphConstructionStage):
         # Add memory tests here
         # self.run_memory_handling_tests()
 
-        self.log.info(f"Self device: {self.device}")
-        self.log.info(graph)
-
-        # Log every value in the graph object, and the device it is on
-        for key, value in graph.to_dict().items():
-            self.log.info(f"{key}: {value}")
-            self.log.info(
-                f"Device: {value.device if hasattr(value, 'device') else None}"
-            )
-
         if not graph.x.device == self.device:
             self.log.info(f"Moving graph to device: {self.device}")
             graph = graph.to(self.device)
@@ -381,7 +371,6 @@ class PyModuleMap(GraphConstructionStage):
     def get_doublet_edges(
         self, hits, merged_hits, left_merge, right_merge, first_doublet=True
     ):
-        self.log.info("Generating doublet edges")
         suffixes = ("_1", "_2") if first_doublet else ("_2", "_1")
         doublet_edges = []
 
@@ -425,6 +414,8 @@ class PyModuleMap(GraphConstructionStage):
                     )
                     subset_edges = self.apply_doublet_cuts(subset_edges, first_doublet)
                     doublet_edges.append(subset_edges)
+                    del subset_edges
+                    del subset_merged
         else:
             subset_edges = hits.merge(
                 merged_hits,
