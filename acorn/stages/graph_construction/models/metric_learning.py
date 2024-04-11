@@ -22,6 +22,7 @@ from torch_geometric.data import Dataset
 from torch_geometric.loader import DataLoader
 import torch
 import torch.nn.functional as F
+from torch_geometric.nn import knn
 
 # Local imports
 from .utils import make_mlp, build_edges, graph_intersection
@@ -331,7 +332,10 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         d = self.get_distances(embedding, pred_edges)
 
-        return self.weighted_hinge_loss(truth, d, weights)
+        if self.hparams.get("moated_loss", False):
+            return self.moated_hinge_loss(truth, d, weights)
+        else:
+            return self.weighted_hinge_loss(truth, d, weights)
 
     def weighted_hinge_loss(self, truth, d, weights):
         """
@@ -373,6 +377,58 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             margin=self.hparams["margin"],
             reduction="none",
         ).pow(2)
+
+        # Now reduce the vector with non-zero weights
+        positive_loss = torch.mean(positive_loss * weights[positive_mask].abs())
+
+        return negative_loss + positive_loss
+
+    def moated_hinge_loss(self, truth, d, weights):
+        """
+        Calculates the moated hinge loss
+
+        Given a set of edges, we partition into signal true (truth=1, weight>0), background true (truth=1, weight=0 or weight<0) and false (truth=0).
+        The choice of weights for each set (as specified in the weighting config) defines how these are treated. Weights of 0 are simply masked from the loss function.
+        Weights below 0 are treated as false, such that background true edges can be treated as false edges. The same behavior is used in calculating metrics.
+
+        Args:
+            truth (``torch.tensor``, required): The truth tensor of composed of 0s and 1s, of shape (E,)
+            d (``torch.tensor``, required): The distance tensor between nodes at edges[0] and edges[1] of shape (E,)
+            weights (``torch.tensor``, required): The weight tensor of shape (E,)
+        Returns:
+            ``torch.tensor`` The moated hinge loss mean as a tensor
+        """
+
+        d = torch.sqrt(d + 1e-12)  # Avoid zero distance
+
+        negative_mask = ((truth == 0) & (weights != 0)) | (weights < 0)
+
+        # Handle negative loss, but don't reduce vector
+        negative_loss = (
+            torch.stack(
+                [
+                    (1 + self.hparams["margin"] - d[negative_mask]),
+                    torch.zeros_like(d[negative_mask]),
+                ],
+                dim=-1,
+            )
+            .max(dim=-1)[0]
+            .pow(2)
+        )
+
+        # Now reduce the vector with non-zero weights
+        negative_loss = torch.mean(negative_loss * weights[negative_mask].abs())
+
+        positive_mask = (truth == 1) & (weights > 0)
+
+        # Handle positive loss, but don't reduce vector
+        positive_loss = torch.stack(
+            [
+                (d[positive_mask] - (1 - self.hparams["margin"])),
+                torch.zeros_like(d[positive_mask]),
+            ],
+            dim=-1,
+        ).max(dim=-1)[0]
 
         # Now reduce the vector with non-zero weights
         positive_loss = torch.mean(positive_loss * weights[positive_mask].abs())
@@ -507,19 +563,32 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         3. Run the truth calculation and save as batch.y and batch.truth_map
         """
 
-        knn_infer = (
-            500 if "knn_infer" not in self.hparams else self.hparams["knn_infer"]
-        )
-        self.shared_evaluation(batch, self.hparams["r_infer"], knn_infer)
-
-        if self.hparams["undirected"]:
-            self.remove_duplicate_edges(batch)
-
         dataset = self.predict_dataloader()[dataloader_idx].dataset
-        dataset.unscale_features(batch)
         datatype = dataset.data_name
 
+        if self.hparams.get("use_knn_neighbors", False):
+            self.process_knn_neighbors(batch)
+        else:
+            self.process_non_knn(batch)
+
+        dataset.unscale_features(batch)
         self.save_graph(batch, datatype)
+
+    def process_knn_neighbors(self, batch):
+        embedding = self.apply_embedding(batch)
+        neighbor_indices = self.get_knn_neighbors(
+            embedding, self.hparams.get("knn_infer", 10)
+        )
+        input_data = self.get_input_data(batch)
+        for i in range(self.hparams.get("knn_infer", 10)):
+            batch[f"neighbor_{i}"] = input_data[neighbor_indices[:, i]]
+
+    def process_non_knn(self, batch):
+        self.shared_evaluation(
+            batch, self.hparams["r_infer"], self.hparams.get("knn_infer", 500)
+        )
+        if self.hparams["undirected"]:
+            self.remove_duplicate_edges(batch)
 
     def save_graph(self, event, datatype):
         event.config.append(self.hparams)
@@ -533,6 +602,19 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             event.cpu(),
             os.path.join(self.hparams["stage_dir"], datatype, f"event{event_id}.pyg"),
         )
+
+    def get_knn_neighbors(self, embedding, k):
+        assign_index = knn(embedding, embedding, k=k)
+        distances = torch.norm(
+            embedding[assign_index[0]] - embedding[assign_index[1]], dim=1
+        )
+        num_nodes = embedding.shape[0]
+        reshaped_assign_index = assign_index[1].T.reshape(num_nodes, k)
+        reshaped_distances = distances.reshape(num_nodes, k)
+        sorted_indices = reshaped_assign_index[
+            torch.arange(num_nodes).unsqueeze(1), reshaped_distances.argsort(dim=1)
+        ]
+        return sorted_indices
 
     def remove_duplicate_edges(self, event):
         """
