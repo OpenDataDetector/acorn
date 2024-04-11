@@ -289,43 +289,69 @@ class EventReader:
         # Ensure basic geometric features are calculated if configured
         if "r" in requested_features:
             if not all(col in hits.columns for col in ["x", "y"]):
-                raise ValueError("Missing coordinates for calculating 'r'. Required: 'x', 'y'.")
-            hits['r'] = np.sqrt(hits['x']**2 + hits['y']**2)
+                raise ValueError(
+                    "Missing coordinates for calculating 'r'. Required: 'x', 'y'."
+                )
+            hits["r"] = np.sqrt(hits["x"] ** 2 + hits["y"] ** 2)
         if "phi" in requested_features:
             if not all(col in hits.columns for col in ["x", "y"]):
-                raise ValueError("Missing coordinates for calculating 'phi'. Required: 'x', 'y'.")
-            hits['phi'] = np.arctan2(hits['y'], hits['x'])
+                raise ValueError(
+                    "Missing coordinates for calculating 'phi'. Required: 'x', 'y'."
+                )
+            hits["phi"] = np.arctan2(hits["y"], hits["x"])
         if "eta" in requested_features:
             if not all(col in hits.columns for col in ["x", "y", "z"]):
-                raise ValueError("Missing coordinates for calculating 'eta'. Required: 'x', 'y', 'z'.")
-            hits['eta'] = self.calc_eta(hits['r'], hits['z'])
+                raise ValueError(
+                    "Missing coordinates for calculating 'eta'. Required: 'x', 'y', 'z'."
+                )
+            hits["eta"] = self.calc_eta(hits["r"], hits["z"])
 
         # Calculate cluster features if the respective coordinates are available
         for i in [1, 2]:  # For each cluster
             cluster_prefix = f"cluster_{i}_"
-            for feature in ['r', 'phi', 'eta']:
+            for feature in ["r", "phi", "eta"]:
                 if f"{cluster_prefix}{feature}" in requested_features:
-                    required_coords = ['x', 'y'] if feature != 'eta' else ['x', 'y', 'z']
-                    available_coords = [coord for coord in required_coords if f"{cluster_prefix}{coord}" in hits.columns]
+                    required_coords = (
+                        ["x", "y"] if feature != "eta" else ["x", "y", "z"]
+                    )
+                    available_coords = [
+                        coord
+                        for coord in required_coords
+                        if f"{cluster_prefix}{coord}" in hits.columns
+                    ]
                     if len(available_coords) != len(required_coords):
-                        raise ValueError(f"Missing coordinates for calculating '{cluster_prefix}{feature}'. Required: {', '.join(required_coords)}.")
-                    
+                        raise ValueError(
+                            f"Missing coordinates for calculating '{cluster_prefix}{feature}'. Required: {', '.join(required_coords)}."
+                        )
+
                     # Calculate 'r' and 'phi' if both 'x' and 'y' are available
-                    if feature in ['r', 'phi']:
-                        hits[f"{cluster_prefix}r"] = np.sqrt(hits[f"{cluster_prefix}x"]**2 + hits[f"{cluster_prefix}y"]**2)
-                        hits[f"{cluster_prefix}phi"] = np.arctan2(hits[f"{cluster_prefix}y"], hits[f"{cluster_prefix}x"])
-                    
+                    if feature in ["r", "phi"]:
+                        hits[f"{cluster_prefix}r"] = np.sqrt(
+                            hits[f"{cluster_prefix}x"] ** 2
+                            + hits[f"{cluster_prefix}y"] ** 2
+                        )
+                        hits[f"{cluster_prefix}phi"] = np.arctan2(
+                            hits[f"{cluster_prefix}y"], hits[f"{cluster_prefix}x"]
+                        )
+
                     # Calculate 'eta' if 'z' is also available
-                    if feature == 'eta':
-                        hits[f"{cluster_prefix}eta"] = self.calc_eta(hits[f"{cluster_prefix}r"], hits[f"{cluster_prefix}z"])
-                
+                    if feature == "eta":
+                        hits[f"{cluster_prefix}eta"] = self.calc_eta(
+                            hits[f"{cluster_prefix}r"], hits[f"{cluster_prefix}z"]
+                        )
+
         # Apply pixel region adjustments if applicable
         pixel_regions_idx = self.get_pixel_regions_index(hits)
-        for feature in ['r', 'phi', 'eta']:
+        for feature in ["r", "phi", "eta"]:
             for i in [1, 2]:
                 cluster_prefix = f"cluster_{i}_"
-                if f"{cluster_prefix}{feature}" in hits.columns and feature in hits.columns:
-                    hits.loc[pixel_regions_idx, f"{cluster_prefix}{feature}"] = hits.loc[pixel_regions_idx, feature]
+                if (
+                    f"{cluster_prefix}{feature}" in hits.columns
+                    and feature in hits.columns
+                ):
+                    hits.loc[
+                        pixel_regions_idx, f"{cluster_prefix}{feature}"
+                    ] = hits.loc[pixel_regions_idx, feature]
 
         return hits
 
