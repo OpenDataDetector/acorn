@@ -147,7 +147,7 @@ def read_particles(branches: dict):
     return particles
 
 
-def read_spacepoints(branches: dict, overlap_sp_cut=999):
+def read_spacepoints(branches: dict, overlap_sp_cut: int = 999):
     """
     Parse the dict of np arrays made from the athena dump in ROOT, for only one event
     return a panda dataframe containing the space points
