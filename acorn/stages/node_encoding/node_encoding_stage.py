@@ -38,6 +38,8 @@ import torch
 from tqdm import tqdm
 import matplotlib.pyplot as plt
 import cuml
+from sklearn.decomposition import PCA
+import random as rd
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -148,7 +150,6 @@ class NodeEncodingStage(LightningModule):
         dataloaders = [
             dataloader for dataloader in dataloaders if dataloader is not None
         ]
-        return dataloaders
 
     @classmethod
     def evaluate(cls, config, *args):
@@ -1007,11 +1008,11 @@ class NodeEncodingStage(LightningModule):
             atlas=True if config.get("trackML_label") else "Internal",
             subtext=base_subtext + "DBSCAN (min_samples = 3)",
         )
-        fig.savefig(os.path.join(config["stage_dir"], "traack_eff_dbscan_vs_eps.png"))
+        fig.savefig(os.path.join(config["stage_dir"], "track_eff_dbscan_vs_eps.png"))
 
         print(
             "Finish plotting. Find the plot at"
-            f' {os.path.join(config["stage_dir"], "traack_eff_dbscan_vs_eps.png")}'
+            f' {os.path.join(config["stage_dir"], "track_eff_dbscan_vs_eps.png")}'
         )
 
     def plot_inference_time(self, plot_config, config):
@@ -1075,6 +1076,265 @@ class NodeEncodingStage(LightningModule):
         print(
             "Finish plotting. Find the plot at"
             f' {os.path.join(config["stage_dir"], "inference_time.png")}'
+        )
+
+    def latent_space_reduction(self, plot_config, config):
+        """
+        Plot the latent space into 2D for the chosen epochs with PCA.
+        """
+        print("\nPlotting the latent space for multiple epochs\n")
+        pca = PCA(n_components=2)
+        frequency = plot_config["frequency"]
+        number_of_plots = plot_config["number_of_plots"]
+        n_particle = plot_config["n_particle"]
+        dir = self.hparams["stage_dir"]
+
+        path_for_filename = (
+            dir
+            + "/dataset_epoch_n_"
+            + str(frequency * (number_of_plots - 1))
+            + "/testset/event000000014.pyg"
+        )
+        data = torch.load(path_for_filename)
+        n_dimension = len(data.hit_embedding[0])
+        # Sub select the data to choose particles from
+        new_test_data, index_list, count_list = np.unique(
+            data.hit_particle_id, return_index=True, return_counts=True
+        )
+        List_low_pt_index = []
+        List_high_pt_index = []
+        List_mid_pt_index = []
+        for k in range(len(index_list)):
+            if (
+                data.hit_particle_pt[index_list[k]] > 10000 and count_list[k] >= 3
+            ):  # Needs to have at least 3 hits to be considered
+                List_high_pt_index.append(index_list[k])
+            elif data.hit_particle_pt[index_list[k]] < 2000 and count_list[k] >= 3:
+                List_low_pt_index.append(index_list[k])
+            elif count_list[k] >= 3:
+                List_mid_pt_index.append(index_list[k])
+        # Set up the fit for the coming plots
+        List_val1 = []
+        List_val2 = []
+        List_val3 = []
+        reduced_data = []
+        index1 = []
+        index2 = []
+        index3 = []
+        for k in range(n_particle):
+            temp_id = rd.choice(List_low_pt_index)
+            for l in range(len(data.hit_particle_id)):  # test all the hits
+                if data.hit_particle_id[l] == data.hit_particle_id[temp_id]:
+                    List_val1.append(l)
+                    reduced_data.append(data.hit_embedding[l])
+                    index1.append(k)
+
+        for k in range(n_particle):
+            temp_id = rd.choice(List_mid_pt_index)
+            for l in range(len(data.hit_particle_id)):  # test all the hits
+                if data.hit_particle_id[l] == data.hit_particle_id[temp_id]:
+                    List_val2.append(l)
+                    reduced_data.append(data.hit_embedding[l])
+                    index2.append(k + n_particle)
+
+        for k in range(n_particle):
+            temp_id = rd.choice(List_high_pt_index)
+            for l in range(len(data.hit_particle_id)):
+                if data.hit_particle_id[l] == data.hit_particle_id[temp_id]:
+                    List_val3.append(l)
+                    reduced_data.append(data.hit_embedding[l])
+                    index3.append(k + 2 * n_particle)
+
+        reduced_data = torch.cat(reduced_data)
+        print("Plotting hits in a 2D graph with PCA\n")
+        reduced_data = torch.reshape(
+            reduced_data, (len(reduced_data) // n_dimension, n_dimension)
+        )  # This value is the hardcoded dimention of the latent space
+        pca.fit(reduced_data)  # fit on the last epoch sub selection
+        os.makedirs(dir + "/latent_space_evolution", exist_ok=True)
+
+        for nbr_of_plots in range(
+            number_of_plots
+        ):  # to put to same value as in infer_stage.py line 103 # as a parameter later
+
+            path_for_filename = (
+                dir
+                + "/dataset_epoch_n_"
+                + str(nbr_of_plots * frequency)
+                + "/testset/event000000014.pyg"
+            )
+            print("Reading from " + path_for_filename)
+
+            data = torch.load(path_for_filename)
+            X_PCA = pca.transform(data.hit_embedding)
+
+            x_pos_data1 = []
+            y_pos_data1 = []
+            r_data1 = []
+            z_data1 = []
+            x_PCA_val = []
+            y_PCA_val = []
+            plt.clf()
+            for l in List_val1:  # plot hits low pT
+                x_PCA_val.append(X_PCA[l, 0])
+                y_PCA_val.append(X_PCA[l, 1])
+                x_pos_data1.append(data.hit_x[l])
+                y_pos_data1.append(data.hit_y[l])
+                r_data1.append(data.hit_r[l])
+                z_data1.append(data.hit_z[l])
+            plt.scatter(
+                x=x_PCA_val,
+                y=y_PCA_val,
+                c=index1,
+                cmap="winter",
+                s=8,
+                alpha=0.5,
+                edgecolors="black",
+                linewidths=0.2,
+            )
+
+            x_pos_data2 = []
+            y_pos_data2 = []
+            r_data2 = []
+            z_data2 = []
+            x_PCA_val = []
+            y_PCA_val = []
+            for l in List_val2:  # plot hits mid pT
+                x_PCA_val.append(X_PCA[l, 0])
+                y_PCA_val.append(X_PCA[l, 1])
+                x_pos_data2.append(data.hit_x[l])
+                y_pos_data2.append(data.hit_y[l])
+                r_data2.append(data.hit_r[l])
+                z_data2.append(data.hit_z[l])
+            plt.scatter(
+                x=x_PCA_val,
+                y=y_PCA_val,
+                c=index2,
+                cmap="cool",
+                marker="s",
+                s=8,
+                alpha=0.5,
+                edgecolors="black",
+                linewidths=0.2,
+            )
+
+            x_pos_data3 = []
+            y_pos_data3 = []
+            r_data3 = []
+            z_data3 = []
+            x_PCA_val = []
+            y_PCA_val = []
+            for l in List_val3:  # plot hits high pT
+                x_PCA_val.append(X_PCA[l, 0])
+                y_PCA_val.append(X_PCA[l, 1])
+                x_pos_data3.append(data.hit_x[l])
+                y_pos_data3.append(data.hit_y[l])
+                r_data3.append(data.hit_r[l])
+                z_data3.append(data.hit_z[l])
+            plt.scatter(
+                x=x_PCA_val,
+                y=y_PCA_val,
+                c=index3,
+                cmap="autumn",
+                marker="*",
+                s=8,
+                alpha=0.5,
+                edgecolors="black",
+                linewidths=0.2,
+            )
+
+            plt.legend(["low_pT", "mid_pT", "high_pT"])
+
+            plt.savefig(
+                dir
+                + "/latent_space_evolution/plot_latent_epoch_"
+                + str(nbr_of_plots * frequency),
+                dpi=400,
+            )
+            plt.close()
+            print(
+                "Finish plotting. Find the plot at "
+                + dir
+                + "/latent_space_evolution/plot_latent_epoch_"
+                + str(nbr_of_plots * frequency)
+                + "\n"
+            )
+
+        plt.clf()
+        plt.scatter(
+            x=x_pos_data1,
+            y=y_pos_data1,
+            c=index1,
+            cmap="winter",
+            s=4,
+            edgecolors="black",
+            linewidths=0.1,
+        )
+        plt.scatter(
+            x=x_pos_data2,
+            y=y_pos_data2,
+            c=index2,
+            cmap="cool",
+            s=4,
+            edgecolors="black",
+            linewidths=0.1,
+        )
+        plt.scatter(
+            x=x_pos_data3,
+            y=y_pos_data3,
+            c=index3,
+            cmap="autumn",
+            s=4,
+            edgecolors="black",
+            linewidths=0.1,
+        )
+        plt.xlabel("x")
+        plt.ylabel("y")
+        plt.legend(["low_pT", "mid_pT", "high_pT"])
+        plt.savefig(dir + "/latent_space_evolution/plot_xy", dpi=400)
+        plt.close()
+        print(
+            "Finish plotting. Find the plot at "
+            + dir
+            + "/latent_space_evolution/plot_xy"
+        )
+        plt.clf()
+        plt.scatter(
+            y=r_data1,
+            x=z_data1,
+            c=index1,
+            cmap="winter",
+            s=4,
+            edgecolors="black",
+            linewidths=0.1,
+        )
+        plt.scatter(
+            y=r_data2,
+            x=z_data2,
+            c=index2,
+            cmap="cool",
+            s=4,
+            edgecolors="black",
+            linewidths=0.1,
+        )
+        plt.scatter(
+            y=r_data3,
+            x=z_data3,
+            c=index3,
+            cmap="autumn",
+            s=4,
+            edgecolors="black",
+            linewidths=0.1,
+        )
+        plt.xlabel("z")
+        plt.ylabel("r")
+        plt.legend(["low_pT", "mid_pT", "high_pT"])
+        plt.savefig(dir + "/latent_space_evolution/plot_rz", dpi=400)
+        plt.close()
+        print(
+            "Finish plotting. Find the plot at "
+            + dir
+            + "/latent_space_evolution/plot_rz"
         )
 
 
