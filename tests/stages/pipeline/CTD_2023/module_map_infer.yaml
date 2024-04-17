@@ -11,3 +11,6 @@ module_map_path: test_pipeline_data/CTD2023/module_map/MMtriplet_1GeV_3hits_noE_
 batch_size: 50000
 
 max_workers: 0
+
+hard_cuts:
+  pt: [1000, .inf]

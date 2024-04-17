@@ -10,3 +10,6 @@ module_map_path: /global/cfs/cdirs/m4439/CTD2023/MMtriplet_1GeV_3hits_noE__merge
 batch_size: 100000
 
 max_workers: 16
+
+hard_cuts:
+  pt: [1000, .inf]
