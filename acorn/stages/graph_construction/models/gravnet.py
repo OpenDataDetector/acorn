@@ -45,7 +45,6 @@ class GravNetMetricLearning(MetricLearning):
             layer_norm=hparams["layernorm"],
         )
 
-        self.use_pyg = True
         self.save_hyperparameters(hparams)
 
     def forward(self, x):
