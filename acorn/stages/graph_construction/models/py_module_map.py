@@ -41,7 +41,6 @@ class PyModuleMap(GraphConstructionStage):
         Initialise the PyModuleMap - a python implementation of the Triplet Module Map.
         """
         self.hparams = hparams
-        self.use_pyg = True
         self.use_csv = True
         # Refactor: Use hparams to get the accelerator type, default to "cpu"
         accelerator = self.hparams.get("accelerator", "cpu")
@@ -350,6 +349,12 @@ class PyModuleMap(GraphConstructionStage):
 
         graph.edge_index = edge_index_tensor
         self.log.info("Edge index tensor assigned to graph.")
+
+        if not torch.equal(
+            graph.hit_id, torch.arange(graph.hit_id.size(0), device=graph.hit_id.device)
+        ):
+            # We need to re-index the edge index since there are missing nodes
+            self.reindex_edge_index(graph)
         y, truth_map = utils.graph_intersection(
             graph.edge_index,
             graph.track_edges.to(self.device),
@@ -361,6 +366,17 @@ class PyModuleMap(GraphConstructionStage):
         self.log.info(f"Graph built for event {graph.event_id}")
 
         return graph
+
+    def reindex_edge_index(self, graph):
+        """
+        Reindex the edge index to account for missing nodes.
+        Missing nodes are likely due to a hard cut, and are not a problem.
+        """
+        hit_id_to_vector_index = torch.full(
+            (graph.hit_id.max() + 1,), -1, dtype=torch.long
+        )
+        hit_id_to_vector_index[graph.hit_id] = torch.arange(graph.hit_id.size(0))
+        graph.edge_index = hit_id_to_vector_index[graph.edge_index]
 
     def get_hit_features(self, hits):
         self.log.debug("Extracting hit features")
