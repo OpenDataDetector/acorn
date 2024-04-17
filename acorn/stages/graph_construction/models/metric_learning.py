@@ -48,7 +48,6 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             layer_norm=True,
         )
 
-        self.use_pyg = True
         self.save_hyperparameters(hparams)
 
     def forward(self, x):

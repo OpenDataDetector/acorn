@@ -43,8 +43,6 @@ class TransformerMetricLearning(MetricLearning):
         )
 
         self.setup_transformer_layers(hparams)
-
-        self.use_pyg = True
         self.save_hyperparameters(hparams)
 
     def forward(self, x):

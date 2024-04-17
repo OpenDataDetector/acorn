@@ -152,9 +152,9 @@ def handle_hard_node_cuts(event: Union[PygData, pd.DataFrame], hard_cuts_config:
     Remap the track_edges to the new node list.
     """
     if isinstance(event, PygData):
-        handle_hard_node_cuts_pyg(event, hard_cuts_config)
+        return handle_hard_node_cuts_pyg(event, hard_cuts_config)
     elif isinstance(event, pd.DataFrame):
-        handle_hard_node_cuts_pandas(event, hard_cuts_config)
+        return handle_hard_node_cuts_pandas(event, hard_cuts_config, passing_hit_ids)
     else:
         raise ValueError(f"Data type {type(event)} not recognised.")
 
@@ -216,11 +216,19 @@ def handle_hard_node_cuts_pyg(event: PygData, hard_cuts_config: dict):
     event.track_edges = node_lookup[event.track_edges]
     event.num_nodes = node_mask.sum()
 
+    return event
+
 
 def handle_hard_node_cuts_pandas(event: pd.DataFrame, hard_cuts_config: dict):
     """
     Given set of cut config, remove nodes that do not pass the cuts.
+    If passing_hit_ids is provided, only the hits with the given ids will be kept.
     """
+
+    if passing_hit_ids is not None:
+        event = event[event.hit_id.isin(passing_hit_ids)]
+        return event
+
     # Create a temporary DataFrame with the same structure as the PyTorch event
     temp_event = {
         col: torch.tensor(event[col].values)
