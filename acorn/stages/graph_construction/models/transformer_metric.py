@@ -5,7 +5,7 @@ from torch.utils.checkpoint import checkpoint
 from .utils import make_mlp
 
 # 3rd party imports
-from .metric_learning import MetricLearning, GraphDataset
+from .metric_learning import MetricLearning
 
 
 class TransformerMetricLearning(MetricLearning):
@@ -43,7 +43,6 @@ class TransformerMetricLearning(MetricLearning):
 
         self.setup_transformer_layers(hparams)
 
-        self.dataset_class = GraphDataset
         self.use_pyg = True
         self.save_hyperparameters(hparams)
 
