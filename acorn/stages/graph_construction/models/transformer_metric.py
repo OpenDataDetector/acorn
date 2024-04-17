@@ -6,6 +6,7 @@ from .utils import make_mlp
 
 # 3rd party imports
 from .metric_learning import MetricLearning
+from .metric_learning import MetricLearning
 
 
 class TransformerMetricLearning(MetricLearning):
@@ -42,6 +43,8 @@ class TransformerMetricLearning(MetricLearning):
         )
 
         self.setup_transformer_layers(hparams)
+
+        self.use_pyg = True
         self.save_hyperparameters(hparams)
 
     def forward(self, x):

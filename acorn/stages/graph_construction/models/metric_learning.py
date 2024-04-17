@@ -26,6 +26,7 @@ import torch.nn.functional as F
 from .utils import make_mlp, build_edges, graph_intersection
 from ..utils import build_signal_edges  # handle_weighting
 from acorn.utils import handle_weighting
+from acorn.utils import handle_weighting
 from acorn.utils.version_utils import get_pyg_data_keys
 
 
@@ -47,6 +48,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             layer_norm=True,
         )
 
+        self.use_pyg = True
         self.save_hyperparameters(hparams)
 
     def forward(self, x):

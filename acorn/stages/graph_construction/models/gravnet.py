@@ -6,6 +6,7 @@ from torch.utils.checkpoint import checkpoint
 
 from .utils import make_mlp
 from .metric_learning import MetricLearning
+from .metric_learning import MetricLearning
 
 
 class GravNetMetricLearning(MetricLearning):
@@ -45,6 +46,7 @@ class GravNetMetricLearning(MetricLearning):
             layer_norm=hparams["layernorm"],
         )
 
+        self.use_pyg = True
         self.save_hyperparameters(hparams)
 
     def forward(self, x):
