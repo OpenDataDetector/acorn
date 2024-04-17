@@ -57,7 +57,6 @@ class GraphConstructionStage:
         """
 
         self.trainset, self.valset, self.testset = None, None, None
-        self.use_pyg = False
         self.use_csv = False
         self.dataset_class = EventDataset
 
@@ -72,8 +71,8 @@ class GraphConstructionStage:
         if stage in ["fit", "predict"]:
             self.load_data(self.hparams["input_dir"])
 
-            if self.use_pyg and not self.use_csv:
-                self.test_data()
+        if not self.use_csv:
+            self.test_data()
 
         elif stage == "test":
             self.load_data(self.hparams["stage_dir"])
@@ -93,7 +92,6 @@ class GraphConstructionStage:
                 input_dir,
                 data_name,
                 data_num,
-                use_pyg=self.use_pyg,
                 use_csv=self.use_csv,
                 hparams=self.hparams,
             )
@@ -243,7 +241,6 @@ class EventDataset(Dataset):
         input_dir,
         data_name=None,
         num_events=None,
-        use_pyg=False,
         use_csv=False,
         stage="fit",
         hparams=None,
@@ -258,7 +255,6 @@ class EventDataset(Dataset):
         self.data_name = data_name
         self.hparams = hparams
         self.num_events = num_events
-        self.use_pyg = use_pyg
         self.use_csv = use_csv
         self.stage = stage
         self.evt_ids = self.find_evt_ids()
@@ -280,36 +276,34 @@ class EventDataset(Dataset):
 
         event_path = os.path.join(self.input_dir, self.data_name, event_file_root_name)
 
-        if self.use_pyg:
-            graph_path = (
-                f"{event_path}-graph.pyg"
-                if os.path.exists(f"{event_path}-graph.pyg")
-                else f"{event_path}.pyg"
-            )
-            graph = torch.load(graph_path)
-            self.preprocess_graph(graph)
-            if not self.use_csv:
-                return graph
+        graph_path = (
+            f"{event_path}-graph.pyg"
+            if os.path.exists(f"{event_path}-graph.pyg")
+            else f"{event_path}.pyg"
+        )
+        graph = torch.load(graph_path)
+        graph = self.preprocess_graph(graph)
 
-        if self.use_csv:
-            particles = pd.read_csv(f"{event_path}-particles.csv")
-            hits = pd.read_csv(f"{event_path}-truth.csv")
-            self.preprocess_hits(hits)
-            if not self.use_pyg:
-                return particles, hits
+        if not self.use_csv:
+            return graph
+
+        particles = pd.read_csv(f"{event_path}-particles.csv")
+        hits = pd.read_csv(f"{event_path}-truth.csv")
+        hits = self.preprocess_hits(hits, graph)
 
         return graph, particles, hits
 
     def preprocess_graph(self, graph):
         """Preprocess the PyG graph before returning it."""
         self.cleaning_and_tests(graph)
-        self.apply_hard_cuts(graph)
+        graph = self.apply_hard_cuts(graph)
         self.scale_features(graph)
+        return graph
 
-    def preprocess_hits(self, hits):
+    def preprocess_hits(self, hits, graph):
         """Preprocess the hits dataframe before returning it."""
-
-        self.apply_hard_cuts(hits)
+        hits = self.apply_hard_cuts(hits, passing_hit_ids=graph.hit_id.numpy())
+        return hits
 
     def find_evt_ids(self):
         """
@@ -346,25 +340,21 @@ class EventDataset(Dataset):
                 and (f"{prefix}event{evt_id}-particles.csv" in all_files)
             ]
 
-        pyg_event_ids = []
-        if self.use_pyg:
-            pyg_event_ids = [
-                evt_id
-                for evt_id in all_event_ids
-                if f"{prefix}event{evt_id}-graph.pyg" in all_files
-                or f"{prefix}event{evt_id}.pyg" in all_files
-            ]
+        pyg_event_ids = [
+            evt_id
+            for evt_id in all_event_ids
+            if f"{prefix}event{evt_id}-graph.pyg" in all_files
+            or f"{prefix}event{evt_id}.pyg" in all_files
+        ]
 
-        if self.use_csv and self.use_pyg:
+        if self.use_csv:
             all_event_ids = list(set(csv_event_ids) & set(pyg_event_ids))
-        elif self.use_csv:
-            all_event_ids = csv_event_ids
-        elif self.use_pyg:
+        else:
             all_event_ids = pyg_event_ids
 
         return all_event_ids
 
-    def apply_hard_cuts(self, event):
+    def apply_hard_cuts(self, event, passing_hit_ids=None):
         """
         Apply hard cuts to the event. This is implemented by
         1. Finding which true edges are from tracks that pass the hard cut.
@@ -379,7 +369,11 @@ class EventDataset(Dataset):
             assert isinstance(
                 self.hparams["hard_cuts"], dict
             ), "Hard cuts must be a dictionary"
-            handle_hard_node_cuts(event, self.hparams["hard_cuts"])
+            event = handle_hard_node_cuts(
+                event, self.hparams["hard_cuts"], passing_hit_ids
+            )
+
+        return event
 
     def cleaning_and_tests(self, graph):
         """
