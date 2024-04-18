@@ -43,8 +43,6 @@ class PyModuleMap(GraphConstructionStage):
         accelerator = self.hparams.get("accelerator", "cpu")
         self.device = "cuda" if accelerator == "gpu" else "cpu"
 
-        print(f"At initialisation, device is set to {self.device}")
-
         # Logging config
         self.log = logging.getLogger("PyModuleMap")
         log_level = (

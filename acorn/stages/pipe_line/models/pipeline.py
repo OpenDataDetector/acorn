@@ -146,13 +146,11 @@ class PipeLine(PipeLineStage):
         resultsDF.loc["std"] = resultsDF.std()
         resultsDF["num_nodes"] = resultsDF["num_nodes"].astype(int)
         resultsDF["num_edges"] = resultsDF["num_edges"].astype(int)
-        print(resultsDF)
         resultsDF.to_csv(
             self.hparams["stage_dir"] + "results_final.csv", mode="w", header=True
         )
 
         end = time.time()
-        end_cpu = time.process_time()
         if self.device == "cuda":
             ender.record()
             torch.cuda.synchronize()
@@ -325,7 +323,6 @@ def tracking_efficiency(dataset, config):
         )
 
     evaluated_events = pd.concat(evaluated_events)
-    # print("Debug: ", evaluated_events)
     particles = evaluated_events[evaluated_events["is_reconstructable"]]
     reconstructed_particles = particles[
         particles["is_reconstructed"] & particles["is_matchable"]
