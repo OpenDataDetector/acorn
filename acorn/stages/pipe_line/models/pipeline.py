@@ -31,11 +31,8 @@ class PipeLine(PipeLineStage):
         Initialise the Pipeline - a python implementation of the Inference Pipeline.
         """
         self.hparams = hparams
-        self.use_pyg = True
-        self.use_csv = True
-        self.device = self.hparams.get(
-            "accelerator", "cuda" if torch.cuda.is_available() else "cpu"
-        )
+        self.accelerator = self.hparams.get("accelerator", "cpu")
+        self.device = "cuda" if self.accelerator == "gpu" else "cpu"
 
         self.model_inference_function_lookup = {
             "AthenaReader": "AthenaReaderInfer",
