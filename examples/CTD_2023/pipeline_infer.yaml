@@ -3,24 +3,24 @@ stage: pipe_line
 model: PipeLine
 debug: True
 time: True
-input_dir: /global/cfs/cdirs/m4439/CTD2023/
-stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/Example_Pipeline_CTD2023/track/
-accelerator: cpu
+input_dir: MY_DATA_DIR/ATLAS-P2-ITK-23-00-03_Rel.21.9/ttbar/feature_store/
+stage_dir: MY_DATA_DIR/ATLAS-P2-ITK-23-00-03_Rel.21.9/ttbar/track/
+accelerator: gpu
 
 infer_stages:
   - stage_type: graph_construction
     model: PyModuleMap
-    config: CTD_2023/module_map_infer.yaml
+    config: module_map_infer.yaml
   - stage_type: edge_classifier
     model: InteractionGNN2
-    config: CTD_2023/gnn_infer.yaml
+    config: gnn_infer.yaml
   - stage_type: track_building
     model: ConnectedComponents
-    config: CTD_2023/track_building_infer.yaml
+    config: track_building_infer.yaml
 eval_stages:
   - stage_type: track_building
     model: ConnectedComponents
-    config: CTD_2023/track_building_eval.yaml
+    config: track_building_eval.yaml
 
 data_split: [0, 1, 0] # Number of [training, validation, testing] examples
 hard_cuts:
