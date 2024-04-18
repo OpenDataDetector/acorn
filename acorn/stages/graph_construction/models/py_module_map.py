@@ -19,7 +19,6 @@ import pandas as pd
 import numpy as np
 import torch
 from tqdm import tqdm
-from torch_geometric.data import Data
 import gc
 import psutil
 
@@ -27,7 +26,6 @@ try:
     import cudf
 except ImportError:
     logging.warning("cuDF not found, using pandas instead")
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # Local imports
 from ..graph_construction_stage import GraphConstructionStage
@@ -42,10 +40,10 @@ class PyModuleMap(GraphConstructionStage):
         """
         self.hparams = hparams
         self.use_csv = True
-        # Refactor: Use hparams to get the accelerator type, default to "cpu"
         accelerator = self.hparams.get("accelerator", "cpu")
-        self.gpu_available = accelerator == "cuda" and torch.cuda.is_available()
-        self.device = torch.device(accelerator if self.gpu_available else "cpu")
+        self.device = "cuda" if accelerator == "gpu" else "cpu"
+
+        print(f"At initialisation, device is set to {self.device}")
 
         # Logging config
         self.log = logging.getLogger("PyModuleMap")
@@ -71,6 +69,7 @@ class PyModuleMap(GraphConstructionStage):
         self.load_module_map()
 
     def to(self, device):
+        self.device = device
         return self
 
     def load_module_map(self):
@@ -128,7 +127,7 @@ class PyModuleMap(GraphConstructionStage):
 
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features(self.MM)
 
-        if self.gpu_available:
+        if self.device == "cuda":
             self.MM_1 = cudf.from_pandas(self.MM_1)
             self.MM_2 = cudf.from_pandas(self.MM_2)
             self.MM_triplet = cudf.from_pandas(self.MM_triplet)
@@ -154,67 +153,24 @@ class PyModuleMap(GraphConstructionStage):
 
         self.log.info(f"Completed building graphs for {data_name}")
 
-    # DELETE ME!
-    def test_pyg_data_to_cpu(self):
-        self.log.info(
-            "Starting test: PyG Data object transfer to CPU with varying sizes."
-        )
-        for num_nodes in [100, 1000, 10000, 100000, 1000000]:
-            self.log.info(f"Creating feature matrix for {num_nodes} nodes.")
-            x = torch.randn(num_nodes, 3)  # Feature matrix with 3 features per node
-            self.log.info(f"Feature matrix for {num_nodes} nodes created.")
-
-            self.log.info(f"Generating random edges for {num_nodes} nodes.")
-            edge_index = torch.randint(0, num_nodes, (2, num_nodes * 2))  # Random edges
-            self.log.info(f"Random edges for {num_nodes} nodes generated.")
-
-            self.log.info(
-                f"Transferring PyG Data object with {num_nodes} nodes to CPU."
-            )
-            data = Data(x=x, edge_index=edge_index).to("cpu")
-            self.log.info(f"PyG Data object with {num_nodes} nodes transferred to CPU.")
-
-            assert data.x.is_cuda is False, "Data was not moved to CPU correctly"
-            self.log.info(
-                f"Verified: PyG Data with {num_nodes} nodes successfully moved to CPU."
-            )
-
-    # DELETE ME!
-    def test_pandas_dataframe_to_cpu(self):
-        self.log.info("Testing pandas DataFrame creation with varying sizes.")
-        for num_rows in [100, 1000, 10000, 100000, 1000000]:
-            df = pd.DataFrame(
-                np.random.randint(0, 100, size=(num_rows, 4)), columns=list("ABCD")
-            )
-            assert isinstance(df, pd.DataFrame), "Object is not a pandas DataFrame"
-            self.log.info(
-                f"pandas DataFrame with {num_rows} rows successfully created and is on CPU."
-            )
-
-    # DELETE ME!
-    def run_memory_handling_tests(self):
-        self.test_pyg_data_to_cpu()
-        self.test_pandas_dataframe_to_cpu()
-
     def build_graph(self, graph, truth):
         """
         Build the graph for the data.
         """
-        self.log.info(f"Building graph for event {graph.event_id}")
+        self.log.info(
+            f"Building graph for event {graph.event_id} on device {self.device}"
+        )
         self.log.info(f"Stats for event {graph.event_id}:")
         self.log.info(f"Number of hits in graph: {graph.x.shape[0]}")
         self.log.info(f"Number of hits in truth: {truth.shape[0]}")
-
-        # Add memory tests here
-        # self.run_memory_handling_tests()
 
         if not graph.x.device == self.device:
             self.log.info(f"Moving graph to device: {self.device}")
             graph = graph.to(self.device)
         self.log.info(f"Graph moved to device: {self.device}")
-        hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
+        hits = cudf.from_pandas(truth.copy()) if self.device == "cuda" else truth.copy()
         self.log.info(
-            f"Hit data prepared {'using cudf' if self.gpu_available else 'as pandas DataFrame'}."
+            f"Hit data prepared {'using cudf' if self.device == 'cuda' else 'as pandas DataFrame'}."
         )
 
         hits = self.get_hit_features(hits)
@@ -314,7 +270,7 @@ class PyModuleMap(GraphConstructionStage):
         triplet_edges = self.apply_triplet_cuts(triplet_edges)
         self.log.info("Applied triplet cuts.")
 
-        if self.gpu_available:
+        if self.device == "cuda":
             self.log.info("Concatenating and deduplicating edges on GPU.")
             doublet_edges = cudf.concat(
                 [
@@ -328,7 +284,7 @@ class PyModuleMap(GraphConstructionStage):
                 "Converting cudf DataFrame to PyTorch tensor directly on GPU."
             )
             # Convert cudf DataFrame to PyTorch tensor directly on GPU
-            edge_index_tensor = torch.from_dlpack(doublet_edges.to_dlpack()).long().T
+            graph.edge_index = torch.from_dlpack(doublet_edges.to_dlpack()).long().T
 
             # Free up the GPU memory by deleting the cudf DataFrame
             del doublet_edges
@@ -345,9 +301,8 @@ class PyModuleMap(GraphConstructionStage):
             ).drop_duplicates()
             self.log.info("Converting pandas DataFrame to PyTorch tensor.")
             # Convert pandas DataFrame to PyTorch tensor
-            edge_index_tensor = torch.tensor(doublet_edges.values.T, dtype=torch.long)
+            graph.edge_index = torch.tensor(doublet_edges.values.T, dtype=torch.long)
 
-        graph.edge_index = edge_index_tensor
         self.log.info("Edge index tensor assigned to graph.")
 
         if not torch.equal(
@@ -373,9 +328,11 @@ class PyModuleMap(GraphConstructionStage):
         Missing nodes are likely due to a hard cut, and are not a problem.
         """
         hit_id_to_vector_index = torch.full(
-            (graph.hit_id.max() + 1,), -1, dtype=torch.long
+            (graph.hit_id.max() + 1,), -1, dtype=torch.long, device=graph.hit_id.device
         )
-        hit_id_to_vector_index[graph.hit_id] = torch.arange(graph.hit_id.size(0))
+        hit_id_to_vector_index[graph.hit_id] = torch.arange(
+            graph.hit_id.size(0), device=graph.hit_id.device
+        )
         graph.edge_index = hit_id_to_vector_index[graph.edge_index]
 
     def get_hit_features(self, hits):
@@ -445,8 +402,6 @@ class PyModuleMap(GraphConstructionStage):
             # Concatenate all processed edges
             if self.device == "cuda":
                 doublet_edges = cudf.concat(doublet_edges)
-                # Convert back to pandas if necessary
-                doublet_edges = doublet_edges.to_pandas()
             else:
                 doublet_edges = pd.concat(doublet_edges)
 

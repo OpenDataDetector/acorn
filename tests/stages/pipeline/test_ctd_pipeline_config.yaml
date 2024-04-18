@@ -24,3 +24,5 @@ eval_stages:
 
 # Dataset parameters
 data_split: [0, 1, 0] # Number of [training, validation, testing] examples
+hard_cuts:
+  pt: [1000, .inf]

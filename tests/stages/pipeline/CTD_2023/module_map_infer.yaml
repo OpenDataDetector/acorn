@@ -4,11 +4,12 @@ model: PyModuleMap
 input_dir: test_pipeline_data/CTD2023/feature_store
 stage_dir: test_pipeline_data/CTD2023/module_map/
 log_level: info
+accelerator: cpu
 
 # Dataset parameters
 data_split: [7800, 1000, 1000] # Number of [training, validation, testing] examples
 module_map_path: test_pipeline_data/CTD2023/module_map/MMtriplet_1GeV_3hits_noE__merged__sorted.txt
-batch_size: 50000
+batch_size: 1000000
 
 max_workers: 0
 
