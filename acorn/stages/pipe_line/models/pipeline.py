@@ -31,8 +31,6 @@ class PipeLine(PipeLineStage):
         Initialise the Pipeline - a python implementation of the Inference Pipeline.
         """
         self.hparams = hparams
-        self.accelerator = self.hparams.get("accelerator", "cpu")
-        self.device = "cuda" if self.accelerator == "gpu" else "cpu"
 
         self.model_inference_function_lookup = {
             "AthenaReader": "AthenaReaderInfer",
@@ -40,6 +38,9 @@ class PipeLine(PipeLineStage):
             "InteractionGNN2": "interactionGNN2Infer",
             "ConnectedComponents": "cCInfer",
         }
+
+        accelerator = self.hparams.get("accelerator", "cpu")
+        self.device = "cuda" if accelerator == "gpu" else "cpu"
 
         logging.info("Initializing the pipeline...")
         self.stages = self.initialize_stages()
@@ -64,7 +65,9 @@ class PipeLine(PipeLineStage):
         module_path = f"acorn.stages.{stage_info['stage_type']}"
         model_class = self.get_class_from_module(module_path, model_name)
         model_config = self.load_config(config_path)
-        model_instance = self.create_model_instance(model_class, model_config)
+        model_instance = self.create_model_instance(model_class, model_config).to(
+            self.device
+        )
         model_function = self.get_inference_function(model_name)
         return model_instance, model_function
 
@@ -72,6 +75,7 @@ class PipeLine(PipeLineStage):
         with open(config_path, "r") as f:
             config = yaml.load(f, Loader=yaml.FullLoader)
         self.log_memory_usage(f"After loading config {config_path}: ")
+
         return config
 
     def create_model_instance(self, model_class, model_config):
@@ -81,20 +85,15 @@ class PipeLine(PipeLineStage):
                 model_instance = model_class.load_from_checkpoint(
                     checkpoint_path, map_location=self.device
                 )
-                model_instance._hparams = self.merge_configs(
-                    model_instance._hparams, model_config
-                )
-            else:
-                model_instance = model_class(model_config)
-        else:
-            model_instance = model_class(model_config)
+                model_instance._hparams = {
+                    **model_instance.hparams,
+                    **model_config,
+                }
+                return model_instance
+
+        model_instance = model_class(model_config)
+
         return model_instance
-
-    def merge_configs(self, model_hparams, pipeline_config):
-        return {**model_hparams, **pipeline_config}
-
-    def assign_device(self, model_instance):
-        return model_instance.to(self.device)
 
     def get_inference_function(self, model_name):
         return getattr(self, self.model_inference_function_lookup[model_name])
@@ -105,6 +104,7 @@ class PipeLine(PipeLineStage):
         return getattr(module, class_name)
 
     def to(self, device):
+        self.device = device
         return self
 
     def infer_events(self, dataset, data_name):
@@ -165,6 +165,9 @@ class PipeLine(PipeLineStage):
         )
 
         for stage in self.stages:
+            print(
+                f"Running {stage['model'].__class__.__name__} stage, with batch on device {batch.x.device}..."
+            )
             model = stage["model"]
             model_function = stage["model_function"]
             self.log_memory_usage(
@@ -231,6 +234,7 @@ class PipeLine(PipeLineStage):
         start_gnn = time.time()
         if self.device == "cuda":
             starter_gnn.record()
+
         with torch.no_grad():
             if self.device == "cuda":
                 with torch.cuda.amp.autocast():

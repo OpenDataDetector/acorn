@@ -3,13 +3,15 @@ stage: graph_construction
 model: PyModuleMap
 input_dir: /global/cfs/cdirs/m4439/CTD2023/
 stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/Example_Pipeline_CTD2023/module_map/
+log_level: info
+accelerator: cpu
 
 # Dataset parameters
 data_split: [7800, 1000, 1000] # Number of [training, validation, testing] examples
 module_map_path: /global/cfs/cdirs/m4439/CTD2023/MMtriplet_1GeV_3hits_noE__merged__sorted.txt
-batch_size: 100000
+batch_size: 1000000
 
-max_workers: 16
+max_workers: 0
 
 hard_cuts:
   pt: [1000, .inf]

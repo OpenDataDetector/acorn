@@ -157,7 +157,7 @@ class PipeLineStage:
         """
 
         # Load data from testset directory
-        pipeline_stage = cls(config).to(self.device)
+        pipeline_stage = cls(config)
         pipeline_stage.setup(stage="test")
 
         all_plots = config["plots"]

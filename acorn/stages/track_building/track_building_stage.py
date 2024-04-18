@@ -71,6 +71,13 @@ class TrackBuildingStage:
             torch.manual_seed(0)
             self.load_data(stage, self.hparams["stage_dir"])
 
+    def to(self, device):
+        """
+        Move the model to the specified device.
+        """
+        self.device = device
+        return self
+
     def load_data(self, stage, input_dir):
         """
         Load in the data for training, validation and testing.
