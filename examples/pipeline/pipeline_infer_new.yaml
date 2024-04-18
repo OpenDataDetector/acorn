@@ -5,6 +5,7 @@ debug: True
 time: True
 input_dir: /global/cfs/cdirs/m4439/CTD2023/
 stage_dir: /global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/Example_Pipeline_CTD2023/track/
+accelerator: gpu
 
 infer_stages:
   - stage_type: graph_construction
