@@ -6,14 +6,13 @@
 stages:
   - linting
   - pages
-  # - build
+  - build
   - test
   - deploy
 
 include:
   - ".gitlab/pipelines/.linting-gitlab-ci.yaml"
   - ".gitlab/pipelines/.pages-gitlab-ci.yaml"
-  # - ".gitlab/pipelines/.build-gitlab-ci.yaml"
-  # - ".gitlab/pipelines/.build-gpu-gitlab-ci.yaml"
+  - ".gitlab/pipelines/.build-gitlab-ci.yaml"
   - ".gitlab/pipelines/.test-gitlab-ci.yaml"
   - ".gitlab/pipelines/.deploy-gitlab-ci.yaml"
