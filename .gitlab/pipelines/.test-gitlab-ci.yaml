@@ -1,13 +1,12 @@
 run tests:
   stage: test
-  # needs: [build_docker_test]
+  needs: [build_docker_test]
   tags:
     - docker-privileged-xl
   image: '$CI_REGISTRY_IMAGE/temporary_images:${CI_COMMIT_REF_SLUG}-test'
   before_script:
     - apt-get update
     - apt-get install zip unzip
-    - pip install psutil
   script:
     - cd tests
     - ls -la
@@ -19,8 +18,6 @@ run tests:
     - source activate gnn4itk
     - which python
     - wandb disabled
-    - free -m
-    - df -h
     - pytest --log-cli-level=INFO --cov --cov-report term --cov-report xml:coverage.xml
     - ls -la
   coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
@@ -29,8 +26,8 @@ run tests:
       coverage_report:
         coverage_format: cobertura
         path: tests/coverage.xml
-  # rules:
-  #   - if: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  #   - when: manual
-  #     allow_failure: true
+  rules:
+    - if: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - when: manual
+      allow_failure: true
 
