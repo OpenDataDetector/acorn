@@ -17,6 +17,7 @@ from pathlib import Path
 
 import torch
 import logging
+import importlib
 
 try:
     import wandb
@@ -26,19 +27,27 @@ import yaml
 from pytorch_lightning import Trainer
 from pytorch_lightning.callbacks import ModelCheckpoint
 
-from acorn import stages
-from acorn.stages import *  # noqa
+# from acorn.stages import *  # noqa
 from pytorch_lightning.strategies.ddp import DDPStrategy
 from pytorch_lightning.loggers import CSVLogger
 from pytorch_lightning.loggers.wandb import WandbLogger
 
 
-def str_to_class(stage, model):
-    """
-    Convert a string to a class in the stages directory
-    """
+# def str_to_class(stage, model):
+#     """
+#     Convert a string to a class in the stages directory
+#     """
 
-    return getattr(getattr(stages, stage), model)
+#     return getattr(getattr(stages, stage), model)
+
+
+def dynamic_import(stage, model):
+    """
+    Dynamically imports the required stage module class based on stage and model names.
+    """
+    module_path = f"acorn.stages.{stage}"
+    module = importlib.import_module(module_path)
+    return getattr(module, model)
 
 
 def get_default_root_dir():

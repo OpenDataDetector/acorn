@@ -1,5 +1,6 @@
 import click
-from . import train_stage, infer_stage, eval_stage
+
+# from . import train_stage, infer_stage, eval_stage
 
 
 @click.group()
@@ -26,6 +27,8 @@ def cli():
 def train(
     config_file, checkpoint, sweep, checkpoint_resume_dir, load_only_model_parameters
 ):
+    from . import train_stage
+
     train_stage.train(
         config_file,
         checkpoint,
@@ -42,6 +45,8 @@ def train(
     "--checkpoint", "-c", default=None, help="Checkpoint to use for inference"
 )
 def infer(config_file, verbose, checkpoint):
+    from . import infer_stage
+
     infer_stage.infer(config_file, verbose, checkpoint)
 
 
@@ -53,6 +58,8 @@ def infer(config_file, verbose, checkpoint):
 )
 @click.option("--dataset", "-d", default="valset", help="Dataset to use for evaluation")
 def eval(config_file, verbose, checkpoint, dataset):
+    from . import eval_stage
+
     eval_stage.evaluate(config_file, verbose, checkpoint, dataset)
 
 

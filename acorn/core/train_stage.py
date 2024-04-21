@@ -32,7 +32,8 @@ except ImportError:
 from pytorch_lightning import LightningModule
 
 from .core_utils import (
-    str_to_class,
+    # str_to_class,
+    dynamic_import,
     get_trainer,
     get_stage_module,
 )
@@ -100,7 +101,8 @@ def train(
     # load stage
     stage = config["stage"]
     model = config["model"]
-    stage_module_class = str_to_class(stage, model)
+    # stage_module_class = str_to_class(stage, model)
+    stage_module_class = dynamic_import(stage, model)
 
     # setup stage
     os.makedirs(config["stage_dir"], exist_ok=True)
