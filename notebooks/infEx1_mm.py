@@ -354,14 +354,9 @@ def inference(config, device, model_gnn, model_map, model_fil=None):
     rmm.mr.set_current_device_resource(stats_pool_memory_resource)
 
     graphs = []
-
-    # if config['graph_construction'] != 'ModuleMap':
-    #     model_ml = model_map
     wmode = "w"
     header = True
-    # print("Test set size:",len(model_map.testset))
-    if len(model_map.testset) < 100:
-        debug = True
+
     # Warm up
     process_event(
         0,
