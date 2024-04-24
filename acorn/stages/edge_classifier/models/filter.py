@@ -180,21 +180,23 @@ class Filter(EdgeClassifierStage, FilterMixin):
         """
         A recursive function that splits the batch into smaller batches and evaluates them one by one. If there is a memory error, it splits the batch in half and tries again.
         """
-        n = 1
-        if hasattr(self, "cached_n"):
-            n = self.cached_n
+        # n = 1
+        # if hasattr(self, "cached_n"):
+        #     n = self.cached_n
 
-        while n <= 128:
-            try:
-                output = self.split_batch(batch, n)
-                self.cached_n = n
-                return output
-            except RuntimeError as e:
-                if "out of memory" in str(e):
-                    n *= 2
-                else:
-                    raise e
-
+        # while n <= 128:
+        #     try:
+        #         output = self.split_batch(batch, n)
+        #         self.cached_n = n
+        #         return output
+        #     except RuntimeError as e:
+        #         if "out of memory" in str(e):
+        #             n *= 2
+        #         else:
+        #             raise e
+        n = 5000000
+        print(n)
+        output = self.split_batch(batch, n)
         raise RuntimeError("Splitting into 128 parts was not enough")
 
     def split_batch(self, batch, n):
@@ -276,34 +278,39 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
         return loss
 
     def memory_robust_eval(self, x, edge_index):
-        n = 1
-        if hasattr(self, "cached_n"):
-            n = self.cached_n
+        # n = 1
+        # if hasattr(self, "cached_n"):
+        #     n = self.cached_n
 
-        while n <= 128:
-            try:
-                output = self.split_batch(x, edge_index, n)
-                self.cached_n = n
-                return output
-            except RuntimeError as e:
-                if "out of memory" in str(e):
-                    n *= 2
-                else:
-                    raise e
-
-        raise RuntimeError("Splitting into 128 parts was not enough")
+        # while n <= 128:
+        #     try:
+        #         output = self.split_batch(x, edge_index, n)
+        #         self.cached_n = n
+        #         return output
+        #     except RuntimeError as e:
+        #         if "out of memory" in str(e):
+        #             n *= 2
+        #         else:
+        #             raise e
+        n = 10
+        output = self.split_batch(x, edge_index, n)
+        self.cached_n = n
+        return output
+        # raise RuntimeError("Splitting into 128 parts was not enough")
 
     def split_batch(self, x, edge_index, n):
         # warnings.warn(f"Splitting batch due to memory error in {n} parts")
-        if hasattr(torch.cuda, "empty_cache"):
-            torch.cuda.empty_cache()
+        # if hasattr(torch.cuda, "empty_cache"):
+        #     torch.cuda.empty_cache()
 
         outputs = []
         for subset in torch.tensor_split(edge_index, n, dim=1):
-            outputs.append(
-                self.net(torch.cat([x[subset[0]], x[subset[1]]], dim=-1)).squeeze(-1)
-            )
-
+            with torch.cuda.amp.autocast():
+                outputs.append(
+                    self.net(torch.cat([x[subset[0]], x[subset[1]]], dim=-1)).squeeze(
+                        -1
+                    )
+                )
         return torch.cat(outputs)
 
     def shared_evaluation(self, batch, batch_idx):

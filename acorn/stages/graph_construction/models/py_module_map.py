@@ -14,6 +14,7 @@
 
 # 3rd party imports
 import os
+import gc
 import logging
 import pandas as pd
 import numpy as np
@@ -108,7 +109,7 @@ class PyModuleMap(GraphConstructionStage):
                 "diff_dydx_max",
                 "diff_dydx_min",
             ]
-            self.MM = pd.read_csv(
+            self.MM = cudf.read_csv(
                 self.hparams["module_map_path"],
                 names=names,
                 header=None,
@@ -121,10 +122,10 @@ class PyModuleMap(GraphConstructionStage):
 
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features(self.MM)
 
-        if self.gpu_available:
-            self.MM_1 = cudf.from_pandas(self.MM_1)
-            self.MM_2 = cudf.from_pandas(self.MM_2)
-            self.MM_triplet = cudf.from_pandas(self.MM_triplet)
+        # if self.gpu_available:
+        #     self.MM_1 = cudf.from_pandas(self.MM_1)
+        #     self.MM_2 = cudf.from_pandas(self.MM_2)
+        #     self.MM_triplet = cudf.from_pandas(self.MM_triplet)
 
     def build_graphs(self, dataset, data_name):
         """
@@ -155,10 +156,10 @@ class PyModuleMap(GraphConstructionStage):
         hits = self.get_hit_features(hits)
         merged_hits_1 = hits.merge(
             self.MM_1, how="inner", left_on="mid", right_on="mid_2"
-        ).to_pandas()  # .drop(columns="mid")
+        )  # .to_pandas()  # .drop(columns="mid")
         merged_hits_2 = hits.merge(
             self.MM_2, how="inner", left_on="mid", right_on="mid_2"
-        ).to_pandas()  # .drop(columns="mid")
+        )  # .to_pandas()  # .drop(columns="mid")
 
         doublet_edges_1 = self.get_doublet_edges(
             hits, merged_hits_1, "mid", "mid_1", first_doublet=True
@@ -235,7 +236,7 @@ class PyModuleMap(GraphConstructionStage):
             edge_index_tensor = torch.from_dlpack(doublet_edges.to_dlpack()).long().T
 
             # Free up the GPU memory by deleting the cudf DataFrame
-            del doublet_edges
+            # del doublet_edges
         else:
             doublet_edges = pd.concat(
                 [
@@ -257,6 +258,17 @@ class PyModuleMap(GraphConstructionStage):
         )
         graph.y = y
         graph.truth_map = truth_map
+
+        del (
+            merged_hits_1,
+            merged_hits_2,
+            doublet_edges_1,
+            doublet_edges_2,
+            triplet_edges,
+            doublet_edges,
+            hits,
+        )
+        gc.collect()
 
         return graph
 
@@ -292,7 +304,8 @@ class PyModuleMap(GraphConstructionStage):
             start_idx, end_idx = batch_idx, batch_idx + self.batch_size
             # subset_edges = hits.merge(merged_hits.iloc[start_idx:end_idx], how="inner", left_on=left_merge, right_on=right_merge, suffixes=suffixes)
             # print(f"Memory usage a: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
-            subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
+            # subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
+            subset_merged = merged_hits.iloc[start_idx:end_idx]
             subset_edges = hits.merge(
                 subset_merged,
                 how="inner",
@@ -305,7 +318,8 @@ class PyModuleMap(GraphConstructionStage):
             doublet_edges.append(subset_edges)
             # print(f"Memory usage c: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
             # Delete everything
-            del subset_edges
+            del subset_edges, subset_merged
+            gc.collect()
 
         # print(f"Memory usage 2: {merged_hits.memory_usage(deep=True).sum() / 1e9} GB")
 

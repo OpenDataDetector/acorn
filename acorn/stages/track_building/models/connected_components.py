@@ -106,6 +106,60 @@ class ConnectedComponents(TrackBuildingStage):
 
         return graph
 
+    def _save_event(
+        self,
+        graph: Data,
+        data_name: str,
+        on_truth_particle_edges: bool = False,
+        on_true_graph_edges: bool = False,
+        score_cut: float = 0.5,
+    ):
+        """
+        Save to disk
+        """
+        # graph = self._build_event(
+        #     graph, on_truth_particle_edges, on_true_graph_edges, score_cut
+        # )
+        graph.config.append(self.hparams)
+        # Make a dataframe from pyg graph
+        d = utils.load_reconstruction_df(graph)
+        # include distance from origin to sort hits
+        d["r2"] = (graph.r**2 + graph.z**2).cpu().numpy()
+        # Keep only hit_id associtated to a tracks (label >= 0, not -1), sort by track_id and r2
+        d = d[d.track_id >= 0].sort_values(["track_id", "r2"])
+        # Make a dataframe of list of hits (one row = one list of hits, ie one track)
+        tracks = d.groupby("track_id")["hit_id"].apply(list)
+        # print(tracks.values)
+        # print(self.hparams["stage_dir"],os.path.basename(output_dir))
+        # print(self.hparams["stage_dir"])
+        # path_c = os.path.join(
+        #         self.hparams["stage_dir"], os.path.basename(output_dir) + "_tracks"
+        #     )
+        # # print(path_c)
+        output_dir = os.path.join(self.hparams["stage_dir"], data_name)
+        os.makedirs(output_dir, exist_ok=True)
+        os.makedirs(
+            os.path.join(
+                self.hparams["stage_dir"], os.path.basename(output_dir) + "_tracks"
+            ),
+            exist_ok=True,
+        )
+        with open(
+            os.path.join(
+                self.hparams["stage_dir"],
+                os.path.basename(output_dir) + "_tracks",
+                f"event{graph.event_id}.txt",
+            ),
+            "w",
+        ) as f:
+            f.write(
+                "\n".join(
+                    str(t).replace(",", "").replace("[", "").replace("]", "")
+                    for t in tracks.values
+                )
+            )
+        torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
+
     def _build_and_save(
         self,
         graph: Data,

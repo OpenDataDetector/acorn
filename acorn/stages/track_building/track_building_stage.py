@@ -158,6 +158,7 @@ class TrackBuildingStage:
         Plot the track efficiency vs. pT of the edge.
         """
         all_y_truth, all_pt = [], []
+        config["dataset"] = "testset"
         dataset = getattr(self, config["dataset"])
 
         evaluated_events = []

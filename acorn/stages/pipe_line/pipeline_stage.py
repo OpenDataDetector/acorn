@@ -28,7 +28,7 @@ import sys
 sys.path.append("../")
 import os
 import re
-
+import yaml
 from torch_geometric.data import Dataset
 import torch
 import numpy as np
@@ -38,8 +38,10 @@ from tqdm import tqdm
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 from acorn.utils import run_data_tests, plot_eff_pur_region
-from acorn.utils import eval_utils
+
+# from acorn.utils import eval_utils
 from acorn.utils.mapping_utils import get_condition_lambda
+from acorn.stages.track_building.track_building_stage import TrackBuildingStage
 
 
 class PipeLineStage:
@@ -146,26 +148,54 @@ class PipeLineStage:
         pass
 
     @classmethod
-    def evaluate(cls, config, *args):
+    def evaluate(cls, config):
         """
         The gateway for the evaluation stage. This class method is called from the eval_stage.py script.
         """
 
         # Load data from testset directory
-        graph_constructor = cls(config).to(device)
-        graph_constructor.use_csv = False
-        graph_constructor.setup(stage="test")
+        config = yaml.load(
+            open(config["infer_stages"][3]["config"]), Loader=yaml.FullLoader
+        )
+        print(config)
+        track_builder = TrackBuildingStage(config)
+        track_builder.setup(stage="test")
 
+        config = yaml.load(
+            open(config["eval_stages"][0]["config"]), Loader=yaml.FullLoader
+        )
+        print(config)
         all_plots = config["plots"]
 
         # TODO: Handle the list of plots properly
         for plot_function, plot_config in all_plots.items():
-            if hasattr(eval_utils, plot_function):
-                getattr(eval_utils, plot_function)(
-                    graph_constructor, plot_config, config
-                )
+            if hasattr(track_builder, plot_function):
+                getattr(track_builder, plot_function)(plot_config, config)
             else:
                 print(f"Plot {plot_function} not implemented")
+
+    # def evaluate(cls, config, *args):
+    #     """
+    #     The gateway for the evaluation stage. This class method is called from the eval_stage.py script.
+    #     """
+    #     print(config['eval_stages'][0]['config'])
+    #     # Load data from testset directory
+    #     graph_constructor = cls(config).to(device)
+    #     graph_constructor.use_csv = False
+    #     graph_constructor.setup(stage="test")
+
+    #     config = yaml.load(open(config['eval_stages'][0]['config']), Loader=yaml.FullLoader)
+    #     print(config)
+    #     all_plots = config["plots"]
+
+    #     # TODO: Handle the list of plots properly
+    #     for plot_function, plot_config in all_plots.items():
+    #         if hasattr(eval_utils, plot_function):
+    #             getattr(eval_utils, plot_function)(
+    #                 graph_constructor, plot_config, config
+    #             )
+    #         else:
+    #             print(f"Plot {plot_function} not implemented")
 
     def graph_region_efficiency_purity(self, plot_config, config):
         edge_truth, edge_regions = [], []
