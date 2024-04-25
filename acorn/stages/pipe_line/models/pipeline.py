@@ -162,6 +162,7 @@ class PipeLine(PipeLineStage):
             [("event_id", batch.event_id), ("num_nodes", batch.x.size(0))]
         )
 
+        batch.to(self.device)
         for stage in self.stages:
             print(
                 f"Running {stage['model'].__class__.__name__} stage, with batch on device {batch.x.device}..."
