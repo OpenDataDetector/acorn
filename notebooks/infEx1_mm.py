@@ -318,7 +318,7 @@ def process_event(
         batch.edge_index = batch.edge_index[:, preds > model_fil.hparams["edge_cut"]]
 
     # handle_hard_cuts(batch, model_gnn.hparams["hard_cuts"])
-    # batch = scale_features(batch, model_gnn.hparams)
+    batch = scale_features(batch, model_gnn.hparams)
 
     if model_gnn.hparams["edge_features"] is not None:
         batch = add_edge_features(
@@ -329,14 +329,14 @@ def process_event(
     # print("Preprocess GNN: ", batch_idx)
 
     with torch.no_grad():
-        with torch.cuda.amp.autocast():
-            batch.scores = torch.sigmoid(model_gnn(batch))
+        # with torch.cuda.amp.autocast():
+        batch.scores = torch.sigmoid(model_gnn(batch))
     max_memory_py = torch.cuda.max_memory_allocated(device) / 1024**3
     # max_memory_py = stats_pool_memory_resource.allocation_counts['peak_bytes'] / 1024**3
     # max_memory_py = 0
 
     # print("GNN: ", batch_idx)
-
+    print(config_tbi["score_cut_cc"])
     batch.labels = build_tracks_cc(batch, config_tbi["score_cut_cc"])
 
     # max_memory_py = stats_pool_memory_resource.allocation_counts['peak_bytes'] / 1024**3
@@ -534,7 +534,7 @@ if __name__ == "__main__":
     config_tbe = yaml.safe_load(open(configTbe, "r"))
 
     model_gnn = InteractionGNN2.load_from_checkpoint(
-        "/global/cfs/cdirs/m3443/data/GNN4ITK/CommonFrameworkExamples/Example_Pipeline_CTD2023/gnn/GNN_IN2_epochs169.ckpt",
+        "/global/cfs/cdirs/m4439/acorn_model_store/gnn/GNN_IN2_epochs169.ckpt",
         map_location=torch.device(device),
     )
     # model_gnn.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})

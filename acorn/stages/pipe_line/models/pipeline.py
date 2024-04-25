@@ -168,11 +168,18 @@ class PipeLine(PipeLineStage):
         resultsDF.loc["std"] = resultsDF.std()
         resultsDF["num_nodes"] = resultsDF["num_nodes"].astype(int)
         resultsDF["num_edges"] = resultsDF["num_edges"].astype(int)
-        resultsDF["num_edges_fil"] = resultsDF["num_edges_fil"].astype(int)
+        # resultsDF["num_edges_fil"] = resultsDF["num_edges_fil"].astype(int)
         print(resultsDF)
         resultsDF.to_csv(
             self.hparams["stage_dir"] + "results_final.csv", mode="w", header=True
         )
+        config_tbe = yaml.load(
+            open(
+                "/global/homes/a/alazar/acorn_yaml/examples/CTD_2023/track_building_eval.yaml"
+            ),
+            Loader=yaml.FullLoader,
+        )
+        tracking_efficiency(graphs, config_tbe)
 
     def infer_event(self, batch, truth, data_name):
         metrics = OrderedDict(
@@ -403,13 +410,13 @@ class PipeLine(PipeLineStage):
 
         metrics["cCInfer_time"] = end - start_event
         metrics["cCInfer_gpu_time"] = gpu_time
-        model._save_event(
-            batch,
-            data_name,
-            on_truth_particle_edges=False,
-            on_true_graph_edges=False,
-            score_cut=model.hparams["score_cut_cc"],
-        )
+        # model._save_event(
+        #     batch,
+        #     data_name,
+        #     on_truth_particle_edges=False,
+        #     on_true_graph_edges=False,
+        #     score_cut=model.hparams["score_cut_cc"],
+        # )
 
         return batch, metrics
 

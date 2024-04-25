@@ -223,7 +223,7 @@ class TrackBuildingStage:
             self.hparams["stage_dir"],
             f"results_summary_{self.hparams['matching_style']}.txt",
         )
-
+        print(result_summary)
         with open(res_fname, "w") as f:
             f.write(result_summary)
 

@@ -194,7 +194,7 @@ class Filter(EdgeClassifierStage, FilterMixin):
         #             n *= 2
         #         else:
         #             raise e
-        n = 5000000
+        n = 3000000
         print(n)
         output = self.split_batch(batch, n)
         raise RuntimeError("Splitting into 128 parts was not enough")

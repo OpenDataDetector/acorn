@@ -268,7 +268,7 @@ def process_event(
     model_fil,
     truth,
 ):
-    print(batch)
+
     if config["graph_construction"] == "ModuleMap":
         batch = model_map.build_graph(batch, truth)
     else:
@@ -336,7 +336,7 @@ def process_event(
     # max_memory_py = 0
 
     # print("GNN: ", batch_idx)
-
+    print(config_tbi["score_cut_cc"])
     batch.labels = build_tracks_cc(batch, config_tbi["score_cut_cc"])
 
     # max_memory_py = stats_pool_memory_resource.allocation_counts['peak_bytes'] / 1024**3
