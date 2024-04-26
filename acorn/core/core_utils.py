@@ -43,17 +43,18 @@ def str_to_class(stage, model):
 
 def get_default_root_dir(config):
     if os.environ.get("SLURM_JOB_ID") and os.environ.get("SLURM_JOB_QOS") not in (
+        "gpu_interactive",
         "interactive",
         "jupyter",
     ):
         return os.path.join(
             config["stage_dir"], "artifacts", os.environ["SLURM_JOB_ID"]
         )
-    elif wandb is not None and config.get("log_wandb", False):
+    elif wandb is not None and config.get("log_wandb", True):
         wandb.init(project=config["project"], config=config)
         return os.path.join(config["stage_dir"], "artifacts", wandb.run.id)
     else:
-        return os.path.join(config["stage_dir"], "artifacts")
+        return None
 
 
 def load_config_and_checkpoint(config_path, default_root_dir):
@@ -128,7 +129,7 @@ def get_trainer(config, default_root_dir):
             resume=resume,
         )
         if wandb is not None and config.get("log_wandb", True)
-        else CSVLogger(save_dir=config["stage_dir"])
+        else CSVLogger(save_dir=config["stage_dir"], name="artifacts")
     )
 
     filename = "best-" + "-{" + metric_to_monitor + ":5f}-{epoch}"
@@ -153,7 +154,8 @@ def get_trainer(config, default_root_dir):
         logger=logger,
         precision=config.get("precision", 32),
         strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),
-        default_root_dir=default_root_dir,
+        default_root_dir=default_root_dir
+        or os.path.join(config["stage_dir"], "artifacts"),
     )
 
 
