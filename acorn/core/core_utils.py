@@ -41,16 +41,19 @@ def str_to_class(stage, model):
     return getattr(getattr(stages, stage), model)
 
 
-def get_default_root_dir():
-    if (
-        "SLURM_JOB_ID" in os.environ
-        and "SLURM_JOB_QOS" in os.environ
-        and "interactive" not in os.environ["SLURM_JOB_QOS"]
-        and "jupyter" not in os.environ["SLURM_JOB_QOS"]
+def get_default_root_dir(config):
+    if os.environ.get("SLURM_JOB_ID") and os.environ.get("SLURM_JOB_QOS") not in (
+        "interactive",
+        "jupyter",
     ):
-        return os.path.join(".", os.environ["SLURM_JOB_ID"])
+        return os.path.join(
+            config["stage_dir"], "artifacts", os.environ["SLURM_JOB_ID"]
+        )
+    elif wandb is not None and config.get("log_wandb", False):
+        wandb.init(project=config["project"], config=config)
+        return os.path.join(config["stage_dir"], "artifacts", wandb.run.id)
     else:
-        return None
+        return os.path.join(config["stage_dir"], "artifacts")
 
 
 def load_config_and_checkpoint(config_path, default_root_dir):
@@ -99,9 +102,7 @@ def get_trainer(config, default_root_dir):
     job_id = (
         os.environ["SLURM_JOB_ID"]
         if "SLURM_JOB_ID" in os.environ
-        and "SLURM_JOB_QOS" in os.environ
-        and "interactive" not in os.environ["SLURM_JOB_QOS"]
-        and "jupyter" not in os.environ["SLURM_JOB_QOS"]
+        and os.environ.get("SLURM_JOB_QOS") not in ("interactive", "jupyter")
         else None
     )
 
@@ -130,28 +131,18 @@ def get_trainer(config, default_root_dir):
         else CSVLogger(save_dir=config["stage_dir"])
     )
 
-    filename_suffix = (
-        str(logger.experiment.id)
-        if (
-            hasattr(logger, "experiment")
-            and hasattr(logger.experiment, "id")
-            and logger.experiment.id is not None
-        )
-        else ""
-    )
-    filename = "best-" + filename_suffix + "-{" + metric_to_monitor + ":5f}-{epoch}"
+    filename = "best-" + "-{" + metric_to_monitor + ":5f}-{epoch}"
     accelerator = config.get("accelerator")
     devices = config.get("devices")
 
     checkpoint_callback = ModelCheckpoint(
-        dirpath=os.path.join(config["stage_dir"], "artifacts"),
+        dirpath=default_root_dir,
         filename=filename,
         monitor=metric_to_monitor,
         mode=metric_mode,
         save_top_k=config.get("save_top_k", 1),
         save_last=True,
     )
-    checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
 
     return Trainer(
         accelerator=accelerator,
@@ -169,34 +160,20 @@ def get_trainer(config, default_root_dir):
 def get_stage_module(
     config, stage_module_class, checkpoint_path=None, checkpoint_resume_dir=None
 ):
-    # get a default_root_dr
-    default_root_dir = get_default_root_dir()
 
-    # if resume from a previous run that fails, allow to specify a checkpoint_resume_dir that must contain checkpoints from previous run
-    # if checkpoint_resume_dir exists and contains a checkpoint, set as default_root_dir
-    if checkpoint_resume_dir is not None:
-        if not os.path.exists(checkpoint_resume_dir):
-            raise Exception(
-                f"Checkpoint resume directory {checkpoint_resume_dir} does not exist."
-            )
-        if not find_latest_checkpoint(checkpoint_resume_dir, "*.ckpt"):
-            raise Exception(
-                "No checkpoint found in checkpoint resume directory"
-                f" {checkpoint_resume_dir}."
-            )
+    if checkpoint_path:
+        default_root_dir = os.path.dirname(checkpoint_path)
+    elif checkpoint_resume_dir:
         default_root_dir = checkpoint_resume_dir
-
-    # if default_root_dir contains checkpoint, use latest checkpoint as starting point, ignore the input checkpoint_path
-    if default_root_dir is not None and find_latest_checkpoint(
-        default_root_dir, "*.ckpt"
-    ):
         checkpoint_path = find_latest_checkpoint(default_root_dir, "*.ckpt")
+    else:
+        default_root_dir = get_default_root_dir(config)
 
-    # Load a checkpoint if checkpoint_path is not None
-    if checkpoint_path is not None:
+    if checkpoint_path:
         stage_module, config = load_module(checkpoint_path, stage_module_class)
     else:
         stage_module = stage_module_class(config)
+
     return stage_module, config, default_root_dir, checkpoint_path
 
 

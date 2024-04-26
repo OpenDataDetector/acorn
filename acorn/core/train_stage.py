@@ -137,7 +137,9 @@ def lightning_train(
     if load_only_model_parameters:
         trainer.fit(stage_module)
     else:
-        trainer.fit(stage_module, ckpt_path=checkpoint)
+        trainer.fit(
+            stage_module, ckpt_path="last" if checkpoint is None else checkpoint
+        )
 
 
 if __name__ == "__main__":
