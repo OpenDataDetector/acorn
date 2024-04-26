@@ -103,7 +103,8 @@ def get_trainer(config, default_root_dir):
     job_id = (
         os.environ["SLURM_JOB_ID"]
         if "SLURM_JOB_ID" in os.environ
-        and os.environ.get("SLURM_JOB_QOS") not in ("interactive", "jupyter")
+        and os.environ.get("SLURM_JOB_QOS")
+        not in ("gpu_interactive", "interactive", "jupyter")
         else None
     )
 
