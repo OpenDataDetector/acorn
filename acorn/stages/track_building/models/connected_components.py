@@ -110,9 +110,6 @@ class ConnectedComponents(TrackBuildingStage):
         self,
         graph: Data,
         data_name: str,
-        on_truth_particle_edges: bool = False,
-        on_true_graph_edges: bool = False,
-        score_cut: float = 0.5,
     ):
         """
         Save to disk

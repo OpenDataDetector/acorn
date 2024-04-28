@@ -5,6 +5,7 @@ import scipy.sparse as sps
 import pandas as pd
 from tqdm import tqdm
 import time
+from time import perf_counter
 import logging
 import importlib
 from pytorch_lightning import LightningModule
@@ -44,6 +45,7 @@ class PipeLine(PipeLineStage):
             "AthenaReader": "AthenaReaderInfer",
             "PyModuleMap": "moduleMapInfer",
             "InteractionGNN2": "interactionGNN2Infer",
+            "InteractionGNN2WithPyG": "interactionGNN2Infer",
             "ConnectedComponents": "cCInfer",
             "MetricLearning": "metricLearningInfer",
             "GNNFilter": "FilteringInfer",
@@ -167,8 +169,14 @@ class PipeLine(PipeLineStage):
         resultsDF.loc["mean"] = resultsDF.mean()
         resultsDF.loc["std"] = resultsDF.std()
         resultsDF["num_nodes"] = resultsDF["num_nodes"].astype(int)
-        resultsDF["num_edges"] = resultsDF["num_edges"].astype(int)
-        # resultsDF["num_edges_fil"] = resultsDF["num_edges_fil"].astype(int)
+        resultsDF["7_num_edges_bg"] = resultsDF["7_num_edges_bg"].astype(int)
+        if self.hparams["infer_stages"][0]["model"] == "MetricLearning":
+            resultsDF["7_num_edges_fil"] = resultsDF["7_num_edges_fil"].astype(int)
+        resultsDF["7_num_edges_gnn"] = resultsDF["7_num_edges_gnn"].astype(int)
+
+        resultsDF = resultsDF.loc[:, (resultsDF != 0).any(axis=0)]
+        resultsDF = resultsDF.reindex(sorted(resultsDF.columns), axis=1)
+
         print(resultsDF)
         resultsDF.to_csv(
             self.hparams["stage_dir"] + "results_final.csv", mode="w", header=True
@@ -179,7 +187,7 @@ class PipeLine(PipeLineStage):
             ),
             Loader=yaml.FullLoader,
         )
-        tracking_efficiency(graphs, config_tbe)
+        # tracking_efficiency(graphs, config_tbe)
 
     def infer_event(self, batch, truth, data_name):
         metrics = OrderedDict(
@@ -211,9 +219,9 @@ class PipeLine(PipeLineStage):
             torch.cuda.synchronize()
             gpu_time = starter.elapsed_time(ender) / 1000.0
         end = time.time()
-        metrics["moduleMap_time"] = end - start
-        metrics["moduleMap_gpu_time"] = gpu_time
-        metrics["num_edges"] = batch.edge_index.size(1)
+        metrics["1_moduleMap_time"] = end - start
+        metrics["1_moduleMap_gpu_time"] = gpu_time
+        metrics["7_num_edges"] = batch.edge_index.size(1)
         return batch, metrics
 
     def metricLearningInfer(self, batch, model, data_name, **kwargs):
@@ -242,16 +250,17 @@ class PipeLine(PipeLineStage):
             gpu_ml_time = starter_ml.elapsed_time(ender_ml) / 1000.0
         end_ml = time.time()
 
-        metrics["metric_learing_time"] = end_ml - start_ml
-        metrics["metric_learning_gpu_time"] = gpu_ml_time
+        metrics["1_metric_learing_time"] = end_ml - start_ml
+        metrics["1_metric_learning_gpu_time"] = gpu_ml_time
 
         if self.device == "cuda":
-            starter_ml, ender_ml = torch.cuda.Event(
+            starter_bg, ender_bg = torch.cuda.Event(
                 enable_timing=True
             ), torch.cuda.Event(enable_timing=True)
-        start_ml = time.time()
+        start_bg = time.time()
+        start_time = perf_counter()
         if self.device == "cuda":
-            starter_ml.record()
+            starter_bg.record()
 
         batch.edge_index = build_edges(
             query=embedding,
@@ -259,17 +268,27 @@ class PipeLine(PipeLineStage):
             indices=None,
             r_max=0.1,
             k_max=1000,
-            backend="FRNN",
+            backend="PyGR",  # "FRNN",
         )
-        if self.device == "cuda":
-            ender_ml.record()
-            torch.cuda.synchronize()
-            gpu_ml_time = starter_ml.elapsed_time(ender_ml) / 1000.0
-        end_ml = time.time()
 
-        metrics["build_graph_time"] = end_ml - start_ml
-        metrics["build_graph_gpu_time"] = gpu_ml_time
-        metrics["num_edges"] = batch.edge_index.size(1)
+        batch = batch.to("cpu")
+        batch = batch.to(self.device)
+        # Calculate truth from intersection between Prediction graph and Truth graph
+        batch.edge_index, batch.y, batch.truth_map, true_edges = model.get_truth(
+            batch, batch.edge_index
+        )
+
+        if self.device == "cuda":
+            ender_bg.record()
+            torch.cuda.synchronize()
+            gpu_bg_time = starter_bg.elapsed_time(ender_ml) / 1000.0
+        end_bg = time.time()
+        end_time = perf_counter()
+
+        metrics["2_build_graph_time"] = end_bg - start_bg
+        metrics["2_build_graph_time_perf"] = end_time - start_time
+        metrics["2_build_graph_gpu_time"] = gpu_bg_time
+        metrics["7_num_edges_bg"] = batch.edge_index.size(1)
         # Add metrics for the GNN application
         # metrics["num_scores_above_threshold"] = (batch.scores > 0.5).sum().item()
         return batch, metrics
@@ -315,11 +334,10 @@ class PipeLine(PipeLineStage):
             with torch.cuda.amp.autocast():
                 out = model.memory_robust_eval(z, batch.edge_index)
 
-        preds = torch.sigmoid(out)
-        # print(model.hparams['edge_cut'])
-        model.hparams["edge_cut"] = 0.02
-        batch.edge_index = batch.edge_index[:, preds > model.hparams["edge_cut"]]
-
+        batch.scores = torch.sigmoid(out)
+        model.hparams["edge_cut"] = 0.04
+        batch.edge_index = batch.edge_index[:, batch.scores > model.hparams["edge_cut"]]
+        print("Filter:", batch.edge_index.size())
         if self.device == "cuda":
             ender_fil.record()
             torch.cuda.synchronize()
@@ -327,10 +345,10 @@ class PipeLine(PipeLineStage):
         end_fil = time.time()
         max_memory_py = torch.cuda.max_memory_allocated(self.device) / 1024**3
 
-        metrics["filtering_time"] = end_fil - start_fil
-        metrics["filtering_gpu_time"] = gpu_fil_time
-        metrics["filtering_memory"] = max_memory_py
-        metrics["num_edges_fil"] = batch.edge_index.size(1)
+        metrics["3_filtering_time"] = end_fil - start_fil
+        metrics["3_filtering_gpu_time"] = gpu_fil_time
+        metrics["3_filtering_memory"] = max_memory_py
+        metrics["7_num_edges_fil"] = batch.edge_index.size(1)
         # Add metrics for the GNN application
         # metrics["num_scores_above_threshold"] = (batch.scores > 0.5).sum().item()
         return batch, metrics
@@ -371,18 +389,21 @@ class PipeLine(PipeLineStage):
                     batch.scores = torch.sigmoid(model(batch))
             else:
                 batch.scores = torch.sigmoid(model(batch))
+
+        # batch.edge_index = batch.edge_index[:, batch.scores > model.hparams["edge_cut"]]
         if self.device == "cuda":
             ender_gnn.record()
             torch.cuda.synchronize()
             gpu_gnn_time = starter_gnn.elapsed_time(ender_gnn) / 1000.0
         end_gnn = time.time()
-
-        metrics["preprocess_time"] = end_preprocess - start_preprocess
-        metrics["preprocess_gpu_time"] = gpu_preprocess_time
-        metrics["interactionGNN2_time"] = end_gnn - start_gnn
-        metrics["interactionGNN2_gpu_time"] = gpu_gnn_time
+        print("GNN:", batch.edge_index.size())
+        metrics["4_preprocess_time"] = end_preprocess - start_preprocess
+        metrics["4_preprocess_gpu_time"] = gpu_preprocess_time
+        metrics["5_interactionGNN2_time"] = end_gnn - start_gnn
+        metrics["5_interactionGNN2_gpu_time"] = gpu_gnn_time
+        metrics["7_num_edges_gnn"] = batch.edge_index.size(1)
         # Add metrics for the GNN application
-        metrics["num_scores_above_threshold"] = (batch.scores > 0.5).sum().item()
+        metrics["8_num_scores_above_threshold"] = (batch.scores > 0.5).sum().item()
         return batch, metrics
 
     def cCInfer(self, batch, model, data_name, **kwargs):
@@ -408,16 +429,17 @@ class PipeLine(PipeLineStage):
             gpu_time = starter.elapsed_time(ender) / 1000.0
         end = time.time()
 
-        metrics["cCInfer_time"] = end - start_event
-        metrics["cCInfer_gpu_time"] = gpu_time
+        metrics["6_cCInfer_time"] = end - start_event
+        metrics["6_cCInfer_gpu_time"] = gpu_time
+        batch = batch.to("cpu")
+        model._save_event(
+            batch,
+            data_name,
+        )
         # model._save_event(
         #     batch,
         #     data_name,
-        #     on_truth_particle_edges=False,
-        #     on_true_graph_edges=False,
-        #     score_cut=model.hparams["score_cut_cc"],
         # )
-
         return batch, metrics
 
 
