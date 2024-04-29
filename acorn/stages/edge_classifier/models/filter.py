@@ -276,27 +276,29 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
         return loss
 
     def memory_robust_eval(self, x, edge_index):
-        n = 1
-        if hasattr(self, "cached_n"):
-            n = self.cached_n
+        # n = 1
+        # if hasattr(self, "cached_n"):
+        #     n = self.cached_n
 
-        while n <= 128:
-            try:
-                output = self.split_batch(x, edge_index, n)
-                self.cached_n = n
-                return output
-            except RuntimeError as e:
-                if "out of memory" in str(e):
-                    n *= 2
-                else:
-                    raise e
+        # while n <= 128:
+        #     try:
+        #         output = self.split_batch(x, edge_index, n)
+        #         self.cached_n = n
+        #         return output
+        #     except RuntimeError as e:
+        #         if "out of memory" in str(e):
+        #             n *= 2
+        #         else:
+        #             raise e
 
-        raise RuntimeError("Splitting into 128 parts was not enough")
+        # raise RuntimeError("Splitting into 128 parts was not enough")
+        n = 3000000
+        output = self.split_batch(x, edge_index, n)
 
     def split_batch(self, x, edge_index, n):
         # warnings.warn(f"Splitting batch due to memory error in {n} parts")
-        if hasattr(torch.cuda, "empty_cache"):
-            torch.cuda.empty_cache()
+        # if hasattr(torch.cuda, "empty_cache"):
+        #     torch.cuda.empty_cache()
 
         outputs = []
         for subset in torch.tensor_split(edge_index, n, dim=1):
