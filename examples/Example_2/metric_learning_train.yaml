@@ -2,15 +2,15 @@
 stage: graph_construction
 model: MetricLearning
 input_dir: /mnt/data0/dittmeier/data/gnn4itk/feature_store/ # Should contain the files used in training and inference
-stage_dir: /mnt/data0/dittmeier/data/gnn4itk/CF_reference_weighting/ # A directory to be created that will store logs, artifacts, and output data
-project: CF_reference_weighting # Used in logging
+stage_dir: /mnt/data0/dittmeier/data/gnn4itk/acorn_test/ # A directory to be created that will store logs, artifacts, and output data
+project: acorn_test # Used in logging
 accelerator: gpu
 devices: 1
 nodes: 1
 num_workers: [0, 0]
 
 # Dataset parameters
-data_split: [800, 100, 100] # Number of [training, validation, testing] examples
+data_split: [80, 10, 10] # Number of [training, validation, testing] examples
 
 # Truth and weighting parameters. The syntax is as follows:
   # Single value: track[key] == value
@@ -99,7 +99,7 @@ fractional_part: 9
 # pruning
 pruning_allow: True
 pruning_val_loss: 0.0001 # if validation loss is within this range for 10 epochs, prune
-pruning_fn: "ln_structured" # "l1_unstructured"
+pruning_fn: "l1_unstructured" #"ln_structured"
 pruning_amount: 0.2
 pruning_freq: 150 # prune first time only after this number of epochs, then val_loss can also lead to pruning
 rewind_lr: True # for rewinding learning rate after pruning

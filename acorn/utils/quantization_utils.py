@@ -4,7 +4,8 @@ import numpy as np
 # from sympy import Q
 # from zmq import device
 import torch
-from scipy.integrate import simps
+
+# from scipy.integrate import simps
 
 import torch.nn as nn
 import torch.nn.utils.prune as prune
@@ -15,10 +16,11 @@ from brevitas.export import export_qonnx
 from qonnx.util.cleanup import cleanup
 from qonnx.util.inference_cost import inference_cost
 from pytorch_lightning.callbacks import Callback, ModelCheckpoint
-from gnn4itk_cf.stages.graph_construction.models.utils import (
-    build_edges,
-)
-from gnn4itk_cf.stages.graph_construction.utils import build_signal_edges
+
+# from acorn.stages.graph_construction.models.utils import (
+#    build_edges,
+# )
+# from acorn.stages.graph_construction.utils import build_signal_edges
 
 from qonnx.core.modelwrapper import ModelWrapper
 from qonnx.core.onnx_exec import execute_onnx
@@ -293,13 +295,11 @@ class onnx_export(Callback):
             self.onnx_directory = onnx_directory
 
 
-class auc_score(Callback):
-    """
+"""class auc_score(Callback):
 
-    this class is called after training is finished and calculate auc for purity vs eff curve
+   this class is called after training is finished and calculate auc for purity vs eff curve
     It calculates auc scores for both signal and total 'eff vs purity' curve.
 
-    """
 
     # removed AUC score calculation callback on_train_end, since it leads to crashes at the end
     # def on_train_end(self, trainer, pl_module):
@@ -344,9 +344,9 @@ class auc_score(Callback):
         # model.log("auc_score_signal", auc_value_signal)
 
     def eff_and_pur(self, model, batch, radius_arr, knn):
-        """
-        Gives efficiency and purity for a radius array [0.02 till 0.1]
-        """
+
+#        Gives efficiency and purity for a radius array [0.02 till 0.1]
+
 
         embedding = model.apply_embedding(batch.to("cuda"))
         total_eff_arr = []
@@ -395,3 +395,4 @@ class auc_score(Callback):
             np.array(signal_eff_arr),
             np.array(signal_pur_arr),
         )
+"""
