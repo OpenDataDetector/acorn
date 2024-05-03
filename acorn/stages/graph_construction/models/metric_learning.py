@@ -205,10 +205,13 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         return edges
 
-    def get_distances(self, embedding, pred_edges):
+    def get_distances(self, embedding, pred_edges, MRL=False):
         reference = embedding[pred_edges[1]]
         neighbors = embedding[pred_edges[0]]
-
+        if MRL:
+            reference = reference[:,:self.hparams["MRL_dims"]]
+            neighbors = neighbors[:,:self.hparams["MRL_dims"]]
+        
         try:  # This can be resource intensive, so we chunk it if it fails
             d = torch.sum((reference - neighbors) ** 2, dim=-1)
         except RuntimeError:
@@ -321,9 +324,15 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         if weights is None:
             weights = torch.ones_like(truth)
 
-        d = self.get_distances(embedding, pred_edges)
+        loss = 0
+        if self.hparams["MRL"]:
+            d = self.get_distances(embedding, pred_edges, MRL=True)
+            loss = self.hparams["MRL_factor"] * self.weighted_hinge_loss(truth, d, weights)
 
-        return self.weighted_hinge_loss(truth, d, weights)
+        d = self.get_distances(embedding, pred_edges)
+        loss = loss + self.weighted_hinge_loss(truth, d, weights)
+
+        return loss
 
     def weighted_hinge_loss(self, truth, d, weights):
         """
@@ -389,9 +398,14 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         weights = self.get_weights(batch)
 
-        d = self.get_distances(embedding, batch.edge_index)
+        loss = 0
+        if self.hparams["MRL"]:
+            d = self.get_distances(embedding, batch.edge_index, MRL=True)
+            loss = self.hparams["MRL_factor"] * self.weighted_hinge_loss(batch.y, d, weights)
 
-        loss = self.weighted_hinge_loss(batch.y, d, weights)
+        d = self.get_distances(embedding, batch.edge_index)
+        loss = loss + self.weighted_hinge_loss(batch.y, d, weights)
+
 
         if hasattr(self, "trainer") and self.trainer.state.stage in [
             "train",
