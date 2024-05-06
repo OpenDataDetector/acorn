@@ -42,7 +42,7 @@ weighting:
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
 hard_cuts:
-#  pt: [1000, .inf]
+  pt: [1000, .inf]
 
 # Model parameters
 undirected: True
@@ -66,7 +66,7 @@ margin: 0.1
 lr: 0.01
 factor: 0.7
 patience: 10
-max_epochs: 4000 # 60 looked fine for https://wandb.ai/heidelberg_atlas_pi/CF_QAT_MetricLearning_ITK/runs/qz4okj1x?workspace=user-sebditt
+max_epochs: 50 # 60 looked fine for https://wandb.ai/heidelberg_atlas_pi/CF_QAT_MetricLearning_ITK/runs/qz4okj1x?workspace=user-sebditt
 # define metric for best model, checkpoint will save that and last model
 metric_to_monitor: pur_98 # final_bops # smallest model that fulfills our purity requirement
 metric_mode: max #min # minimize the final_bops
@@ -101,10 +101,13 @@ pruning_allow: True
 pruning_val_loss: 0.0001 # if validation loss is within this range for 10 epochs, prune
 pruning_fn: "l1_unstructured" #"ln_structured"
 pruning_amount: 0.2
-pruning_freq: 150 # prune first time only after this number of epochs, then val_loss can also lead to pruning
+pruning_freq: 10 #150 # prune first time only after this number of epochs, then val_loss can also lead to pruning
 rewind_lr: True # for rewinding learning rate after pruning
 l1_loss: True # penalize large weights
 l1_factor: 0.0000001 # set appropriate value wrt actual training loss
-pruning_dim: 0
-pruning_norm: 1
-use_global_unstructured: False
+pruning_dim: None #0
+pruning_norm: None #1
+use_global_unstructured: True #False # False when structured pruning; otherwise: true (as per default)
+
+# saving all models
+save_top_k: -1

@@ -25,7 +25,8 @@ from torch_geometric.data import Dataset
 from torch_geometric.loader import DataLoader
 import torch
 import torch.nn.functional as F
-import pandas as pd
+
+# import pandas as pd
 
 # Local imports
 from .utils import make_mlp, build_edges, graph_intersection
@@ -111,19 +112,19 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
     def forward(self, x):
         x_out = self.network(x)
-        np_input = x.cpu().detach().numpy()
-        df_input = pd.DataFrame(np_input)
-        if os.path.isfile("input.csv"):
-            df_input.to_csv("input.csv", mode="a", header=False)
-        else:
-            df_input.to_csv("input.csv")
-        np_output = x_out.cpu().detach().numpy()
-        df_output = pd.DataFrame(np_output)
-        if os.path.isfile("output.csv"):
-            df_output.to_csv("output.csv", mode="a", header=False)
-        else:
-            df_output.to_csv("output.csv")
-        print("forward pass used")
+        # np_input = x.cpu().detach().numpy()
+        # df_input = pd.DataFrame(np_input)
+        # if os.path.isfile("input.csv"):
+        #    df_input.to_csv("input.csv", mode="a", header=False)
+        # else:
+        #    df_input.to_csv("input.csv")
+        # np_output = x_out.cpu().detach().numpy()
+        # df_output = pd.DataFrame(np_output)
+        # if os.path.isfile("output.csv"):
+        #    df_output.to_csv("output.csv", mode="a", header=False)
+        # else:
+        #    df_output.to_csv("output.csv")
+        # print("forward pass used")
         # x_out = forward_qonnx(x)
         if self.hparams["norm"]:
             return F.normalize(x_out)
@@ -390,7 +391,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
     def apply_embedding(self, batch, embedding_inplace=None, training_edges=None):
         # Apply embedding to input data
-        print("apply embedding used")
+        # print("apply embedding used")
         input_data = self.get_input_data(batch)
         if embedding_inplace is None or training_edges is None:
             return self(input_data)
@@ -463,7 +464,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         return negative_loss + positive_loss
 
     def shared_evaluation(self, batch, knn_radius, knn_num):
-        print("shared evaluation used")
+        # print("shared evaluation used")
         embedding = self.apply_embedding(batch)
         # Build whole KNN graph
         batch.edge_index = build_edges(
