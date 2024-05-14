@@ -34,7 +34,9 @@ class AthenaRootReader(EventReader):
 
         self.tree_name = "GNN4ITk"
         self.setnames = ["train", "valid", "test"]
-        self.fix_index_mismatch = False  # fix bug only for old dump version
+        self.fix_index_mismatch = self.config.get(
+            "fix_index_mismatch", False
+        )  # fix bug only for old dump version
 
         # Get list of all root files in input_dir (sorted)
         input_sets = {
