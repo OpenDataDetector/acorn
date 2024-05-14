@@ -11,7 +11,7 @@ setup(
     version="1.1.0",
     description="A common framework for GNN4ITK",
     author="GNN4ITK Team",
-    packages=find_packages(include=["acorn", "acorn.*"]),
+    packages=find_packages(),
     entry_points={
         "console_scripts": [
             "g4i-train = acorn.core.train_stage:main",

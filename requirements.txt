@@ -6,11 +6,11 @@ networkx
 seaborn
 pyyaml
 click
-lightning==2.1.2
+lightning==2.2.3
 pytest
 pytest-cov
-torch-geometric==2.4.0
--f https://data.pyg.org/whl/torch-2.1.0+cu121.html
+torch-geometric==2.5.3
+-f https://data.pyg.org/whl/torch-2.3.0+cu121.html
 torch-scatter
 torch-cluster
 uproot
@@ -19,3 +19,4 @@ class-resolver
 cudf-cu12 
 cugraph-cu12
 xrootd
+fsspec-xrootd
