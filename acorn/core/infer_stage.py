@@ -49,6 +49,7 @@ def main(config_file, verbose, checkpoint):
 
 
 def infer(config_file, verbose=None, checkpoint=None):
+
     # set up logging
     if verbose:
         logging.basicConfig(level=logging.DEBUG)
@@ -84,7 +85,9 @@ def lightning_infer(config, stage_module, checkpoint=None):
         sys.exit(1)
     print(f"Loading checkpoint: {checkpoint_path}")
 
-    stage_module = stage_module.load_from_checkpoint(checkpoint_path)
+    stage_module = stage_module.load_from_checkpoint(
+        checkpoint_path, map_location=torch.device("cpu")
+    )
     stage_module._hparams = {**stage_module._hparams, **config}
 
     # setup stage
