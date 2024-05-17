@@ -1,0 +1,16 @@
+# CommonFramework configuration
+stage: graph_construction
+model: MetricLearning
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/Example_1_data/feature_store
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper//Example_2_data/metric_learning/
+project: CF_Example_2_MetricLearning # Used in logging
+accelerator: gpu
+devices: 1
+nodes: 1
+
+# Dataset parameters
+data_split: [8, 1, 1] # Number of [training, validation, testing] examples
+
+# Model inference parameters
+r_infer: 0.1
+knn_infer: 1000

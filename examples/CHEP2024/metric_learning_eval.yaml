@@ -1,0 +1,20 @@
+# CommonFramework configuration
+stage: graph_construction
+model: MetricLearning
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/Example_1_data/feature_store
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper//Example_2_data/metric_learning
+
+# Dataset parameters
+data_split: [80, 10, 10] # Number of [training, validation, testing] examples
+
+# Evaluation parameters
+target_tracks: 
+  pt: [1000., .inf]
+  nhits: [3., .inf]
+  primary: True
+
+# Plotting parameters
+plots:
+  graph_construction_efficiency: 
+    title: Metric Learning Edge-wise Efficiency
+    pt_units: MeV
