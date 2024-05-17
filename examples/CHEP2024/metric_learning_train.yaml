@@ -2,14 +2,15 @@
 stage: graph_construction
 model: MetricLearning
 input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/feature_store
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/metric_learning
-project: CF_Example_2_MetricLearning # Used in logging
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/metric_learning_pixel
+project: CHEP2024_MetricLearning # Used in logging
 accelerator: gpu
 devices: 1
 nodes: 1
 
 # Dataset parameters
-data_split: [7785, 10, 10] # Number of [training, validation, testing] examples
+# data_split: [7785, 2, 2]
+data_split: [1000, 2, 2]
 
 # Truth and weighting parameters. The syntax is as follows:
   # Single value: track[key] == value
@@ -34,16 +35,16 @@ weighting:
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
 hard_cuts:
-  pt: [1000, .inf]
+  region: [in, [1, 3, 5, 6]]
 
 # Model parameters
 undirected: True
-node_features: [r,    phi,  z]
-node_scales:   [1000, 3.14, 1000]
+node_features: [r,    phi,  z, charge_count_1, count_1, loc_eta_1, loc_phi_1, glob_eta_1, glob_phi_1, localDir0_1, localDir1_1, localDir2_1]
+node_scales:   [300, 3.15, 1000, 30, 20, -2, 1.5, 2, 3.15, 1, 1, 1]
 emb_hidden: 1024
 nb_layer: 4
-emb_dim: 12
-activation: Tanh
+emb_dim: 64
+activation: SELU
 randomisation: 1
 points_per_batch: 50000
 r_train: 0.1
@@ -54,8 +55,9 @@ knn_val: 1000
 warmup: 5
 margin: 0.1
 lr: 0.01
+min_lr: 0.00001
 factor: 0.7
 patience: 10
-max_epochs: 2
+max_epochs: 50
 metric_to_monitor: f1
 metric_mode: max

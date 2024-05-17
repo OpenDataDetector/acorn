@@ -152,13 +152,15 @@ def get_trainer(config, default_root_dir):
         save_last=True,
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
+    from pytorch_lightning.callbacks import LearningRateMonitor
+    lr_monitor_callback = LearningRateMonitor(logging_interval="step")
 
     return Trainer(
         accelerator=accelerator,
         devices=devices,
         num_nodes=config["nodes"],
         max_epochs=config["max_epochs"],
-        callbacks=[checkpoint_callback],
+        callbacks=[checkpoint_callback, lr_monitor_callback],
         logger=logger,
         precision=config.get("precision", 32),
         strategy=DDPStrategy(find_unused_parameters=False, static_graph=True),

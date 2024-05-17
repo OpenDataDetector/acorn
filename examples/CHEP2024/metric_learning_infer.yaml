@@ -1,15 +1,15 @@
 # CommonFramework configuration
 stage: graph_construction
 model: MetricLearning
-input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/Example_1_data/feature_store
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper//Example_2_data/metric_learning/
-project: CF_Example_2_MetricLearning # Used in logging
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/feature_store
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/metric_learning
+project: CHEP2024_MetricLearning
 accelerator: gpu
 devices: 1
 nodes: 1
 
 # Dataset parameters
-data_split: [8, 1, 1] # Number of [training, validation, testing] examples
+data_split: [10, 20, 20]
 
 # Model inference parameters
 r_infer: 0.1

@@ -26,6 +26,7 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
     all_y_truth, all_pt = [], []
     all_eta = []
     graph_size = []
+    node_size = []
 
     dataset_name = config["dataset"]
     dataset = getattr(lightning_module, dataset_name)
@@ -44,6 +45,7 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
 
         all_eta.append((event.eta[event.track_edges[:, event.target_mask][0]].cpu()))
         graph_size.append(event.edge_index.size(1))
+        node_size.append(event.x.size(0))
 
     #  TODO: Handle different pT units!
     all_pt = torch.cat(all_pt).cpu().numpy()
@@ -105,7 +107,9 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
             + "\n"
             + f"Global efficiency: {all_y_truth.sum() / all_pt.shape[0] :.4f}"
             + "\n"
-            + f"Evaluated on {dataset.len()} events in {dataset_name}",
+            + f"Evaluated on {dataset.len()} events in {dataset_name}"
+            + "\n"
+            + f"Node size: {np.mean(node_size):.2e} $\pm$ {np.std(node_size):.2e}"
         )
         fig.savefig(os.path.join(config["stage_dir"], filename))
 

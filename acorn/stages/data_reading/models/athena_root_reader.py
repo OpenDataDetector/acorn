@@ -134,7 +134,7 @@ class AthenaRootReader(EventReader):
         ) and os.path.exists(
             os.path.join(output_dir, "event{:09}-truth.csv".format(event))
         ):
-            print(f"File for event number {event} already exists, skipping...")
+            # print(f"File for event number {event} already exists, skipping...")
             return
 
         # Determine which root file and wich TTree entry to read given the event number to be processed
