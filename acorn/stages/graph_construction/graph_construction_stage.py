@@ -64,6 +64,8 @@ class GraphConstructionStage:
         2. Run tests to ensure data is of the right format and loaded correctly.
         3. Construct the truth and weighting labels for the model training
         """
+        if stage == "fit":
+            torch.set_float32_matmul_precision("medium")
 
         if stage in ["fit", "predict"]:
             self.load_data(self.hparams["input_dir"])
