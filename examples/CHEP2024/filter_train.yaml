@@ -1,15 +1,15 @@
 stage: edge_classifier
-model: Filter
-input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper//Example_2_data/metric_learning/
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper//Example_2_data/filtering
-project: CF_Example_3_Filter # Used in logging
+model: PermutationInvariantFilter
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/metric_learning
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/filtering
+project: CHEP2024__Filter # Used in logging
 accelerator: gpu
 devices: 1
 nodes: 1
 num_workers: [0, 0, 0]
 
 # Dataset parameters
-data_split: [8, 1, 1]
+data_split: [1000, 2, 2]
 
 # Truth and weighting parameters. Syntax is...
 # Single value: track[key] == value
@@ -26,33 +26,36 @@ weighting:
   - weight: 2.
     conditions:
       y: True
-      pt: [1., .inf]
+      pt: [1000., .inf]
       nhits: [3., .inf]
+      primary: True
+      pdgId: [not_in, [11, -11]]
 
 # A list of hard cut conditions. Any hits not passing these conditions will be removed from the training and validation dataset.
 # By definition, noise will not pass any of these cuts, so any hard cuts will remove noise.
 hard_cuts:
   pt: [1000, .inf]
-  region: [in, [1, 3, 5, 6]]
+  region: [in, [1, 3, 5]]
 
 # Model parameters
 undirected: True
 edge_cut: 0.5
-node_features: [r,    phi,   z]
-node_scales:   [1000, 3.14,  1000]
+node_features: [r,    phi,  z, charge_count_1, count_1, loc_eta_1, loc_phi_1, glob_eta_1, glob_phi_1, localDir0_1, localDir1_1, localDir2_1]
+node_scales:   [300, 3.15, 1000, 30, 20, -2, 1.5, 2, 3.15, 1, 1, 1]
 hidden: 1024
 nb_layer: 4
 layernorm: True
-batchnorm: True
-hidden_activation: ReLU
+batchnorm: False
+hidden_activation: SELU
 
 # Training parameters
-warmup: 10
+warmup: 2
 ratio: 5
-scheduler: StepLR
 lr: 0.001
 factor: 0.8
 patience: 1
-max_epochs: 2
+max_epochs: 50
 metric_to_monitor: auc
 metric_mode: max
+scheduler: CosineAnnealingWarmRestarts
+loss_balance: "equal"  # or proportional
