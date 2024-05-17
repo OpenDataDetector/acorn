@@ -215,6 +215,12 @@ def handle_hard_node_cuts(event, hard_cuts_config):
         ):
             event[feature] = event[feature][..., track_mask]
 
+    if "edge_index" in get_pyg_data_keys(event):
+        reco_edge_masks = node_mask[event.edge_index].all(0)
+        event.edge_index = node_lookup[event.edge_index[:, reco_edge_masks]]
+        event.y = event.y[reco_edge_masks]
+        remap_from_mask(event, reco_edge_masks)
+
     event.track_edges = node_lookup[event.track_edges]
     event.num_nodes = node_mask.sum()
 

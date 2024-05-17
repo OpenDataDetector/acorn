@@ -35,7 +35,7 @@ from acorn.utils import (
     load_datafiles_in_dir,
     run_data_tests,
     handle_weighting,
-    handle_hard_cuts,
+    handle_hard_node_cuts,
     remap_from_mask,
     handle_edge_features,
     get_optimizers,
@@ -604,6 +604,7 @@ class GraphDataset(Dataset):
         """
         event = self.apply_hard_cuts(event)
         event = self.construct_weighting(event)
+        event = self.get_input_data(event)
         event = self.handle_edge_list(event)
         event = self.scale_features(event)
         if self.hparams.get("edge_features") is not None:
@@ -627,7 +628,7 @@ class GraphDataset(Dataset):
             assert isinstance(
                 self.hparams["hard_cuts"], dict
             ), "Hard cuts must be a dictionary"
-            handle_hard_cuts(event, self.hparams["hard_cuts"])
+            handle_hard_node_cuts(event, self.hparams["hard_cuts"])
 
         return event
 
@@ -772,6 +773,17 @@ class GraphDataset(Dataset):
         y_node = torch.zeros(event.z.size(0))
         y_node[event.track_edges.view(-1)] = 1
         event.y_node = y_node
+        return event
+    
+    def get_input_data(self, event):
+        event.input_node_features = torch.stack(
+            [event[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
+        edge_feature_list = self.hparams.get("edge_features", [])
+        if len(edge_feature_list) > 0:
+            event.input_edge_features = torch.stack(
+                [event[feature] for feature in edge_feature_list], dim=-1
+            ).float()
         return event
 
 

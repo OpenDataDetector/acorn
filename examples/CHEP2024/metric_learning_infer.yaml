@@ -9,8 +9,13 @@ devices: 1
 nodes: 1
 
 # Dataset parameters
-data_split: [10, 20, 20]
+data_split: [1000, 20, 20]
 
 # Model inference parameters
 r_infer: 0.1
 knn_infer: 1000
+
+
+hard_cuts:
+  pt: [1000, .inf]
+  region: [in, [1, 3, 5]]

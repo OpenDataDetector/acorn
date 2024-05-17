@@ -18,7 +18,7 @@ from .models.interaction_gnn import (
     InteractionGNNWithPyG,
     InteractionGNN2WithPyG,
 )
-from .models.filter import Filter, GNNFilter
+from .models.filter import Filter, GNNFilter, PermutationInvariantFilter
 
 __all__ = [
     "InteractionGNN",
@@ -27,4 +27,5 @@ __all__ = [
     "InteractionGNNWithPyG",
     "InteractionGNN2WithPyG",
     "GNNFilter",
+    "PermutationInvariantFilter"
 ]

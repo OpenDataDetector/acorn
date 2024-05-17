@@ -327,3 +327,128 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
             "neg_loss": neg_loss,
             "batch": batch,
         }
+
+
+class PermutationInvariantFilter(EdgeClassifierStage, FilterMixin):
+    """
+    An edge classifier that is permutation invariant.
+    """
+
+    def __init__(self, hparams):
+        super().__init__(hparams)
+        """
+        Initialise the Lightning Module that can scan over different GNN training regimes
+        """
+        # self.dataset_class = EdgesDataset
+
+        self.save_hyperparameters(hparams)
+
+        hparams["batchnorm"] = (
+            False if "batchnorm" not in hparams else hparams["batchnorm"]
+        )
+
+        # Setup input network
+        # Construct the DeepSet architecture
+        num_node_features = len(hparams["node_features"])
+        self.encoder = make_mlp(
+            num_node_features,
+            [hparams["hidden"]] * hparams["nb_layer"],
+            layer_norm=True,
+            batch_norm=False,
+            output_activation=hparams["hidden_activation"],
+            hidden_activation=hparams["hidden_activation"],
+        )
+        self.decoder = make_mlp(
+            hparams["hidden"] + num_node_features   ,
+            [hparams["hidden"], 1],
+            layer_norm=True,
+            batch_norm=False,
+            output_activation=None,
+            hidden_activation=hparams["hidden_activation"],
+        )
+
+    def forward(self, node_features: torch.Tensor, edge_index: torch.Tensor):
+        senders = node_features[edge_index[0]]
+        receivers = node_features[edge_index[1]]
+
+        encoded_senders = self.encoder(senders)
+        encoded_receivers = self.encoder(receivers)
+
+        summed_encoded_edge_info = (encoded_receivers - encoded_senders) / 2
+        summed_edge_info = (receivers - senders) / 2
+        summed_info = torch.cat([summed_edge_info, summed_encoded_edge_info], dim=-1)
+        return self.decoder(summed_info).squeeze(-1)
+
+    def training_step(self, batch, batch_idx):
+        node_features = batch.input_node_features
+        if self.hparams["ratio"] not in [0, None]:
+            with torch.no_grad():
+                no_grad_output = self.memory_robust_eval(node_features, batch.edge_index)
+                batch = self.subsample(
+                    batch, torch.sigmoid(no_grad_output), self.hparams["ratio"]
+                )
+
+        output = self(node_features, batch.edge_index)
+        loss, pos_loss, neg_loss = self.loss_function(
+            output, batch, self.hparams.get("loss_balance")
+        )
+
+        self.log("train_loss", loss, on_step=False, on_epoch=True, batch_size=1)
+        self.log("train_pos_loss", pos_loss, on_step=False, on_epoch=True, batch_size=1)
+        self.log("train_neg_loss", neg_loss, on_step=False, on_epoch=True, batch_size=1)
+
+        return loss
+    
+
+    def shared_evaluation(self, batch, batch_idx):
+        node_features = batch.input_node_features
+        output = self.memory_robust_eval(node_features, batch.edge_index)
+        loss, pos_loss, neg_loss = self.loss_function(
+            output, batch, self.hparams.get("loss_balance")
+        )
+
+        batch.scores = torch.sigmoid(output)
+
+        all_truth = batch.y.bool()
+        target_truth = (batch.weights > 0) & all_truth
+
+        return {
+            "loss": loss,
+            "all_truth": all_truth,
+            "target_truth": target_truth,
+            "output": output,
+            "pos_loss": pos_loss,
+            "neg_loss": neg_loss,
+            "batch": batch,
+        }
+
+    def memory_robust_eval(self, x, edge_index):
+        n = 1
+        if hasattr(self, "cached_n"):
+            n = self.cached_n
+
+        while n <= 128:
+            try:
+                output = self.split_batch(x, edge_index, n)
+                self.cached_n = n
+                return output
+            except RuntimeError as e:
+                if "out of memory" in str(e):
+                    n *= 2
+                else:
+                    raise e
+
+        raise RuntimeError("Splitting into 128 parts was not enough")
+
+    def split_batch(self, x, edge_index, n):
+        # warnings.warn(f"Splitting batch due to memory error in {n} parts")
+        if hasattr(torch.cuda, "empty_cache"):
+            torch.cuda.empty_cache()
+
+        outputs = []
+        for subset in torch.tensor_split(edge_index, n, dim=1):
+            outputs.append(
+                self(x, subset).squeeze(-1)
+            )
+
+        return torch.cat(outputs)
