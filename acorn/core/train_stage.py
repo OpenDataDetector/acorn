@@ -127,17 +127,18 @@ def lightning_train(
     checkpoint_resume_dir=None,
     load_only_model_parameters=False,
 ):
+    checkpoint_path = None if load_only_model_parameters else checkpoint
     stage_module, ckpt_config, default_root_dir, checkpoint = get_stage_module(
         config,
         stage_module_class,
-        checkpoint_path=checkpoint,
+        checkpoint_path=checkpoint_path,
         checkpoint_resume_dir=checkpoint_resume_dir,
     )
     trainer = get_trainer(config, default_root_dir)
     if load_only_model_parameters:
-        trainer.fit(stage_module)
-    else:
         trainer.fit(stage_module, ckpt_path=checkpoint)
+    else:
+        trainer.fit(stage_module)
 
 
 if __name__ == "__main__":
