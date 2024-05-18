@@ -66,25 +66,27 @@ def model_save(
         input_data = (node_features, edge_list)
 
     output = model(*input_data)
-    # exporting to torchscript
-    with torch.jit.optimized_execution(True):
-        script = model.to_torchscript(example_inputs=[input_data])
-    print(type(script))
-
-    new_output = script(*input_data)
-    torch.jit.freeze(script)
-    assert new_output.equal(output)
-
-    # save the model
     torch_script_path = (
         out_path / f"{stage_name}-{model_name}-{tag_name}.pt"
         if tag_name
         else out_path / f"{stage_name}-{model_name}.pt"
     )
 
-    print(f"Saving model to {torch_script_path}")
-    torch.jit.save(script, torch_script_path)
-    print(f"Done saving model to {torch_script_path}")
+    # exporting to torchscript
+    with torch.jit.optimized_execution(True):
+        script = model.to_torchscript(example_inputs=[input_data], method="trace", file_path=torch_script_path)
+        # script = torch.jit.trace(model, [input_data])
+
+    new_output = script(*input_data)
+    torch.jit.freeze(script)
+    assert new_output.equal(output)
+
+    # save the model
+
+
+    # print(f"Saving model to {torch_script_path}")
+    # torch.jit.save(script, torch_script_path)
+    # print(f"Done saving model to {torch_script_path}")
 
     # try to save the model to ONNX
     try:
@@ -95,7 +97,7 @@ def model_save(
             else out_path / f"{stage_name}-{model_name}.onnx"
         )
         torch.onnx.export(
-            script,
+            model,
             input_data,
             onnx_path,
             verbose=True,
