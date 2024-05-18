@@ -37,27 +37,27 @@ undirected: False
 node_features: [r, phi, z]
 node_scales:   [300, 3.15, 1000]
 hidden: 128
-n_graph_iters: 8
-nb_node_layer: 2
-nb_edge_layer: 2
-n_node_encoder_layers: 3
-n_edge_encoder_layers: 3
 layernorm: True
 batchnorm: False
-aggregation: [sum, mean, max, std]
-hidden_activation: SELU
-output_activation: SELU
+hidden_activation: ReLU
+output_activation: ReLU
+
+n_graph_iters: 8
 concat: True
 
-in_out_diff_agg: False
-n_node_net_layers: 2
-n_edge_net_layers: 2
-edge_net_recurrent: True
-node_net_recurrent: True
-n_edge_decoder_layers: 2
-track_running_stats: False
+in_out_diff_agg: True
+n_node_net_layers: 3
+n_edge_net_layers: 3
+n_edge_decoder_layers: 3
+edge_net_recurrent: False
+node_net_recurrent: False
+
 edge_output_transform_final_activation: Sigmoid
+edge_output_transform_final_batch_norm: False
+
+track_running_stats: False
 checkpointing: True
+ckpting_reentrant: False
 
 
 # Training parameters
