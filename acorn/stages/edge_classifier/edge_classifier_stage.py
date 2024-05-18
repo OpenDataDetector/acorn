@@ -210,7 +210,7 @@ class EdgeClassifierStage(LightningModule):
         ):
             return None
 
-        output = self(batch.input_node_features, batch.edge_index, batch.edge_attr)
+        output = self(batch.input_node_features, batch.edge_index)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         self.log(
@@ -297,7 +297,7 @@ class EdgeClassifierStage(LightningModule):
             )
 
     def shared_evaluation(self, batch, batch_idx):
-        output = self(batch.input_node_features, batch.edge_index, batch.edge_attr)
+        output = self(batch.input_node_features, batch.edge_index)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         scores = torch.sigmoid(output)
