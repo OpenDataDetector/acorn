@@ -35,7 +35,7 @@ from acorn.utils import (
     load_datafiles_in_dir,
     run_data_tests,
     handle_weighting,
-    handle_hard_node_cuts,
+    handle_hard_cuts,
     remap_from_mask,
     handle_edge_features,
     get_optimizers,
@@ -209,7 +209,8 @@ class EdgeClassifierStage(LightningModule):
             and batch.edge_index.shape[1] > max_training_graph_size
         ):
             return None
-        output = self(batch)
+
+        output = self(batch.input_node_features, batch.edge_index, batch.edge_attr)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         self.log(
@@ -296,7 +297,7 @@ class EdgeClassifierStage(LightningModule):
             )
 
     def shared_evaluation(self, batch, batch_idx):
-        output = self(batch)
+        output = self(batch.input_node_features, batch.edge_index, batch.edge_attr)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         scores = torch.sigmoid(output)
@@ -471,9 +472,10 @@ class EdgeClassifierStage(LightningModule):
 
         datatype = dataset.data_name
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
-        event_id = (
-            event.event_id[0] if isinstance(event.event_id, list) else event.event_id
-        )
+        event_id = event.event_id
+        while isinstance(event_id, list):
+            event_id = event_id[0]
+        event_id = event_id.replace("'", "")
         torch.save(
             event.cpu(),
             os.path.join(self.hparams["stage_dir"], datatype, f"event{event_id}.pyg"),
@@ -595,7 +597,30 @@ class GraphDataset(Dataset):
         if self.transform is not None:
             event = self.transform(event)
 
-        # return (event, event_path) if self.stage == "predict" else event
+        # add stacked node features as inputs to GNN and other models
+        event.input_node_features = torch.stack(
+            [event[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
+        # in case of dealing with heterogeneous data: pixel vs strip detector.
+        if len(event.input_node_features) == 9:
+            # Same features on the 3 channels in the STRIP ENDCAP
+            mask = torch.logical_or(event.region == 2, event.region == 6).reshape(-1)
+            event.input_node_features[mask] = torch.cat(
+                [
+                    event.input_node_features[mask, 0:4],
+                    event.input_node_features[mask, 0:4],
+                    event.input_node_features[mask, 0:4],
+                ],
+                dim=1,
+            )
+        event.edge_attr = (
+            None
+            if "edge_features" not in self.hparams
+            else torch.stack(
+                [event[feature] for feature in self.hparams["edge_features"]], dim=-1
+            ).float()
+        )
+
         return event
 
     def preprocess_event(self, event):
@@ -604,7 +629,6 @@ class GraphDataset(Dataset):
         """
         event = self.apply_hard_cuts(event)
         event = self.construct_weighting(event)
-        event = self.get_input_data(event)
         event = self.handle_edge_list(event)
         event = self.scale_features(event)
         if self.hparams.get("edge_features") is not None:
@@ -628,7 +652,7 @@ class GraphDataset(Dataset):
             assert isinstance(
                 self.hparams["hard_cuts"], dict
             ), "Hard cuts must be a dictionary"
-            handle_hard_node_cuts(event, self.hparams["hard_cuts"])
+            handle_hard_cuts(event, self.hparams["hard_cuts"])
 
         return event
 
@@ -773,17 +797,6 @@ class GraphDataset(Dataset):
         y_node = torch.zeros(event.z.size(0))
         y_node[event.track_edges.view(-1)] = 1
         event.y_node = y_node
-        return event
-    
-    def get_input_data(self, event):
-        event.input_node_features = torch.stack(
-            [event[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
-        edge_feature_list = self.hparams.get("edge_features", [])
-        if len(edge_feature_list) > 0:
-            event.input_edge_features = torch.stack(
-                [event[feature] for feature in edge_feature_list], dim=-1
-            ).float()
         return event
 
 
