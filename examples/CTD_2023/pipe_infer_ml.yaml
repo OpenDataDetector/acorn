@@ -1,0 +1,32 @@
+# Acorn configuration: pipe_infer.yaml
+stage: pipe_line
+model: PipeLine
+debug: True
+time: True
+input_dir: /pscratch/sd/a/alazar/CTD2023/
+stage_dir: /pscratch/sd/a/alazar/cf/CTD_2023/track_pipe_ml/
+accelerator: gpu
+
+infer_stages:
+  - stage_type: graph_construction
+    model: MetricLearning
+    config: /global/homes/a/alazar/acorn_yaml/examples/CTD_2023/metric_learning_infer.yaml
+  - stage_type: edge_classifier
+    model: GNNFilter
+    config: /global/homes/a/alazar/acorn_yaml/examples/CTD_2023/filter_infer.yaml
+  - stage_type: edge_classifier
+    model: InteractionGNN2WithPyG
+    config: /global/homes/a/alazar/acorn_yaml/examples/CTD_2023/gnn_infer_ml.yaml
+  - stage_type: track_building
+    model: ConnectedComponents
+    config: /global/homes/a/alazar/acorn_yaml/examples/CTD_2023/track_building_infer_ml.yaml
+eval_stages:
+  - stage_type: track_building
+    model: ConnectedComponents
+    config: /global/homes/a/alazar/acorn_yaml/examples/CTD_2023/track_building_eval.yaml
+
+# Dataset parameters
+data_split: [0, 0, 1] # Number of [training, validation, testing] examples
+
+amp_autocast: False
+torch_compile: False
