@@ -21,4 +21,4 @@ hard_cuts:
 plots:
   graph_construction_efficiency:
     title: Metric Learning Edge-wise Efficiency
-    pt_units: MeV
+    pt_units: GeV

@@ -54,9 +54,17 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
 
     # Get the edgewise efficiency
     # Build a histogram of true pTs, and a histogram of true-positive pTs
-    pt_min, pt_max = 1, 50
-    if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
-        pt_min, pt_max = pt_min * 1000, pt_max * 1000
+    pt_units = (
+        "MeV"
+        if "pt_units" not in plot_config
+        or plot_config["pt_units"] not in {"MeV", "GeV"}
+        else plot_config["pt_units"]
+    )
+    pt_min, pt_max = 1_000, 50_000
+    if pt_units == "GeV":
+        all_pt /= 1000.0
+        pt_min, pt_max = pt_min / 1000, pt_max / 1000
+
     pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
     eta_bins = np.linspace(-4, 4)
 
@@ -65,8 +73,6 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
 
     true_eta_hist, true_eta_bins = np.histogram(all_eta, bins=eta_bins)
     true_pos_eta_hist, _ = np.histogram(all_eta[all_y_truth], bins=eta_bins)
-
-    pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
 
     for true_pos_hist, true_hist, bins, xlabel, logx, filename in zip(
         [true_pos_pt_hist, true_pos_eta_hist],
@@ -171,8 +177,6 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
 
     # concat all target pt and eta
     target_pt = torch.cat(target_pt).cpu().numpy()
-    if "pt_units" in plot_config and plot_config["pt_units"] == "GeV":
-        target_pt = target_pt / 1000
     target_eta = torch.cat(target_eta).cpu().numpy()
 
     # get all true positive
@@ -200,11 +204,18 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
 
     # Get the edgewise efficiency
     # Build a histogram of true pTs, and a histogram of true-positive pTs
-    pt_min, pt_max = 1, 50
-    if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
-        pt_min, pt_max = pt_min * 1000, pt_max * 1000
-    pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
+    pt_units = (
+        "MeV"
+        if "pt_units" not in plot_config
+        or plot_config["pt_units"] not in {"MeV", "GeV"}
+        else plot_config["pt_units"]
+    )
+    pt_min, pt_max = 1_000, 50_000
+    if pt_units == "GeV":
+        target_pt /= 1000.0
+        pt_min, pt_max = pt_min / 1000, pt_max / 1000
 
+    pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
     eta_bins = np.linspace(-4, 4)
 
     true_pt_hist, true_pt_bins = np.histogram(target_pt[graph_truth], bins=pt_bins)
@@ -212,8 +223,6 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
 
     true_eta_hist, true_eta_bins = np.histogram(target_eta[graph_truth], bins=eta_bins)
     true_pos_eta_hist, _ = np.histogram(target_eta[true_positive], bins=eta_bins)
-
-    pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
 
     filename = plot_config.get("filename", "edgewise_efficiency")
 
