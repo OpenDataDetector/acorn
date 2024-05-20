@@ -1,8 +1,8 @@
 # CommonFramework configuration
 stage: track_building
 model: CCandWalk
-input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/gnn
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/tracks
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/tracks
 
 # Dataset parameters
 data_split: [10, 2, 2]

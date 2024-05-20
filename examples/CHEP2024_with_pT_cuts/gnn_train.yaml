@@ -1,7 +1,7 @@
 stage: edge_classifier
 model: ChainedInteractionGNN2
-input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/filtering
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/gnn
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/filtering
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn
 project: CHEP2024_GNN # Used in logging
 accelerator: gpu
 devices: 1
@@ -67,6 +67,6 @@ warmup: 10
 lr: 0.0005
 factor: 0.8
 patience: 10
-max_epochs: 30
+max_epochs: 200
 min_lr: 0.000005
 

@@ -2,7 +2,7 @@
 stage: graph_construction
 model: MetricLearning
 input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/feature_store
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/metric_learning
 project: CHEP2024_MetricLearning # Used in logging
 accelerator: gpu
 devices: 1

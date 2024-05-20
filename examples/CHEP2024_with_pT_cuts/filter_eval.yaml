@@ -1,8 +1,8 @@
 # CommonFramework configuration
 stage: edge_classifier
 model: PermutationInvariantFilter
-input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/filtering
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/metric_learning
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/filtering
 project: CHEP2024__Filter # Used in logging
 accelerator: gpu
 devices: 1
@@ -28,3 +28,5 @@ plots:
     pt_units: GeV
   graph_roc_curve:
     title: Filter ROC curve
+
+reprocess_classifier: True
