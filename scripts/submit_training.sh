@@ -27,6 +27,9 @@ export PYTHONFAULTHANDLER=1
 # On your cluster you might need this:
 # export NCCL_SOCKET_IFNAME=^docker0,lo
 
+which python 
 cd /pscratch/sd/x/xju/ITk/ForFinalPaper/acorn/examples/CHEP2024
 
-acorn train metric_learning_train.yaml
+acorn train --checkpoint_resume_dir /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning \
+  -c /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning/artifacts/last-25769300.ckpt \
+  metric_learning_train.yaml
