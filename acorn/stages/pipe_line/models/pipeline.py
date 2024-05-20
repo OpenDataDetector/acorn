@@ -1,4 +1,6 @@
 import os
+
+# import gc
 import yaml
 import torch
 import scipy.sparse as sps
@@ -10,6 +12,7 @@ import logging
 import importlib
 from pytorch_lightning import LightningModule
 from collections import OrderedDict
+import psutil
 
 from acorn.stages.graph_construction.models.utils import build_edges
 from acorn.stages.track_building import utils
@@ -21,6 +24,9 @@ from acorn.stages.track_building.models import cc_and_walk_utils
 from acorn.utils import handle_edge_features
 
 pd.set_option("display.float_format", "{:10.4f}".format)
+
+# Set PYTORCH_CUDA_ALLOC_CONF environment variable
+# os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "heuristic"
 
 # Local imports
 from ..pipeline_stage import PipeLineStage
@@ -51,7 +57,34 @@ class PipeLine(PipeLineStage):
             "GNNFilter": "FilteringInfer",
         }
 
+        accelerator = self.hparams["accelerator"]
+        self.device = "cuda" if accelerator == "gpu" else "cpu"
+
+        logging.info("Initializing the pipeline...")
+        print("Initializing the pipeline...")
         self.stages = self.initialize_stages()
+        # self.log_memory_usage("After initializing stages: ")
+
+    def log_memory_usage(self, message_prefix=""):
+        if self.device == "cuda":
+            stats = torch.cuda.memory_stats()
+            current_bytes_requirement = stats["allocated_bytes.all.current"]
+            peak_bytes_requirement = stats["allocated_bytes.all.peak"]
+            logging.info(
+                f"{message_prefix}Peak memory requirement: {peak_bytes_requirement / 1024 ** 3:.2f} GB"
+            )
+            print(
+                f"{message_prefix}Current memory requirement: {current_bytes_requirement / 1024 ** 3:.2f} GB"
+            )
+            print(
+                f"{message_prefix}Peak memory requirement: {peak_bytes_requirement / 1024 ** 3:.2f} GB"
+            )
+        else:
+            memory_usage = psutil.Process().memory_info().rss / (
+                1024 * 1024
+            )  # Convert to MB
+            logging.info(f"{message_prefix}Current memory usage: {memory_usage:.2f} MB")
+            print(f"{message_prefix}Current memory usage: {memory_usage:.2f} MB")
 
     def initialize_stages(self):
         stages = []
@@ -66,13 +99,18 @@ class PipeLine(PipeLineStage):
         module_path = f"acorn.stages.{stage_info['stage_type']}"
         model_class = self.get_class_from_module(module_path, model_name)
         model_config = self.load_config(config_path)
-        model_instance = self.create_model_instance(model_class, model_config)
+        model_instance = self.create_model_instance(model_class, model_config).to(
+            self.device
+        )
         model_function = self.get_inference_function(model_name)
         return model_instance, model_function
 
     def load_config(self, config_path):
         with open(config_path, "r") as f:
-            return yaml.load(f, Loader=yaml.FullLoader)
+            config = yaml.load(f, Loader=yaml.FullLoader)
+        # self.log_memory_usage(f"After loading config {config_path}: ")
+
+        return config
 
     def create_model_instance(self, model_class, model_config):
         if issubclass(model_class, LightningModule):
@@ -81,20 +119,21 @@ class PipeLine(PipeLineStage):
                 model_instance = model_class.load_from_checkpoint(
                     checkpoint_path, map_location=self.device
                 )
-                model_instance._hparams = self.merge_configs(
-                    model_instance._hparams, model_config
-                )
-            else:
-                model_instance = model_class(model_config)
-        else:
-            model_instance = model_class(model_config)
+                model_instance._hparams = {
+                    **model_instance.hparams,
+                    **model_config,
+                }
+                return model_instance
+
+        model_instance = model_class(model_config)
+
         return model_instance
 
-    def merge_configs(self, model_hparams, pipeline_config):
-        return {**model_hparams, **pipeline_config}
+    # def merge_configs(self, model_hparams, pipeline_config):
+    #     return {**model_hparams, **pipeline_config}
 
-    def assign_device(self, model_instance):
-        return model_instance.to(self.device)
+    # def assign_device(self, model_instance):
+    #     return model_instance.to(self.device)
 
     def get_inference_function(self, model_name):
         return getattr(self, self.model_inference_function_lookup[model_name])
@@ -112,15 +151,17 @@ class PipeLine(PipeLineStage):
         Build the graphs for the data.
         """
         logging.info(f"Run inference for {data_name}")
-
+        os.makedirs(self.hparams["stage_dir"], exist_ok=True)
         resultsDF = pd.DataFrame()
 
         graphs = []
         all_metrics = []
         gpu_time = 0
 
-        logging.info(f"Warming up on {data_name}...")
-        self.infer_event(dataset[0][0], dataset[0][2], data_name)
+        if self.device == "cuda":
+            logging.info(f"Warming up on {data_name}...")
+            self.infer_event(dataset[0][0], dataset[0][2], data_name)
+            os.makedirs(self.hparams["stage_dir"], exist_ok=True)
 
         if self.device == "cuda":
             starter_all, ender_all = torch.cuda.Event(
@@ -130,6 +171,10 @@ class PipeLine(PipeLineStage):
 
         if self.device == "cuda":
             starter_all.record()
+
+        # enable memory history, which will
+        # add tracebacks and event history to snapshots
+        torch.cuda.memory._record_memory_history()
 
         for graph, _, truth in tqdm(dataset):
             if self.device == "cuda":
@@ -155,6 +200,8 @@ class PipeLine(PipeLineStage):
             metrics["total_event_gpu"] = gpu_time
 
         logging.info(all_metrics)
+
+        torch.cuda.memory._dump_snapshot("my_snapshot.pickle")
 
         end = time.time()
         end_cpu = time.process_time()
@@ -193,13 +240,28 @@ class PipeLine(PipeLineStage):
         metrics = OrderedDict(
             [("event_id", batch.event_id), ("num_nodes", batch.x.size(0))]
         )
-
+        batch = batch.to(self.device)
         for stage in self.stages:
+            print(
+                f"Running {stage['model'].__class__.__name__} stage, with batch on device {batch.x.device}..."
+            )
+            print(
+                "Auto-cast: ",
+                self.hparams["amp_autocast"],
+                "Torch Compile: ",
+                self.hparams["torch_compile"],
+            )
             model = stage["model"]
+            # if stage["model"].hparams.get("torch_compile", False) and self.device == "cuda":
+            #     model = torch.compile(model, dynamic=True)
             model_function = stage["model_function"]
             batch, stage_metrics = model_function(batch, model, data_name, truth=truth)
+            self.log_memory_usage(f"After {model.__class__.__name__} stage inference: ")
             metrics.update(stage_metrics)
-
+        self.log_memory_usage("After event processing: ")
+        # gc.collect()
+        # torch.cuda.empty_cache()
+        self.log_memory_usage("After event processing empty: ")
         return batch, metrics
 
     def moduleMapInfer(self, batch, model, data_name, truth):
@@ -221,7 +283,8 @@ class PipeLine(PipeLineStage):
         end = time.time()
         metrics["1_moduleMap_time"] = end - start
         metrics["1_moduleMap_gpu_time"] = gpu_time
-        metrics["7_num_edges"] = batch.edge_index.size(1)
+        metrics["7_num_edges_bg"] = batch.edge_index.size(1)
+        self.log_memory_usage("After ModuleMap processing: ")
         return batch, metrics
 
     def metricLearningInfer(self, batch, model, data_name, **kwargs):
@@ -229,6 +292,7 @@ class PipeLine(PipeLineStage):
         gpu_ml_time = 0
         batch = batch.to(self.device)
         model = model.to(self.device)
+        model = torch.compile(model)
         if self.device == "cuda":
             starter_ml, ender_ml = torch.cuda.Event(
                 enable_timing=True
@@ -238,8 +302,9 @@ class PipeLine(PipeLineStage):
         start_ml = time.time()
         if self.device == "cuda":
             starter_ml.record()
-        with torch.no_grad():
-            if self.device == "cuda":
+        model.eval()
+        with torch.inference_mode():  # torch.no_grad():
+            if self.device == "cuda" and self.hparams["amp_autocast"]:
                 with torch.cuda.amp.autocast():
                     embedding = model.apply_embedding(batch)
             else:
@@ -268,15 +333,15 @@ class PipeLine(PipeLineStage):
             indices=None,
             r_max=0.1,
             k_max=1000,
-            backend="PyGR",  # "FRNN",
+            backend="FRNN",  # "PyGR",  #
         )
 
-        batch = batch.to("cpu")
-        batch = batch.to(self.device)
-        # Calculate truth from intersection between Prediction graph and Truth graph
+        # # Calculate truth from intersection between Prediction graph and Truth graph
         batch.edge_index, batch.y, batch.truth_map, true_edges = model.get_truth(
             batch, batch.edge_index
         )
+
+        model.remove_duplicate_edges(batch)
 
         if self.device == "cuda":
             ender_bg.record()
@@ -291,6 +356,7 @@ class PipeLine(PipeLineStage):
         metrics["7_num_edges_bg"] = batch.edge_index.size(1)
         # Add metrics for the GNN application
         # metrics["num_scores_above_threshold"] = (batch.scores > 0.5).sum().item()
+        self.log_memory_usage("After metricLearning processing: ")
         return batch, metrics
 
     def FilteringInfer(self, batch, model, data_name, **kwargs):
@@ -323,21 +389,20 @@ class PipeLine(PipeLineStage):
             transform = T.Compose(t_list)
             batch = transform(batch)
 
-        with torch.no_grad():
-            # if self.device == "cuda":
-            #     with torch.cuda.amp.autocast():
-            #         embedding = model.apply_embedding(batch)
-            # else:
-            #     embedding = model.apply_embedding(batch)
-            x = model.stack_x(batch)
-            z = model.gnn(x, batch.adj_t)
-            with torch.cuda.amp.autocast():
+        x = model.stack_x(batch)
+        z = model.gnn(x, batch.adj_t)
+        model.eval()
+        with torch.inference_mode():  # torch.no_grad():
+            if self.device == "cuda" and self.hparams["amp_autocast"]:
+                with torch.cuda.amp.autocast():
+                    out = model.memory_robust_eval(z, batch.edge_index)
+            else:
                 out = model.memory_robust_eval(z, batch.edge_index)
 
         batch.scores = torch.sigmoid(out)
-        model.hparams["edge_cut"] = 0.04
+        model.hparams["edge_cut"] = 0.035
         batch.edge_index = batch.edge_index[:, batch.scores > model.hparams["edge_cut"]]
-        print("Filter:", batch.edge_index.size())
+        # print("Filter:", batch.edge_index.size())
         if self.device == "cuda":
             ender_fil.record()
             torch.cuda.synchronize()
@@ -351,6 +416,10 @@ class PipeLine(PipeLineStage):
         metrics["7_num_edges_fil"] = batch.edge_index.size(1)
         # Add metrics for the GNN application
         # metrics["num_scores_above_threshold"] = (batch.scores > 0.5).sum().item()
+        # del x, z, out
+        # gc.collect()
+        # torch.cuda.empty_cache()
+        self.log_memory_usage("After Filtering processing: ")
         return batch, metrics
 
     def interactionGNN2Infer(self, batch, model, data_name, **kwargs):
@@ -383,20 +452,23 @@ class PipeLine(PipeLineStage):
         start_gnn = time.time()
         if self.device == "cuda":
             starter_gnn.record()
-        with torch.no_grad():
-            if self.device == "cuda":
+        model.eval()
+        with torch.inference_mode():
+            if self.device == "cuda" and self.hparams["amp_autocast"]:
                 with torch.cuda.amp.autocast():
                     batch.scores = torch.sigmoid(model(batch))
             else:
                 batch.scores = torch.sigmoid(model(batch))
 
+        # model.hparams["edge_cut"]=.5
         # batch.edge_index = batch.edge_index[:, batch.scores > model.hparams["edge_cut"]]
+
         if self.device == "cuda":
             ender_gnn.record()
             torch.cuda.synchronize()
             gpu_gnn_time = starter_gnn.elapsed_time(ender_gnn) / 1000.0
         end_gnn = time.time()
-        print("GNN:", batch.edge_index.size())
+        # print("GNN:", batch.edge_index.size())
         metrics["4_preprocess_time"] = end_preprocess - start_preprocess
         metrics["4_preprocess_gpu_time"] = gpu_preprocess_time
         metrics["5_interactionGNN2_time"] = end_gnn - start_gnn
@@ -404,6 +476,7 @@ class PipeLine(PipeLineStage):
         metrics["7_num_edges_gnn"] = batch.edge_index.size(1)
         # Add metrics for the GNN application
         metrics["8_num_scores_above_threshold"] = (batch.scores > 0.5).sum().item()
+        self.log_memory_usage("After interactionGNN2Infer processing: ")
         return batch, metrics
 
     def cCInfer(self, batch, model, data_name, **kwargs):
@@ -431,11 +504,8 @@ class PipeLine(PipeLineStage):
 
         metrics["6_cCInfer_time"] = end - start_event
         metrics["6_cCInfer_gpu_time"] = gpu_time
+        self.log_memory_usage("After trackbuilding processing: ")
         batch = batch.to("cpu")
-        model._save_event(
-            batch,
-            data_name,
-        )
         # model._save_event(
         #     batch,
         #     data_name,

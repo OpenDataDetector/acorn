@@ -57,6 +57,9 @@ class ConnectedComponents(TrackBuildingStage):
         if self.on_true_graph_edges:
             self.log.info("Using true graph edges in the input graph for track reco")
 
+    def to(self, device):
+        return self
+
     def _build_event(
         self,
         graph: Data,
