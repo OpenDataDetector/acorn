@@ -16,7 +16,8 @@ torch-cluster
 uproot
 class-resolver
 --extra-index-url https://pypi.nvidia.com
-cudf-cu12 
+cudf-cu12
 cugraph-cu12
 xrootd
 fsspec-xrootd
+pre-commit

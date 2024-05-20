@@ -8,7 +8,7 @@ stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/metric_learning
 data_split: [10, 20, 20]
 
 # Evaluation parameters
-target_tracks: 
+target_tracks:
   pt: [1000., .inf]
   nhits: [3., .inf]
   primary: True
@@ -19,6 +19,6 @@ hard_cuts:
 
 # Plotting parameters
 plots:
-  graph_construction_efficiency: 
+  graph_construction_efficiency:
     title: Metric Learning Edge-wise Efficiency
     pt_units: MeV
