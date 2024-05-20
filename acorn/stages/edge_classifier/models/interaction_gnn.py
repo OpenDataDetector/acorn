@@ -692,11 +692,11 @@ class InteractionGNN2(EdgeClassifierStage):
 
         dst_index = torch.unsqueeze(dst, 0).tile(e_updated.shape[1], 1)
         edge_messages_from_src = torch.scatter_add(
-            torch.zeros(e_updated.shape[1], x.shape[0]), 1, dst_index, e_updated.T).T
+            torch.zeros(e_updated.shape[1], x.shape[0], device=dst_index.device), 1, dst_index, e_updated.T).T
         
         src_index = torch.unsqueeze(src, 0).tile(e_updated.shape[1], 1)
         edge_messages_from_dst = torch.scatter_add(
-            torch.zeros(e_updated.shape[1], x.shape[0]), 1, src_index, e_updated.T).T
+            torch.zeros(e_updated.shape[1], x.shape[0], device=src_index.device), 1, src_index, e_updated.T).T
         
         if self.in_out_diff_agg:
             node_inputs = torch.cat(
