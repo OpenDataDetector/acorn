@@ -109,7 +109,7 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
             + "\n"
             + f"Evaluated on {dataset.len()} events in {dataset_name}"
             + "\n"
-            + f"Node size: {np.mean(node_size):.2e} $\pm$ {np.std(node_size):.2e}"
+            + f"Node size: {np.mean(node_size):.2e} $\pm$ {np.std(node_size):.2e}",
         )
         fig.savefig(os.path.join(config["stage_dir"], filename))
 
@@ -171,6 +171,8 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
 
     # concat all target pt and eta
     target_pt = torch.cat(target_pt).cpu().numpy()
+    if "pt_units" in plot_config and plot_config["pt_units"] == "GeV":
+        target_pt = target_pt / 1000
     target_eta = torch.cat(target_eta).cpu().numpy()
 
     # get all true positive

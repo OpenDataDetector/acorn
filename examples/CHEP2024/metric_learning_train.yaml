@@ -10,7 +10,7 @@ nodes: 1
 
 # Dataset parameters
 # data_split: [7785, 2, 2]
-data_split: [3000, 2, 2]
+data_split: [20, 2, 2]
 
 # Truth and weighting parameters. The syntax is as follows:
   # Single value: track[key] == value
@@ -19,7 +19,7 @@ data_split: [3000, 2, 2]
   # All other tracks follow the default: If a true edge, weight=0. If a fake edge, weight=1.
 weighting:
   - weight: 1.
-    conditions: 
+    conditions:
       y: False
   - weight: 0.
     conditions:
@@ -58,6 +58,6 @@ lr: 0.01
 min_lr: 0.00001
 factor: 0.7
 patience: 10
-max_epochs: 50
+max_epochs: 100
 metric_to_monitor: f1
 metric_mode: max
