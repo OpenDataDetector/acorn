@@ -553,27 +553,22 @@ class InteractionGNN2(EdgeClassifierStage):
     def forward(
         self,
         node_features: torch.Tensor,
-        edge_index: torch.Tensor,
-        edge_attr: Optional[torch.Tensor] = None,
+        edge_index: torch.Tensor
     ):
         if self.params["checkpointing"] and self.training:
-            return self.forward_with_checkpoint(node_features, edge_index, edge_attr)
+            return self.forward_with_checkpoint(node_features, edge_index)
         else:
-            return self.forward_without_checkpoint(node_features, edge_index, edge_attr)
+            return self.forward_without_checkpoint(node_features, edge_index)
 
     @torch.jit.export
     def forward_without_checkpoint(
         self,
         x: torch.Tensor,
-        edge_index: torch.Tensor,
-        edge_attr: Optional[torch.Tensor] = None,
+        edge_index: torch.Tensor
     ):
         src, dst = edge_index[0], edge_index[1]
         x = self.node_encoder(x)
-        if edge_attr is not None:
-            e = self.edge_encoder(edge_attr)
-        else:
-            e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
+        e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
 
         input_x = x
         input_e = e
@@ -617,23 +612,14 @@ class InteractionGNN2(EdgeClassifierStage):
     def forward_with_checkpoint(
         self,
         x: torch.Tensor,
-        edge_index: torch.Tensor,
-        edge_attr: Optional[torch.Tensor] = None,
+        edge_index: torch.Tensor
     ):
         src, dst = edge_index
         x.requires_grad = True
 
-        if edge_attr is not None:
-            edge_attr.requires_grad = True
-
         # Encode nodes and edges features into latent spaces
         x = checkpoint(self.node_encoder, x, use_reentrant=self.ckpting_reentrant)
-        if edge_attr is not None:
-            e = checkpoint(
-                self.edge_encoder, edge_attr, use_reentrant=self.ckpting_reentrant
-            )
-        else:
-            e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
+        e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1), use_reentrant=self.ckpting_reentrant)
 
         # memorize initial encodings for concatenate in the gnn loop if request
         if self.hparams["concat"]:
@@ -644,15 +630,15 @@ class InteractionGNN2(EdgeClassifierStage):
         # Loop over gnn layers
         for i in range(self.n_graph_iters):
             if self.hparams["concat"]:
-                x = checkpoint(self.concat, x, input_x)
-                e = checkpoint(self.concat, e, input_e)
+                x = checkpoint(self.concat, x, input_x, use_reentrant=self.ckpting_reentrant)
+                e = checkpoint(self.concat, e, input_e, use_reentrant=self.ckpting_reentrant)
             if (
                 self.hparams["node_net_recurrent"]
                 and self.hparams["edge_net_recurrent"]
             ):
-                x, e, out = checkpoint(self.recurrent_message_step, x, e, src, dst)
+                x, e, out = checkpoint(self.recurrent_message_step, x, e, src, dst, use_reentrant=self.ckpting_reentrant)
             else:
-                x, e, out = checkpoint(self.message_step, x, e, src, dst, i)
+                x, e, out = checkpoint(self.message_step, x, e, src, dst, i, use_reentrant=self.ckpting_reentrant)
 
             outputs.append(out)
         return outputs[-1].squeeze(-1)
@@ -701,8 +687,17 @@ class InteractionGNN2(EdgeClassifierStage):
         e_updated = self.edge_network(edge_inputs)
 
         # Update nodes
-        edge_messages_from_src = scatter_add(e_updated, dst, dim=0, dim_size=x.shape[0])
-        edge_messages_from_dst = scatter_add(e_updated, src, dim=0, dim_size=x.shape[0])
+        # edge_messages_from_src = scatter_add(e_updated, dst, dim=0, dim_size=x.shape[0])
+        # edge_messages_from_dst = scatter_add(e_updated, src, dim=0, dim_size=x.shape[0])
+
+        dst_index = torch.unsqueeze(dst, 0).tile(e_updated.shape[1], 1)
+        edge_messages_from_src = torch.scatter_add(
+            torch.zeros(e_updated.shape[1], x.shape[0]), 1, dst_index, e_updated.T).T
+        
+        src_index = torch.unsqueeze(src, 0).tile(e_updated.shape[1], 1)
+        edge_messages_from_dst = torch.scatter_add(
+            torch.zeros(e_updated.shape[1], x.shape[0]), 1, src_index, e_updated.T).T
+        
         if self.in_out_diff_agg:
             node_inputs = torch.cat(
                 [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
