@@ -12,6 +12,8 @@ from ..edge_classifier_stage import EdgeClassifierStage
 
 class InteractionGNNParams:
     """handel GNN paramerters"""
+    params: Dict[str, bool]
+
     def __init__(self, hparams):
         super().__init__(hparams)
         hparams["batchnorm"] = (
@@ -107,6 +109,16 @@ class InteractionGNNParams:
         )
         self.dropout = nn.Dropout(p=0.1)
 
+    def forward(
+        self,
+        node_features: torch.Tensor,
+        edge_index: torch.Tensor,
+        edge_attr: Optional[torch.Tensor] = None,
+    ):
+        if self.params["checkpointing"] and self.training:
+            return self.forward_with_checkpoint(node_features, edge_index, edge_attr)
+        else:
+            return self.forward_without_checkpoint(node_features, edge_index, edge_attr)
 
 class RecurrentInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
     """
@@ -114,8 +126,6 @@ class RecurrentInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
     Operates on directed graphs.
     Aggregate and reduce (sum) separately incomming and outcoming edges latents.
     """
-
-    params: Dict[str, bool]
 
     def __init__(self, hparams):
         super(RecurrentInteractionGNN2, self).__init__(hparams)
@@ -143,16 +153,6 @@ class RecurrentInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
             output_batch_norm=hparams["output_batch_norm"],
             track_running_stats=hparams["track_running_stats"],
         )
-
-    def forward(
-        self,
-        node_features: torch.Tensor,
-        edge_index: torch.Tensor
-    ):
-        if self.params["checkpointing"] and self.training:
-            return self.forward_with_checkpoint(node_features, edge_index)
-        else:
-            return self.forward_without_checkpoint(node_features, edge_index)
 
     @torch.jit.export
     def forward_without_checkpoint(
@@ -257,8 +257,6 @@ class ChainedInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
     Aggregate and reduce (sum) separately incomming and outcoming edges latents.
     """
 
-    params: Dict[str, bool]
-
     def __init__(self, hparams):
         super().__init__(hparams)
 
@@ -295,16 +293,6 @@ class ChainedInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
                 for i in range(hparams["n_graph_iters"])
             ]
         )
-
-    def forward(
-        self,
-        node_features: torch.Tensor,
-        edge_index: torch.Tensor
-    ):
-        if self.params["checkpointing"] and self.training:
-            return self.forward_with_checkpoint(node_features, edge_index)
-        else:
-            return self.forward_without_checkpoint(node_features, edge_index)
 
     @torch.jit.export
     def forward_without_checkpoint(
