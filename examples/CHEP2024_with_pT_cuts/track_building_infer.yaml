@@ -1,0 +1,18 @@
+# CommonFramework configuration
+stage: track_building
+model: CCandWalk
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/gnn
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/tracks
+
+# Dataset parameters
+data_split: [10, 2, 2]
+
+# Connected Components and Walkthrough thresholds
+score_cut_cc: 0.01
+score_cut_walk: 
+  min: 0.1
+  add: 0.6
+
+max_workers: 8
+
+log_level: INFO
