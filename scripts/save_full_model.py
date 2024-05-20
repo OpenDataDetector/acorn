@@ -45,7 +45,7 @@ def model_save(
     # load the checkpoint
     print(f"Loading checkpoint from {checkpoint_path}")
     model = lightning_model.load_from_checkpoint(checkpoint_path).to("cpu")
-    model.eval()
+    print(model.eval())
 
     # save for use in production environment
     out_path = Path(output_path)
@@ -74,7 +74,7 @@ def model_save(
 
     # exporting to torchscript
     with torch.jit.optimized_execution(True):
-        script = model.to_torchscript(example_inputs=[input_data], method="trace", file_path=torch_script_path)
+        script = model.to_torchscript(example_inputs=[input_data])
         # script = torch.jit.trace(model, [input_data])
 
     new_output = script(*input_data)
@@ -82,11 +82,9 @@ def model_save(
     assert new_output.equal(output)
 
     # save the model
-
-
-    # print(f"Saving model to {torch_script_path}")
-    # torch.jit.save(script, torch_script_path)
-    # print(f"Done saving model to {torch_script_path}")
+    print(f"Saving model to {torch_script_path}")
+    torch.jit.save(script, torch_script_path)
+    print(f"Done saving model to {torch_script_path}")
 
     # try to save the model to ONNX
     try:
@@ -100,7 +98,7 @@ def model_save(
             model,
             input_data,
             onnx_path,
-            verbose=True,
+            verbose=False,
             input_names=["node_features"] if "MetricLearning" in model_name else ["node_features", "edge_list"],
             output_names=["output"],
         )
