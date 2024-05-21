@@ -10,7 +10,7 @@ nodes: 1
 
 # Dataset parameters
 # data_split: [7785, 2, 2]
-data_split: [20, 2, 2]
+data_split: [100, 2, 2]
 
 # Truth and weighting parameters. The syntax is as follows:
   # Single value: track[key] == value
@@ -54,7 +54,7 @@ knn_val: 1000
 # Training parameters
 warmup: 5
 margin: 0.1
-lr: 0.01
+lr: 0.005
 min_lr: 0.00001
 factor: 0.7
 patience: 10

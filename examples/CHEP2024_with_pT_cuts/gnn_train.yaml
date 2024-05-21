@@ -1,7 +1,7 @@
 stage: edge_classifier
 model: RecurrentInteractionGNN2
 input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/filtering
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn_v2
 project: CHEP2024_GNN # Used in logging
 accelerator: gpu
 devices: 1
@@ -9,7 +9,7 @@ nodes: 1
 num_workers: [0, 0, 0]
 
 # Dataset parameters
-data_split: [100, 2, 2]
+data_split: [1000, 2, 2]
 dataset_class: GraphDataset
 undirected: False
 
@@ -19,6 +19,12 @@ undirected: False
 # List with a string as the first value: First value defines the boolean test, the second value is a list or value. Boolean tests are: (in, not_in, is, is_not, within, not_within)
 # All other tracks follow the default: If a true edge, weight=0. If a fake edge, weight=1.
 weighting:
+  - weight: 1.
+    conditions:
+      y: False
+  - weight: 0.
+    conditions:
+      y: True
   - weight: 1.
     conditions:
       y: True
@@ -36,8 +42,10 @@ hard_cuts:
 # Model parameters
 edge_cut: 0.5
 input_cut: 0.2
-node_features: [r, phi, z, cluster_x_1, cluster_y_1, cluster_z_1]
-node_scales: [1000., 3.15, 1000., 400., 400, 1000.]
+# node_features: [r, phi, z, cluster_x_1, cluster_y_1, cluster_z_1]
+# node_scales: [1000., 3.15, 1000., 400., 400, 1000.]
+node_features: [r,    phi,  z, charge_count_1, count_1, loc_eta_1, loc_phi_1, glob_eta_1, glob_phi_1, localDir0_1, localDir1_1, localDir2_1]
+node_scales:   [300, 3.15, 1000, 30, 20, -2, 1.5, 2, 3.15, 1, 1, 1]
 # edge_features: [dr, dphi, dz, deta, phislope, rphislope]
 hidden: 128
 layernorm: True
@@ -49,13 +57,13 @@ n_graph_iters: 8
 concat: True
 
 in_out_diff_agg: True
-n_node_net_layers: 3
-n_edge_net_layers: 3
+n_node_net_layers: 4
+n_edge_net_layers: 4
 n_edge_decoder_layers: 3
 edge_net_recurrent: False
 node_net_recurrent: False
 
-edge_output_transform_final_activation: Sigmoid
+edge_output_transform_final_activation: null
 edge_output_transform_final_batch_norm: False
 
 track_running_stats: False
@@ -65,8 +73,12 @@ ckpting_reentrant: False
 
 # Training parameters
 warmup: 10
-lr: 0.0005
+lr: 0.005
 factor: 0.8
 patience: 10
-max_epochs: 100
-min_lr: 0.000005
+max_epochs: 1000
+min_lr: 0.00005
+scheduler: CosineAnnealingWarmRestarts
+loss_balance: "equal"
+metric_to_monitor: auc
+metric_mode: max

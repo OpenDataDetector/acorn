@@ -465,7 +465,7 @@ class EdgeClassifierStage(LightningModule):
                 dataset.data_name,
                 f"event{event_id}.pyg",
             )
-        ) and self.hparams.get("skip_existing"):
+        ) and self.hparams.get("skip_existing", False):
             return
         if batch.edge_index.shape[1] == 0:
             batch.scores = torch.tensor([], device=self.device)
