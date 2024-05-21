@@ -1,12 +1,13 @@
-from atlasify import atlasify
 import os
-from matplotlib import pyplot as plt
+
 import numpy as np
+import torch
+import yaml
+from atlasify import atlasify
+from matplotlib import pyplot as plt
 from pytorch_lightning import LightningModule
 from sklearn.metrics import auc, roc_curve
-import torch
 from tqdm import tqdm
-import yaml
 
 from acorn.stages.track_building.utils import rearrange_by_distance
 from acorn.utils.plotting_utils import (
@@ -76,7 +77,7 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
     ):
         hist, err = get_ratio(true_pos_hist, true_hist)
         if plot_config.get("filename_template") is not None:
-            filename = config["filename_template"] + "_" + filename
+            filename = plot_config["filename_template"] + "_" + filename
 
         fig, ax = plot_1d_histogram(
             hist,
@@ -106,6 +107,7 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
             + f"Global efficiency: {all_y_truth.sum() / all_pt.shape[0] :.4f}"
             + "\n"
             + f"Evaluated on {dataset.len()} events in {dataset_name}",
+            enlarge=1,
         )
         fig.savefig(os.path.join(config["stage_dir"], filename))
 

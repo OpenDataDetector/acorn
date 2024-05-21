@@ -59,8 +59,13 @@ def get_default_root_dir():
 
 
 def get_logger(config: dict, job_id: str, resume: str):
-    logger = config.get("logger", "CSVLogger")
+    """
+    Get logger from config. If not specified in config, default to WandbLogger if wandb is instaled if not use CSV logger
+    """
+    logger = config.get("logger", "CSVLogger" if wandb is None else "WandbLogger")
+
     if logger == "WandbLogger":
+        logging.info("Using Weight and Biases logger")
         logging.info(f"resume: {resume}")
         logger = WandbLogger(
             project=config["project"],
@@ -71,11 +76,13 @@ def get_logger(config: dict, job_id: str, resume: str):
             resume=resume,
         )
     elif logger == "TensorBoardLogger":
+        logging.info("Using Tensorboard logger")
         logger = TensorBoardLogger(
             save_dir=os.path.join(config["stage_dir"], "tensorboard_logs"),
             name=(job_id if job_id is not None else ""),
         )
     elif logger == "CometLogger":
+        logging.info("Using Comet logger")
         logger = CometLogger(
             save_dir=config["stage_dir"],
             workspace=os.environ.get("COMET_WORKSPACE"),
@@ -84,6 +91,7 @@ def get_logger(config: dict, job_id: str, resume: str):
             experiment_name=config["group"],
         )
     else:
+        logging.info("Using CSV logger")
         logger = CSVLogger(
             save_dir=os.path.join(config["stage_dir"], "csv_logs"),
             name=(job_id if job_id is not None else ""),
@@ -164,7 +172,7 @@ def get_trainer(config, default_root_dir):
             filename_suffix = str(logger.experiment.id)
 
     filename = (
-        "best-" + filename_suffix + "-{epoch}" + "-{" + metric_to_monitor + ":5f}"
+        "best-" + filename_suffix + "-{" + metric_to_monitor + ":5f}" + "-{epoch}"
     )
     accelerator = config.get("accelerator")
     devices = config.get("devices")
@@ -178,7 +186,7 @@ def get_trainer(config, default_root_dir):
         save_last=True,
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = (
-        f"last-{filename_suffix}" + "-{epoch}" + "-{" + metric_to_monitor + ":5f}"
+        f"last-{filename_suffix}" + "-{" + metric_to_monitor + ":5f}" + "-{epoch}"
     )
 
     return Trainer(
@@ -221,8 +229,11 @@ def get_stage_module(
         checkpoint_path = find_latest_checkpoint(default_root_dir, "*.ckpt")
 
     # Load a checkpoint if checkpoint_path is not None
+    # if load_weights_only is true,
     if checkpoint_path is not None:
-        stage_module, config = load_module(checkpoint_path, stage_module_class)
+        stage_module = stage_module_class.load_from_checkpoint(
+            checkpoint_path, **config
+        )
     else:
         stage_module = stage_module_class(config)
     return stage_module, config, default_root_dir, checkpoint_path
