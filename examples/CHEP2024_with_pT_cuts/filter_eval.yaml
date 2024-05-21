@@ -17,6 +17,7 @@ target_tracks:
   pt: [1000., .inf]
   nhits: [3., .inf]
   primary: True
+  pdgId: [not_in, [11, -11]]
 
 hard_cuts:
   pt: [1000, .inf]
