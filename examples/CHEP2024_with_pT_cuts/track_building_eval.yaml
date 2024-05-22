@@ -5,15 +5,15 @@ input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn
 stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/tracks
 
 # Dataset parameters
-data_split: [10, 2, 2] 
+data_split: [0, 20, 20]
 
 target_tracks:
     pt: [1000, .inf]
     nhits: [3, .inf]
     primary: True
     pdgId: [not_in, [11, -11]]
-    radius: [0., 260.]
-    eta_particle: [-4., 4.]
+    # radius: [0., 260.]
+    # eta_particle: [-4., 4.]
 
 matching_fraction: 0.5
 matching_style: ATLAS
