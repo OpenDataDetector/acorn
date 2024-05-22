@@ -53,6 +53,7 @@ class PipeLine(PipeLineStage):
             "InteractionGNN2": "interactionGNN2Infer",
             "InteractionGNN2WithPyG": "interactionGNN2Infer",
             "ConnectedComponents": "cCInfer",
+            "CCandWalk": "cCInfer",
             "MetricLearning": "metricLearningInfer",
             "GNNFilter": "FilteringInfer",
         }
@@ -212,7 +213,6 @@ class PipeLine(PipeLineStage):
         print("Total: ", ((end - start_all), gpu_time))
 
         resultsDF = metrics_to_dataframe(all_metrics)
-        print(resultsDF["7_num_edges_fil"])
         resultsDF.set_index("event_id", inplace=True)
         resultsDF.loc["mean"] = resultsDF.mean()
         resultsDF.loc["std"] = resultsDF.std()
@@ -226,28 +226,23 @@ class PipeLine(PipeLineStage):
         resultsDF = resultsDF.reindex(sorted(resultsDF.columns), axis=1)
 
         print(resultsDF)
-        print(self.hparams["stage_dir"] + self.hparams["output_file"])
         resultsDF.to_csv(
             self.hparams["stage_dir"] + self.hparams["output_file"],
             mode="w",
             header=True,
         )
-        config_tbe = yaml.load(
-            open(
-                "/global/homes/a/alazar/acorn_yaml/examples/CTD_2023/track_building_eval.yaml"
-            ),
-            Loader=yaml.FullLoader,
-        )
-        # tracking_efficiency(graphs, config_tbe)
+        # config_tbe = yaml.load(
+        #     open(
+        #         "/global/homes/a/alazar/acorn_yaml/examples/CTD_2023/track_building_eval.yaml"
+        #     ),
+        #     Loader=yaml.FullLoader,
+        # )
+        # # tracking_efficiency(graphs, config_tbe)
 
     def infer_event(self, batch, truth, data_name):
         metrics = OrderedDict(
             [("event_id", batch.event_id), ("num_nodes", batch.x.size(0))]
         )
-        # if batch.event_id != '005001175':
-        print("Event: ", batch.event_id)
-        print("Nodes: ", batch.x.size(0))
-
         batch = batch.to(self.device)
         for stage in self.stages:
             # print(
@@ -260,17 +255,17 @@ class PipeLine(PipeLineStage):
             #     self.hparams["torch_compile"],
             # )
             model = stage["model"]
-            if self.hparams["torch_compile"] and self.device == "cuda":
-                model = torch.compile(model, dynamic=True)
+            # if stage["model"].hparams.get("torch_compile", False) and self.device == "cuda":
+            #     model = torch.compile(model, dynamic=True)
             model_function = stage["model_function"]
             batch, stage_metrics = model_function(batch, model, data_name, truth=truth)
             self.log_memory_usage(f"After {model.__class__.__name__} stage inference: ")
             metrics.update(stage_metrics)
-            self.log_memory_usage("After event processing: ")
-            # gc.collect()
-            # torch.cuda.empty_cache()
-            self.log_memory_usage("After event processing empty: ")
-            return batch, metrics
+        self.log_memory_usage("After event processing: ")
+        # gc.collect()
+        # torch.cuda.empty_cache()
+        self.log_memory_usage("After event processing empty: ")
+        return batch, metrics
 
     def moduleMapInfer(self, batch, model, data_name, truth):
         metrics = OrderedDict()
@@ -298,9 +293,8 @@ class PipeLine(PipeLineStage):
     def metricLearningInfer(self, batch, model, data_name, **kwargs):
         metrics = OrderedDict()
         gpu_ml_time = 0
-        batch = batch.to(self.device)
-        model = model.to(self.device)
 
+        # model = model.to(self.device)
         if self.device == "cuda":
             starter_ml, ender_ml = torch.cuda.Event(
                 enable_timing=True
@@ -310,10 +304,10 @@ class PipeLine(PipeLineStage):
         start_ml = time.time()
         if self.device == "cuda":
             starter_ml.record()
-
         model.eval()
         if self.hparams["torch_compile"]:
-            model = torch.compile(model)
+            model = torch.compile(model, dynamic=True)
+
         with torch.inference_mode():  # torch.no_grad():
             if self.device == "cuda" and self.hparams["amp_autocast"]:
                 with torch.cuda.amp.autocast():
@@ -402,10 +396,10 @@ class PipeLine(PipeLineStage):
 
         x = model.stack_x(batch)
         z = model.gnn(x, batch.adj_t)
-
         model.eval()
         if self.hparams["torch_compile"]:
-            model = torch.compile(model)
+            model.gnn = torch.compile(model.gnn, dynamic=True)
+            model.net = torch.compile(model.net, dynamic=True)
         with torch.inference_mode():  # torch.no_grad():
             if self.device == "cuda" and self.hparams["amp_autocast"]:
                 with torch.cuda.amp.autocast():
@@ -466,10 +460,9 @@ class PipeLine(PipeLineStage):
         start_gnn = time.time()
         if self.device == "cuda":
             starter_gnn.record()
-
         model.eval()
         if self.hparams["torch_compile"]:
-            model = torch.compile(model)
+            model = torch.compile(model, dynamic=True)
         with torch.inference_mode():
             if self.device == "cuda" and self.hparams["amp_autocast"]:
                 with torch.cuda.amp.autocast():
@@ -522,7 +515,7 @@ class PipeLine(PipeLineStage):
         metrics["6_cCInfer_time"] = end - start_event
         metrics["6_cCInfer_gpu_time"] = gpu_time
         self.log_memory_usage("After trackbuilding processing: ")
-        batch = batch.to("cpu")
+        # batch = batch.to("cpu")
         # model._save_event(
         #     batch,
         #     data_name,
