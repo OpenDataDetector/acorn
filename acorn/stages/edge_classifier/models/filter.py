@@ -293,8 +293,9 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
         #         else:
         #             raise e
         # n = 1000000
-        n = 4
-        print(n)
+        n = 8
+
+        # print(n)
         output = self.split_batch(x, edge_index, n)
         self.cached_n = n
         return output
@@ -307,12 +308,10 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
 
         outputs = []
         for subset in torch.tensor_split(edge_index, n, dim=1):  # tensor_split
-            with torch.cuda.amp.autocast():
-                outputs.append(
-                    self.net(torch.cat([x[subset[0]], x[subset[1]]], dim=-1)).squeeze(
-                        -1
-                    )
-                )
+            # with torch.cuda.amp.autocast():
+            outputs.append(
+                self.net(torch.cat([x[subset[0]], x[subset[1]]], dim=-1)).squeeze(-1)
+            )
         return torch.cat(outputs)
 
     def shared_evaluation(self, batch, batch_idx):
