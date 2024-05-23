@@ -5,12 +5,12 @@ input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/feature_store
 stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning
 project: CHEP2024_MetricLearning # Used in logging
 accelerator: gpu
-devices: 1
+devices: 4
 nodes: 1
 
 # Dataset parameters
 # data_split: [7785, 2, 2]
-data_split: [100, 2, 2]
+data_split: [1000, 4, 4]
 
 # Truth and weighting parameters. The syntax is as follows:
   # Single value: track[key] == value
@@ -21,7 +21,7 @@ weighting:
   - weight: 1.
     conditions:
       y: False
-  - weight: 0.
+  - weight: 1.
     conditions:
       y: True
   - weight: 5.
@@ -39,23 +39,23 @@ hard_cuts:
 
 # Model parameters
 undirected: True
-node_features: [r,    phi,  z, charge_count_1, count_1, loc_eta_1, loc_phi_1, glob_eta_1, glob_phi_1, localDir0_1, localDir1_1, localDir2_1]
-node_scales:   [300, 3.15, 1000, 30, 20, -2, 1.5, 2, 3.15, 1, 1, 1]
+node_features: [r,    phi,  z, cluster_x_1, cluster_y_1, cluster_z_1, charge_count_1, count_1, loc_eta_1, loc_phi_1, glob_eta_1, glob_phi_1, localDir0_1, localDir1_1, localDir2_1]
+node_scales:   [300, 3.15, 3000, 300, 300, 3000, 30, 20, -2, 1.5, 2, 3.15, 1, 1, 1]
 emb_hidden: 1024
 nb_layer: 4
 emb_dim: 64
 activation: SELU
 randomisation: 1
-points_per_batch: 50000
+points_per_batch: 100000
 r_train: 0.1
-knn: 50
-knn_val: 1000
+knn: 100
+knn_val: 50
 
 # Training parameters
 warmup: 5
 margin: 0.1
-lr: 0.005
-min_lr: 0.00001
+lr: 0.0001
+min_lr: 0.0000001
 factor: 0.7
 patience: 10
 max_epochs: 100
