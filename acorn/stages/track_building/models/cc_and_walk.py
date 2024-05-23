@@ -27,7 +27,8 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # Local imports
 from ..track_building_stage import TrackBuildingStage
-from .. import utils
+
+# from .. import utils
 
 
 class CCandWalk(TrackBuildingStage):
@@ -69,7 +70,10 @@ class CCandWalk(TrackBuildingStage):
             ):
                 self._build_tracks_one_evt(event, output_dir=output_dir)
 
-    def _build_tracks_one_evt(self, graph, output_dir):
+    def to(self, device):
+        return self
+
+    def _build_event(self, graph, output_dir):
         """
         Build tracks for one event from connected components + walkthrough
         """
@@ -90,6 +94,7 @@ class CCandWalk(TrackBuildingStage):
 
         # remove low-scoring edges
         G = cc_and_walk_utils.filter_graph(graph, score_name, threshold)
+        print(G)
         # topological sort is really needed only if we run the wrangler afterwards
         G = cc_and_walk_utils.topological_sort_graph(G)
 
@@ -108,32 +113,32 @@ class CCandWalk(TrackBuildingStage):
         # Add tracks labels to the graph
         cc_and_walk_utils.add_track_labels(graph, all_trks)
 
-        # Make a dataframe from pyg graph
-        d = utils.load_reconstruction_df(graph)
-        # Keep only hit_id associtated to a tracks (label >= 0, not -1)
-        d = d[d.track_id >= 0]
-        # Make a dataframe of list of hits (one row = one list of hits, ie one track)
-        tracks = d.groupby("track_id")["hit_id"].apply(list)
-        graph.time_taken = process_time() - start_time
-        os.makedirs(
-            os.path.join(
-                self.hparams["stage_dir"], os.path.basename(output_dir) + "_tracks"
-            ),
-            exist_ok=True,
-        )
-        with open(
-            os.path.join(
-                self.hparams["stage_dir"],
-                os.path.basename(output_dir) + "_tracks",
-                f"event{graph.event_id[0]}.txt",
-            ),
-            "w",
-        ) as f:
-            f.write(
-                "\n".join(
-                    str(t).replace(",", "").replace("[", "").replace("]", "")
-                    for t in tracks.values
-                )
-            )
+        # # Make a dataframe from pyg graph
+        # d = utils.load_reconstruction_df(graph)
+        # # Keep only hit_id associtated to a tracks (label >= 0, not -1)
+        # d = d[d.track_id >= 0]
+        # # Make a dataframe of list of hits (one row = one list of hits, ie one track)
+        # tracks = d.groupby("track_id")["hit_id"].apply(list)
+        # graph.time_taken = process_time() - start_time
+        # os.makedirs(
+        #     os.path.join(
+        #         self.hparams["stage_dir"], os.path.basename(output_dir) + "_tracks"
+        #     ),
+        #     exist_ok=True,
+        # )
+        # with open(
+        #     os.path.join(
+        #         self.hparams["stage_dir"],
+        #         os.path.basename(output_dir) + "_tracks",
+        #         f"event{graph.event_id[0]}.txt",
+        #     ),
+        #     "w",
+        # ) as f:
+        #     f.write(
+        #         "\n".join(
+        #             str(t).replace(",", "").replace("[", "").replace("]", "")
+        #             for t in tracks.values
+        #         )
+        #     )
 
-        torch.save(graph, os.path.join(output_dir, f"event{graph.event_id[0]}.pyg"))
+        # torch.save(graph, os.path.join(output_dir, f"event{graph.event_id[0]}.pyg"))

@@ -13,6 +13,8 @@
 # limitations under the License.
 
 import networkx as nx
+
+# import cugraph as cnx
 from torch_geometric.utils import to_networkx
 from functools import partial
 import torch
@@ -41,6 +43,9 @@ def filter_graph(graph, score_name, threshold):
     """
     # Convert to networkx graph
     G = to_networkx(graph, ["hit_id"], [score_name], to_undirected=False)
+    # print(graph)
+    # G = cugraph.Graph()
+    # G.from_cudf_edgelist(graph, source='src', destination='dst', edge_attr='weight', renumber=False)
 
     # Remove edges below threshold
     list_fake_edges = [
@@ -308,7 +313,7 @@ def add_track_labels(graph, all_trks):
     reco_method = track_df.reco_method
 
     # In the case that the dataframe hits are out of order with the input graph hits
-    hit_id_df = pd.DataFrame({"hit_id": graph.hit_id})
+    hit_id_df = pd.DataFrame({"hit_id": graph.hit_id.cpu().numpy()})
     hit_id_df = hit_id_df.merge(track_df, on="hit_id", how="left")
     hit_id_df.fillna(-1, inplace=True)
     track_id_tensor = torch.from_numpy(hit_id_df.track_id.values).long()

@@ -225,7 +225,6 @@ class PipeLine(PipeLineStage):
         resultsDF = resultsDF.loc[:, (resultsDF != 0).any(axis=0)]
         resultsDF = resultsDF.reindex(sorted(resultsDF.columns), axis=1)
 
-        print(resultsDF)
         resultsDF.to_csv(
             self.hparams["stage_dir"] + self.hparams["output_file"],
             mode="w",
@@ -403,12 +402,16 @@ class PipeLine(PipeLineStage):
         with torch.inference_mode():  # torch.no_grad():
             if self.device == "cuda" and self.hparams["amp_autocast"]:
                 with torch.cuda.amp.autocast():
-                    out = model.memory_robust_eval(z, batch.edge_index)
+                    out = model.split_batch(
+                        z, batch.edge_index, self.hparams["filter_batch_size"]
+                    )
             else:
-                out = model.memory_robust_eval(z, batch.edge_index)
+                out = model.split_batch(
+                    z, batch.edge_index, self.hparams["filter_batch_size"]
+                )
 
         batch.scores = torch.sigmoid(out)
-        model.hparams["edge_cut"] = 0.035
+        model.hparams["edge_cut"] = 0.0026
         batch.edge_index = batch.edge_index[:, batch.scores > model.hparams["edge_cut"]]
         # print("Filter:", batch.edge_index.size())
         if self.device == "cuda":
@@ -504,6 +507,7 @@ class PipeLine(PipeLineStage):
             on_truth_particle_edges=False,
             on_true_graph_edges=False,
             score_cut=model.hparams["score_cut_cc"],
+            # output_dir="",
         )
 
         if self.device == "cuda":
