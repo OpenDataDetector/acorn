@@ -12,11 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
 import os
 from pathlib import Path
 
 import torch
-import logging
 
 try:
     import wandb
@@ -24,13 +24,13 @@ except ImportError:
     wandb = None
 import yaml
 from pytorch_lightning import Trainer
-from pytorch_lightning.callbacks import ModelCheckpoint
+from pytorch_lightning.callbacks import LearningRateMonitor, ModelCheckpoint
+from pytorch_lightning.loggers import CSVLogger
+from pytorch_lightning.loggers.wandb import WandbLogger
+from pytorch_lightning.strategies.ddp import DDPStrategy
 
 from acorn import stages
 from acorn.stages import *  # noqa
-from pytorch_lightning.strategies.ddp import DDPStrategy
-from pytorch_lightning.loggers import CSVLogger
-from pytorch_lightning.loggers.wandb import WandbLogger
 
 
 def str_to_class(stage, model):
@@ -152,7 +152,6 @@ def get_trainer(config, default_root_dir):
         save_last=True,
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
-    from pytorch_lightning.callbacks import LearningRateMonitor
     lr_monitor_callback = LearningRateMonitor(logging_interval="step")
 
     return Trainer(
@@ -176,16 +175,11 @@ def get_stage_module(
 
     # if resume from a previous run that fails, allow to specify a checkpoint_resume_dir that must contain checkpoints from previous run
     # if checkpoint_resume_dir exists and contains a checkpoint, set as default_root_dir
-    if checkpoint_resume_dir is not None:
-        if not os.path.exists(checkpoint_resume_dir):
-            raise Exception(
-                f"Checkpoint resume directory {checkpoint_resume_dir} does not exist."
-            )
-        if not find_latest_checkpoint(checkpoint_resume_dir, "*.ckpt"):
-            raise Exception(
-                "No checkpoint found in checkpoint resume directory"
-                f" {checkpoint_resume_dir}."
-            )
+    if (
+        checkpoint_resume_dir is not None
+        and os.path.exists(checkpoint_resume_dir)
+        and find_latest_checkpoint(checkpoint_resume_dir, "*.ckpt")
+    ):
         default_root_dir = checkpoint_resume_dir
 
     # if default_root_dir contains checkpoint, use latest checkpoint as starting point, ignore the input checkpoint_path
