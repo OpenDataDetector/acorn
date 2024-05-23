@@ -1,7 +1,7 @@
 # CommonFramework configuration
 stage: track_building
-model: CCandWalk
-input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn_v2
+model: ConnectedComponents
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn_v3
 stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/tracks
 
 # Dataset parameters
@@ -13,6 +13,9 @@ score_cut_walk:
   min: 0.1
   add: 0.6
 
-max_workers: 8
+max_workers: 1
 
 log_level: INFO
+
+on_true_graph_edges: False
+on_truth_particle_edges: False

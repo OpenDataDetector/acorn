@@ -4,7 +4,7 @@ model: AthenaRootReader
 input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/RAW-ATLAS-P2-RUN4-00-00-v5/root
 stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/feature_store
 max_workers: 64
-input_sets: 
+input_sets:
     train: new_train_set_ttbar_uncorr.txt
     valid: new_valid_set_ttbar_uncorr.txt
     test: new_test_set_ttbar_uncorr.txt
@@ -12,12 +12,12 @@ input_sets:
 # Feature Configurations
 feature_sets:
     hit_features: [hit_id, x, y, z, r, phi, eta, region, module_id,
-                cluster_x_1, cluster_y_1, cluster_z_1, norm_x_1, norm_y_1, norm_z_1, eta_angle_1, phi_angle_1, 
-                cluster_x_2, cluster_y_2, cluster_z_2, norm_x_2, norm_y_2, norm_z_2, eta_angle_2, phi_angle_2, 
+                cluster_x_1, cluster_y_1, cluster_z_1, norm_x_1, norm_y_1, norm_z_1, eta_angle_1, phi_angle_1,
+                cluster_x_2, cluster_y_2, cluster_z_2, norm_x_2, norm_y_2, norm_z_2, eta_angle_2, phi_angle_2,
                 count_1, charge_count_1, loc_eta_1, loc_phi_1, localDir0_1, localDir1_1, localDir2_1, lengthDir0_1, lengthDir1_1, lengthDir2_1, glob_eta_1, glob_phi_1,
                 count_2, charge_count_2, loc_eta_2, loc_phi_2, localDir0_2, localDir1_2, localDir2_2, lengthDir0_2, lengthDir1_2, lengthDir2_2, glob_eta_2, glob_phi_2
                 ]
-    track_features: [particle_id, pt, radius, primary, nhits, pdgId]
+    track_features: [particle_id, nhits, primary, pdgId, pt, radius, eta_particle, redundant_split_edges]
 
 region_labels:
     1: {hardware: PIXEL, barrel_endcap: -2}

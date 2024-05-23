@@ -99,7 +99,7 @@ def get_matching_df(reconstruction_df, particles_df, sel_conf, min_track_length=
     candidate_lengths = (
         reconstruction_df.track_id.value_counts(sort=False)
         .reset_index()
-        .rename(columns={"index": "track_id", "track_id": "n_reco_hits"})
+        .rename(columns={"count": "n_reco_hits"})
     )
 
     # Get true track lengths
@@ -107,7 +107,7 @@ def get_matching_df(reconstruction_df, particles_df, sel_conf, min_track_length=
         reconstruction_df.drop_duplicates(subset=["hit_id"])
         .particle_id.value_counts(sort=False)
         .reset_index()
-        .rename(columns={"index": "particle_id", "particle_id": "n_true_hits"})
+        .rename(columns={"count": "n_true_hits"})
     )
 
     spacepoint_matching = (
@@ -179,7 +179,7 @@ def evaluate_labelled_graph(
     )
     # Flatten event_id if it's a list
     event_id = graph.event_id
-    while type(event_id) == list:
+    while isinstance(event_id, list):
         event_id = event_id[0]
     matching_df["event_id"] = int(event_id)
 

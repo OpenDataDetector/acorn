@@ -139,7 +139,7 @@ class ConnectedComponents(TrackBuildingStage):
             os.path.join(
                 self.hparams["stage_dir"],
                 os.path.basename(output_dir) + "_tracks",
-                f"event{graph.event_id[0]}.txt",
+                f"event{graph.event_id}.txt",
             ),
             "w",
         ) as f:
@@ -149,7 +149,7 @@ class ConnectedComponents(TrackBuildingStage):
                     for t in tracks.values
                 )
             )
-        torch.save(graph, os.path.join(output_dir, f"event{graph.event_id[0]}.pyg"))
+        torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
 
     def build_tracks(self, dataset: GraphDataset, data_name: str):
         """

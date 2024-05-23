@@ -1,7 +1,7 @@
 stage: edge_classifier
 model: RecurrentInteractionGNN2
 input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/filtering
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn_v2
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn_v3
 project: CHEP2024_GNN # Used in logging
 accelerator: gpu
 devices: 1
@@ -22,10 +22,10 @@ weighting:
   - weight: 1.
     conditions:
       y: False
-  - weight: 0.
+  - weight: 1.
     conditions:
       y: True
-  - weight: 1.
+  - weight: 2.
     conditions:
       y: True
       pt: [1000, .inf]

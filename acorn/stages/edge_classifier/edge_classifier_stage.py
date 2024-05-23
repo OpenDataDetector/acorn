@@ -216,7 +216,8 @@ class EdgeClassifierStage(LightningModule):
                 [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
             ).float()
         )
-        output = self(batch.input_node_features, batch.edge_index, input_edge_features)
+        input_node_features = self._get_input_data(batch)
+        output = self(input_node_features, batch.edge_index, input_edge_features)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         self.log(
@@ -310,7 +311,8 @@ class EdgeClassifierStage(LightningModule):
                 [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
             ).float()
         )
-        output = self(batch.input_node_features, batch.edge_index, input_edge_features)
+        input_node_features = self._get_input_data(batch)
+        output = self(input_node_features, batch.edge_index, input_edge_features)
         loss, pos_loss, neg_loss = self.loss_function(output, batch)
 
         scores = torch.sigmoid(output)
@@ -560,6 +562,23 @@ class EdgeClassifierStage(LightningModule):
 
         event.target_mask = passing_tracks
 
+    def _get_input_data(self, event):
+        input_node_features = torch.stack(
+            [event[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
+        if len(input_node_features) == 9:
+            # Same features on the 3 channels in the STRIP ENDCAP
+            mask = torch.logical_or(event.region == 2, event.region == 6).reshape(-1)
+            input_node_features[mask] = torch.cat(
+                [
+                    input_node_features[mask, 0:4],
+                    input_node_features[mask, 0:4],
+                    input_node_features[mask, 0:4],
+                ],
+                dim=1,
+            )
+        return input_node_features
+
 
 class GraphDataset(Dataset):
     """
@@ -618,7 +637,6 @@ class GraphDataset(Dataset):
         """
         event = self.apply_hard_cuts(event)
         event = self.construct_weighting(event)
-        event = self.get_input_data(event)
         event = self.handle_edge_list(event)
         event = self.scale_features(event)
         if self.hparams.get("edge_features") is not None:
@@ -787,23 +805,6 @@ class GraphDataset(Dataset):
         y_node = torch.zeros(event.z.size(0))
         y_node[event.track_edges.view(-1)] = 1
         event.y_node = y_node
-        return event
-
-    def get_input_data(self, event):
-        event.input_node_features = torch.stack(
-            [event[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
-        if len(event.input_node_features) == 9:
-            # Same features on the 3 channels in the STRIP ENDCAP
-            mask = torch.logical_or(event.region == 2, event.region == 6).reshape(-1)
-            event.input_node_features[mask] = torch.cat(
-                [
-                    event.input_node_features[mask, 0:4],
-                    event.input_node_features[mask, 0:4],
-                    event.input_node_features[mask, 0:4],
-                ],
-                dim=1,
-            )
         return event
 
 

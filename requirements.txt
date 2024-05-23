@@ -21,3 +21,8 @@ cugraph-cu12
 xrootd
 fsspec-xrootd
 pre-commit
+fire
+pre-commit
+onnxruntime
+onnx
+MonkeyType
