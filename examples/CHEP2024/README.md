@@ -4,3 +4,5 @@
 ```bash
 sbatch scripts/submit_training.sh metric_learning_train.yaml --checkpoint_resume_dir /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v1 --load_only_model_parameters True
 ```
+
+Next is to train the Filtering stage.
