@@ -13,8 +13,7 @@
 # limitations under the License.
 
 import networkx as nx
-
-# import cugraph as cnx
+import nx_cugraph as nxcg
 from torch_geometric.utils import to_networkx
 from functools import partial
 import torch
@@ -52,7 +51,7 @@ def filter_graph(graph, score_name, threshold):
         (u, v) for u, v, e in G.edges(data=True) if e[score_name] <= threshold
     ]
     G.remove_edges_from(list_fake_edges)
-
+    #nxcg_G = nxcg.from_networkx(G) 
     # self.log.debug(f"Number of isolated hits = {nx.number_of_isolates(G)}")
     G.remove_nodes_from(list(nx.isolates(G)))
 
@@ -67,9 +66,12 @@ def topological_sort_graph(G):
     H = nx.DiGraph()
     # Add nodes w/o any features attached
     # maybe this is not needed given line 48?
+    
+    #print(nx.cycle_basis(G.to_undirected()))
     H.add_nodes_from(nx.topological_sort(G))
 
     # put it after the add nodes
+    #print(G.edges(data=False))
     H.add_edges_from(G.edges(data=True))
     sorted_nodes = []
 
@@ -92,6 +94,7 @@ def get_simple_path(G):
     (ie without any branching)
     """
     list_tracks_singlePath = []
+    #nxcg_G = nxcg.from_networkx(G)  
     L_connectedComponent = sorted(nx.weakly_connected_components(G))
     for i in range(len(L_connectedComponent)):
         singlePath = True

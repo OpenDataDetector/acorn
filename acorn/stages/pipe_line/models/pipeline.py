@@ -23,6 +23,11 @@ from acorn.stages.track_building.models import cc_and_walk_utils
 
 from acorn.utils import handle_edge_features
 
+import torch._dynamo
+torch._dynamo.config.suppress_errors = True
+
+torch.set_float32_matmul_precision('high')
+
 pd.set_option("display.float_format", "{:10.4f}".format)
 
 # Set PYTORCH_CUDA_ALLOC_CONF environment variable
@@ -335,8 +340,8 @@ class PipeLine(PipeLineStage):
             query=embedding,
             database=embedding,
             indices=None,
-            r_max=0.115,
-            k_max=250,
+            r_max=model.hparams["r_infer"], #0.1,
+            k_max=model.hparams["k_infer"],  # 100,
             backend="FRNN",  # "PyGR",  #
         )
 
@@ -411,7 +416,7 @@ class PipeLine(PipeLineStage):
                 )
 
         batch.scores = torch.sigmoid(out)
-        model.hparams["edge_cut"] = 0.0026
+
         batch.edge_index = batch.edge_index[:, batch.scores > model.hparams["edge_cut"]]
         # print("Filter:", batch.edge_index.size())
         if self.device == "cuda":
@@ -472,9 +477,6 @@ class PipeLine(PipeLineStage):
                     batch.scores = torch.sigmoid(model(batch))
             else:
                 batch.scores = torch.sigmoid(model(batch))
-
-        # model.hparams["edge_cut"]=.5
-        # batch.edge_index = batch.edge_index[:, batch.scores > model.hparams["edge_cut"]]
 
         if self.device == "cuda":
             ender_gnn.record()

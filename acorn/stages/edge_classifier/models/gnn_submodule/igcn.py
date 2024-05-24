@@ -119,7 +119,7 @@ class InteractionConv2(InteractionConv):
             flow=flow,
             node_dim=node_dim,
             decomposed_layers=decomposed_layers,
-            **kwargs
+            # **kwargs
         )
 
         self.node_network = make_mlp(

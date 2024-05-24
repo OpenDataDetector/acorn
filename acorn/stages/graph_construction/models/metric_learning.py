@@ -303,6 +303,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             return self(input_data)
 
         included_hits = training_edges.unique().long()
+        self = torch.compile(self, dynamic=True)
         embedding_inplace[included_hits] = self(input_data[included_hits])
 
     def loss_function(
