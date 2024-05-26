@@ -30,6 +30,7 @@ from acorn.utils import (
     load_datafiles_in_dir,
     handle_hard_node_cuts,
     handle_weighting,
+    get_optimizers,
 )
 from acorn.utils.version_utils import get_pyg_data_keys
 
@@ -104,36 +105,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         ]
 
     def configure_optimizers(self):
-        optimizer = [
-            torch.optim.AdamW(
-                self.parameters(),
-                lr=(self.hparams["lr"]),
-                betas=(0.9, 0.95),
-                eps=1e-05,
-                amsgrad=True,
-            )
-        ]
-        scheduler = [
-            # {
-            #     "scheduler": torch.optim.lr_scheduler.StepLR(
-            #         optimizer[0],
-            #         step_size=self.hparams["patience"],
-            #         gamma=self.hparams["factor"],
-            #     ),
-            #     "interval": "epoch",
-            #     "frequency": 1,
-            # }
-            {
-                "scheduler": torch.optim.lr_scheduler.CosineAnnealingLR(
-                    optimizer[0],
-                    T_max=self.trainer.estimated_stepping_batches,
-                    eta_min=self.hparams["min_lr"],
-                ),
-                "interval": "step",
-                "frequency": 10,
-            }
-        ]
-        return optimizer, scheduler
+        return get_optimizers(self.parameters(), self.hparams)
 
     def on_train_start(self):
         self.trainer.strategy.optimizers = [

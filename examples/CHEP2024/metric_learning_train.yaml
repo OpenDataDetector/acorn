@@ -2,15 +2,15 @@
 stage: graph_construction
 model: MetricLearning
 input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/feature_store
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v1
 project: CHEP2024_MetricLearning # Used in logging
 accelerator: gpu
-devices: 4
+devices: 1
 nodes: 1
 
 # Dataset parameters
 # data_split: [7785, 2, 2]
-data_split: [1000, 4, 4]
+data_split: [2000, 4, 4]
 
 # Truth and weighting parameters. The syntax is as follows:
   # Single value: track[key] == value
@@ -58,6 +58,7 @@ lr: 0.0001
 min_lr: 0.0000001
 factor: 0.7
 patience: 10
-max_epochs: 100
+max_epochs: 1000
 metric_to_monitor: f1
 metric_mode: max
+scheduler: CosineAnnealingWarmRestarts
