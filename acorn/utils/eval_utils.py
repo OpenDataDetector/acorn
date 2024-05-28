@@ -157,7 +157,7 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
         target_eta.append(event.eta[event.track_edges[0, event.target_mask]])
 
         # get all edges passing edge cut
-        if "scores" in event.keys:
+        if "scores" in event.keys():
             pred.append((event.scores >= config["score_cut"]).cpu())
         else:
             pred.append(event.y.cpu())
@@ -294,7 +294,7 @@ def graph_roc_curve(lightning_module, plot_config, config):
     for event in tqdm(dataset):
         event = event.to(lightning_module.device)
         # Need to apply score cut and remap the truth_map
-        if "weights" in event.keys:
+        if "weights" in event.keys():
             target_y = event.weights.bool() & event.y.bool()
             mask = event.weights > 0
         else:

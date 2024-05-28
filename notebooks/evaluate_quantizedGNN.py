@@ -4,13 +4,16 @@ import matplotlib.pyplot as plt
 import sklearn.metrics
 import torch
 
-from acorn.stages.edge_classifier import InteractionGNN2Quantized
+from acorn.stages import edge_classifier
+
+torch.set_float32_matmul_precision("high")
 
 
 def reset_angle(angles):
     angles[angles > torch.pi] = angles[angles > torch.pi] - 2 * torch.pi
     angles[angles < -torch.pi] = angles[angles < -torch.pi] + 2 * torch.pi
     return angles
+
 
 def handle_edge_features(event, edge_features):
     src, dst = event.edge_index
@@ -139,25 +142,44 @@ def plot_metrics(
         plt.savefig(outname)
 
 
-def evaluation(ckpt_fname, input_fname):
-    model = InteractionGNN2Quantized.load_from_checkpoint(ckpt_fname)
+def evaluation(model_name, ckpt_fname, input_fname, outname):
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = (
+        getattr(edge_classifier, model_name).load_from_checkpoint(ckpt_fname).to(device)
+    )
     model.eval()
 
-    data = torch.load(input_fname)
-    handle_edge_features(data, model.hparams.edge_features)
+    data = torch.load(input_fname).to(device)
+    truth = data.y.cpu().numpy()
     scale_features(data, model.hparams.node_features, model.hparams.node_scales)
-    
-    with torch.no_grad():
-        output = model(data).cpu().numpy()
+    handle_edge_features(data, model.hparams.edge_features)
 
-    plot_metrics(output, data.y, off_interactive=True, outname="metrics4quantizedGNN.png")
+    with torch.no_grad():
+        output = model(data)
+        output = torch.sigmoid(output).cpu().numpy()
+
+    print(f"total number of edges: {len(output):,}")
+    plot_metrics(output, truth, off_interactive=True, outname=outname)
 
 
 if __name__ == "__main__":
     from pathlib import Path
 
     base_dir = Path("/pscratch/sd/x/xju/ITk/ForFinalPaper/acorn-dev/notebooks")
-    ckpt_fname = base_dir / "full_25k.ckpt"
-    input_fname = base_dir / "event005008295_00.pyg"
 
-    evaluation(ckpt_fname, input_fname)
+    full_model_config = {
+        "model_name": "InteractionGNN2",
+        "ckpt_fname": base_dir / "best_2M.ckpt",
+        "input_fname": base_dir / "event005008295_00.pyg",
+        "outname": "metrics4quantizedGNN_2M.png",
+    }
+
+    quantized_model_config = {
+        "model_name": "InteractionGNN2Quantized",
+        "ckpt_fname": base_dir / "full_25k.ckpt",
+        "input_fname": base_dir / "event005008295_00.pyg",
+        "outname": "metrics4quantizedGNN_25k.png",
+    }
+
+    evaluation(**full_model_config)
+    evaluation(**quantized_model_config)

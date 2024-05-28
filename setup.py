@@ -15,10 +15,10 @@ dependencies = [
     "seaborn",
     "pyyaml",
     "click",
-    "pytorch-lightning===1.8.6",
+    "pytorch-lightning",
     "pytest",
     "pytest-cov",
-    "torch-geometric==2.2.0",
+    "torch-geometric",
     "uproot",
     "class-resolver",
 ]
@@ -28,7 +28,7 @@ setup(
     version="0.0.1",
     description="A common framework for GNN4ITK",
     author="GNN4ITK Team",
-    install_requires=dependencies,
+    # install_requires=dependencies,
     packages=find_packages(include=["acorn", "acorn.*"]),
     entry_points={
         "console_scripts": [
