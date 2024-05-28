@@ -186,10 +186,21 @@ def evaluation(model_name, ckpt_fname, input_fname, outname, precision="medium")
     plot_metrics(output, truth, off_interactive=True, outname=outname + ".png")
     out_textfile = outname + ".txt"
     with open(out_textfile, "w") as f:
+        # add torch info
+        f.write(f"torch: {torch.__version__}\n")
+        f.write(f"torch cuda: {torch.cuda.is_available()}\n")
+        f.write(f"torch cuda device count: {torch.cuda.device_count()}\n")
+        f.write(f"torch distributed: {torch.distributed.is_available()}\n")
+        arch_list = ",".join(torch.cuda.get_arch_list())
+        f.write(f"torch is compiled with cuda arch: {arch_list}\n\n")
+
         # add cuda device info
         unit_scale = 1024 * 1024 * 1024
         if device.type == "cuda":
             f.write(f"cuda device: {torch.cuda.get_device_name()}\n")
+            f.write(
+                f"cuda device compute capability: {torch.cuda.get_device_capability(0)}\n"
+            )
             f.write(
                 f"cuda device memory: {torch.cuda.get_device_properties(0).total_memory / unit_scale:.2f} GB\n"
             )
@@ -197,19 +208,23 @@ def evaluation(model_name, ckpt_fname, input_fname, outname, precision="medium")
                 f"cuda maximum memory allocated: {torch.cuda.max_memory_allocated() / unit_scale:.2f} GB\n"
             )
             f.write(
-                f"cuda maximum memory cached: {torch.cuda.max_memory_cached() / unit_scale:.2f} GB\n"
-            )
-            f.write(
                 f"cuda maximum memory reserved: {torch.cuda.max_memory_reserved() / unit_scale:.2f} GB\n"
             )
-        f.write(f"elapsed time: {elapsed:.6f} s\n")
-        f.write(f"copy time: {copy_time:.6f} s\n")
-        f.write(f"total number of edges: {len(output):,}\n")
-        f.write(f"model_name: {model_name}\n")
-        f.write(f"\t total_params: {total_params:,}\n")
-        f.write(f"ckpt_fname: {ckpt_fname}\n")
+            f.write(
+                f"cuda average power draw: {torch.cuda.power_draw() / 1000:.4f} W\n"
+            )
+            f.write(f"cuda temperature: {torch.cuda.temperature()} C\n")
+            f.write(f"cuda clock rate: {torch.cuda.clock_rate():.0f} MHz\n")
+
+        f.write(f"\nckpt_fname: {ckpt_fname}\n")
         f.write(f"input_fname: {input_fname}\n")
         f.write(f"outname: {outname}\n")
+
+        f.write(f"\nmodel_name: {model_name}\n")
+        f.write(f"\t total_params: {total_params:,}\n")
+        f.write(f"\t total number of edges: {len(output):,}\n")
+        f.write(f"elapsed time: {elapsed:.6f} s\n")
+        f.write(f"copy time: {copy_time:.6f} s\n")
         f.write(f"precision: {precision}\n")
 
 
