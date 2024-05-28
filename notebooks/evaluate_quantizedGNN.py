@@ -216,7 +216,7 @@ def evaluation(model_name, ckpt_fname, input_fname, outname, precision="medium")
 if __name__ == "__main__":
     from pathlib import Path
 
-    base_dir = Path("/pscratch/sd/x/xju/ITk/ForFinalPaper/acorn-dev/notebooks")
+    base_dir = Path(".")
 
     full_model_config = {
         "model_name": "InteractionGNN2",
