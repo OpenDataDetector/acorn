@@ -3,10 +3,9 @@
 import matplotlib.pyplot as plt
 import sklearn.metrics
 import torch
+import time
 
 from acorn.stages import edge_classifier
-
-torch.set_float32_matmul_precision("high")
 
 
 def reset_angle(angles):
@@ -142,24 +141,59 @@ def plot_metrics(
         plt.savefig(outname)
 
 
-def evaluation(model_name, ckpt_fname, input_fname, outname):
+def evaluation(model_name, ckpt_fname, input_fname, outname, precision="medium"):
+    torch.set_float32_matmul_precision(precision)
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = (
         getattr(edge_classifier, model_name).load_from_checkpoint(ckpt_fname).to(device)
     )
     model.eval()
 
+    # get number of trainable parameters
+    total_params = sum(p.numel() for p in model.parameters())
+
     data = torch.load(input_fname).to(device)
     truth = data.y.cpu().numpy()
     scale_features(data, model.hparams.node_features, model.hparams.node_scales)
     handle_edge_features(data, model.hparams.edge_features)
 
+    start = time.time()
     with torch.no_grad():
         output = model(data)
         output = torch.sigmoid(output).cpu().numpy()
-
+        if device.type == "cuda":
+            torch.cuda.synchronize()
+    elapsed = time.time() - start
+    print(f"elapsed time: {elapsed:.2f} s")
     print(f"total number of edges: {len(output):,}")
-    plot_metrics(output, truth, off_interactive=True, outname=outname)
+    plot_metrics(output, truth, off_interactive=True, outname=outname + ".png")
+    out_textfile = outname + ".txt"
+    with open(out_textfile, "w") as f:
+        # add cuda device info
+        unit_scale = 1024 * 1024 * 1024
+        if device.type == "cuda":
+            f.write(f"cuda device: {torch.cuda.get_device_name()}\n")
+            f.write(
+                f"cuda device memory: {torch.cuda.get_device_properties(0).total_memory / unit_scale:.2f} GB\n"
+            )
+            f.write(
+                f"cuda maximum memory allocated: {torch.cuda.max_memory_allocated() / unit_scale:.2f} GB\n"
+            )
+            f.write(
+                f"cuda maximum memory cached: {torch.cuda.max_memory_cached() / unit_scale:.2f} GB\n"
+            )
+            f.write(
+                f"cuda maximum memory reserved: {torch.cuda.max_memory_reserved() / unit_scale:.2f} GB\n"
+            )
+        f.write(f"elapsed time: {elapsed:.2f} s\n")
+        f.write(f"total number of edges: {len(output):,}\n")
+        f.write(f"model_name: {model_name}\n")
+        f.write(f"\t total_params: {total_params:,}\n")
+        f.write(f"ckpt_fname: {ckpt_fname}\n")
+        f.write(f"input_fname: {input_fname}\n")
+        f.write(f"outname: {outname}\n")
+        f.write(f"precision: {precision}\n")
 
 
 if __name__ == "__main__":
@@ -171,14 +205,16 @@ if __name__ == "__main__":
         "model_name": "InteractionGNN2",
         "ckpt_fname": base_dir / "best_2M.ckpt",
         "input_fname": base_dir / "event005008295_00.pyg",
-        "outname": "metrics4quantizedGNN_2M.png",
+        "outname": "metrics4quantizedGNN_2M",
+        "precision": "medium",
     }
 
     quantized_model_config = {
         "model_name": "InteractionGNN2Quantized",
         "ckpt_fname": base_dir / "full_25k.ckpt",
         "input_fname": base_dir / "event005008295_00.pyg",
-        "outname": "metrics4quantizedGNN_25k.png",
+        "outname": "metrics4quantizedGNN_25k",
+        "precision": "medium",
     }
 
     evaluation(**full_model_config)

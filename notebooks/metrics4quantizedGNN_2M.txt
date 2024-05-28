@@ -1,0 +1,13 @@
+cuda device: NVIDIA A100-PCIE-40GB
+cuda device memory: 39.39 GB
+cuda maximum memory allocated: 10.12 GB
+cuda maximum memory cached: 15.18 GB
+cuda maximum memory reserved: 15.18 GB
+elapsed time: 0.64 s
+total number of edges: 1,379,810
+model_name: InteractionGNN2
+	 total_params: 1,975,937
+ckpt_fname: /pscratch/sd/x/xju/ITk/ForFinalPaper/acorn-dev/notebooks/best_2M.ckpt
+input_fname: /pscratch/sd/x/xju/ITk/ForFinalPaper/acorn-dev/notebooks/event005008295_00.pyg
+outname: metrics4quantizedGNN_2M
+precision: medium
