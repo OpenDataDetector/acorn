@@ -158,14 +158,30 @@ def evaluation(model_name, ckpt_fname, input_fname, outname, precision="medium")
     scale_features(data, model.hparams.node_features, model.hparams.node_scales)
     handle_edge_features(data, model.hparams.edge_features)
 
-    start = time.time()
     with torch.no_grad():
-        output = model(data)
-        output = torch.sigmoid(output).cpu().numpy()
+        # run the model a few times to warm up.
+        idx = 0
+        while idx < 5:
+            output = model(data)
+            output = torch.sigmoid(output)
+            idx += 1
         if device.type == "cuda":
             torch.cuda.synchronize()
-    elapsed = time.time() - start
-    print(f"elapsed time: {elapsed:.2f} s")
+
+        # now time the model
+        start = time.time()
+        output = model(data)
+        output = torch.sigmoid(output)
+        if device.type == "cuda":
+            torch.cuda.synchronize()
+
+    model_end = time.time()
+    output = output.cpu().numpy()
+    copy_end = time.time()
+    elapsed = copy_end - start
+    copy_time = copy_end - model_end
+    print(f"GNN time: {elapsed:.6f} s")
+    print(f"copy time: {copy_time:.6f} s")
     print(f"total number of edges: {len(output):,}")
     plot_metrics(output, truth, off_interactive=True, outname=outname + ".png")
     out_textfile = outname + ".txt"
@@ -186,7 +202,8 @@ def evaluation(model_name, ckpt_fname, input_fname, outname, precision="medium")
             f.write(
                 f"cuda maximum memory reserved: {torch.cuda.max_memory_reserved() / unit_scale:.2f} GB\n"
             )
-        f.write(f"elapsed time: {elapsed:.2f} s\n")
+        f.write(f"elapsed time: {elapsed:.6f} s\n")
+        f.write(f"copy time: {copy_time:.6f} s\n")
         f.write(f"total number of edges: {len(output):,}\n")
         f.write(f"model_name: {model_name}\n")
         f.write(f"\t total_params: {total_params:,}\n")

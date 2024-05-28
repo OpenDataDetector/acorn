@@ -1,9 +1,10 @@
-cuda device: NVIDIA A100-PCIE-40GB
+cuda device: NVIDIA A100-SXM4-40GB
 cuda device memory: 39.39 GB
-cuda maximum memory allocated: 10.12 GB
+cuda maximum memory allocated: 10.13 GB
 cuda maximum memory cached: 15.18 GB
 cuda maximum memory reserved: 15.18 GB
-elapsed time: 0.59 s
+elapsed time: 0.441758 s
+copy time: 0.001193 s
 total number of edges: 1,379,810
 model_name: InteractionGNN2Quantized
 	 total_params: 280,197
