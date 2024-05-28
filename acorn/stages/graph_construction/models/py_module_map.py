@@ -64,6 +64,13 @@ class PyModuleMap(GraphConstructionStage):
 
         self.threshold_factor_rms = self.hparams.get("threshold_factor_rms", -1)
 
+        if self.threshold_factor_rms < 0:
+            self.log.info("Using module map with min/max selection")
+        else:
+            self.log.info(
+                f"Using module map with mean +/- {self.threshold_factor_rms}*rms selection"
+            )
+
     def to(self, device):
         return self
 
@@ -113,6 +120,13 @@ class PyModuleMap(GraphConstructionStage):
                     "Unsupported rms factor option with module map in csv, please use a root file."
                 )
 
+            self.MM = pd.read_csv(
+                self.hparams["module_map_path"],
+                names=names,
+                header=None,
+                delim_whitespace=True,
+            )
+
         else:
             raise ValueError(
                 "Unsupported module map file extension, should be .root, .txt or .csv"
@@ -152,6 +166,12 @@ class PyModuleMap(GraphConstructionStage):
         hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
 
         hits = self.get_hit_features(hits)
+        # print("*** DEBUG ***")
+        # print(hits.dtypes)
+        # print(self.MM_1.dtypes)
+        # print(self.MM_2.dtypes)
+        # print(self.MM_triplet.dtypes)
+
         merged_hits_1 = hits.merge(
             self.MM_1, how="inner", left_on="mid", right_on="mid_2"
         ).to_pandas()  # .drop(columns="mid")
@@ -371,13 +391,19 @@ class PyModuleMap(GraphConstructionStage):
             features_triplet = ["diff_dydx", "diff_dzdr"]
 
             cols_1 = [f"{feat}_12_mean" for feat in features_doublet]
-            cols_1 = [f"{feat}_12_rms" for feat in features_doublet]
+            cols_1 += [f"{feat}_12_rms" for feat in features_doublet]
 
             cols_2 = [f"{feat}_23_mean" for feat in features_doublet]
-            cols_2 = [f"{feat}_23_rms" for feat in features_doublet]
+            cols_2 += [f"{feat}_23_rms" for feat in features_doublet]
 
             cols_3 = [f"{feat}_mean" for feat in features_triplet]
-            cols_3 = [f"{feat}_rms" for feat in features_triplet]
+            cols_3 += [f"{feat}_rms" for feat in features_triplet]
+
+            mids = ["mid_1", "mid_2", "mid_3"]
+
+            cols_1 += mids
+            cols_2 += mids
+            cols_3 += mids
 
         MM_ids_1 = self.MM[cols_1]
         MM_ids_2 = self.MM[cols_2]
@@ -427,15 +453,27 @@ class PyModuleMap(GraphConstructionStage):
 
         hits = hits[eta_mask]
 
-        # Delta phi
-        # ---------
+        # z0
+        # --
         delta_z = hits.z_2 - hits.z_1
         delta_r = hits.r_2 - hits.r_1
         z0 = hits.z_1 - (hits.r_1 * delta_z / delta_r)
 
-        r_z_mask = (z0 < hits[f"z0max_{suffix}"]) & (z0 > hits[f"z0min_{suffix}"])
+        if self.threshold_factor_rms < 0:
+            r_z_mask = (z0 < hits[f"z0max_{suffix}"]) & (z0 > hits[f"z0min_{suffix}"])
+        else:
+            z0[delta_r == 0] = 0
+            r_z_mask = get_threshold_factor_rms_mask(
+                z0,
+                hits[f"z0_{suffix}_mean"],
+                hits[f"z0_{suffix}_rms"],
+                self.threshold_factor_rms,
+            )
+
         hits = hits[r_z_mask]
 
+        # Delta phi
+        # ---------
         delta_phi = hits.phi_2 - hits.phi_1
         delta_phi = self.reset_angle(delta_phi)
 
@@ -465,10 +503,11 @@ class PyModuleMap(GraphConstructionStage):
                 phi_slope > hits[f"phiSlopemin_{suffix}"]
             )
         else:
+            phi_slope[delta_r == 0] = 0
             phi_slope_mask = get_threshold_factor_rms_mask(
                 phi_slope,
-                hits[f"dphi_{suffix}_mean"],
-                hits[f"dphi_{suffix}_rms"],
+                hits[f"phiSlope_{suffix}_mean"],
+                hits[f"phiSlope_{suffix}_rms"],
                 self.threshold_factor_rms,
             )
 
@@ -520,7 +559,7 @@ class PyModuleMap(GraphConstructionStage):
                 diff_dzdr,
                 triplet_edges.diff_dzdr_mean,
                 triplet_edges.diff_dzdr_rms,
-                self.rms_threshold_factor,
+                self.threshold_factor_rms,
             )
 
         triplet_edges = triplet_edges[dzdr_mask]
@@ -546,18 +585,20 @@ class PyModuleMap(GraphConstructionStage):
         return self.hparams["batch_size"] if "batch_size" in self.hparams else int(1e6)
 
 
-@staticmethod
 def get_threshold_factor_rms_mask(feature, feat_mean, feat_rms, rms_threshold_factor):
     """Compute a mask for a [ mean-n*rms , mean+n*rms ] interval of selection"""
 
     if rms_threshold_factor < 0:
         raise ValueError(
-            f"RMS threshold factor must be > 0 if you want to use this method, not {rms_threshold_factor}"
+            f"RMS threshold factor must be >= 0 if you want to use this method, not {rms_threshold_factor}"
         )
 
-    # rms_mask = (evt.feat1 > mm2.feat1_mean - mm2.feat1_rms*4)&(evt.feat1 < mm2.feat1_mean + mm2.feat1_rms*4)
     rms_mask = (feature > feat_mean - feat_rms * rms_threshold_factor) & (
         feature < feat_mean + feat_rms * rms_threshold_factor
     )
+
+    # rms_mask = (feature > feat_mean ) & (
+    #     feature < feat_rms
+    # )
 
     return rms_mask

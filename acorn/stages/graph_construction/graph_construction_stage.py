@@ -58,6 +58,7 @@ class GraphConstructionStage:
 
         self.trainset, self.valset, self.testset = None, None, None
         self.use_csv = False
+
         self.dataset_class = EventDataset
 
     def setup(self, stage="fit"):
@@ -71,8 +72,8 @@ class GraphConstructionStage:
         if stage in ["fit", "predict"]:
             self.load_data(self.hparams["input_dir"])
 
-        if not self.use_csv:
-            self.test_data()
+            if not self.use_csv:
+                self.test_data()
 
         elif stage == "test":
             self.load_data(self.hparams["stage_dir"])
