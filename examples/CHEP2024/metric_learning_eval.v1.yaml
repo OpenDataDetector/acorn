@@ -9,7 +9,7 @@ data_split: [0, 10, 0]
 
 # Evaluation parameters
 target_tracks:
-  pt: [1000., .inf]
+  pt: [100., .inf]
   nhits: [3., .inf]
   primary: True
   pdgId: [not_in, [11, -11]]

@@ -169,6 +169,7 @@ def plot_1d_histogram(
     if logx:
         ax.set_xscale("log")
     ax.set_ylim(ylim)
+    plt.grid()
     plt.tight_layout()
 
     return fig, ax

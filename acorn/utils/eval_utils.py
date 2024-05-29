@@ -60,12 +60,12 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
         or plot_config["pt_units"] not in {"MeV", "GeV"}
         else plot_config["pt_units"]
     )
-    pt_min, pt_max = 1_000, 50_000
+    pt_min, pt_max = 1_00, 50_000
     if pt_units == "GeV":
         all_pt /= 1000.0
         pt_min, pt_max = pt_min / 1000, pt_max / 1000
 
-    pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
+    pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 20)
     eta_bins = np.linspace(-4, 4)
 
     true_pt_hist, _ = np.histogram(all_pt, bins=pt_bins)
