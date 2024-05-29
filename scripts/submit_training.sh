@@ -9,7 +9,7 @@
 #SBATCH --mail-type=ALL
 #SBATCH --time=24:00:00
 #SBATCH --gpus-per-task=1
-#SBATCH --ntasks-per-node=4
+#SBATCH --ntasks-per-node=1
 #SBATCH -N 1
 #SBATCH -J ML
 #SBATCH --signal=SIGUSR1@120
