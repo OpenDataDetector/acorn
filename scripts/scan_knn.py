@@ -171,7 +171,7 @@ class KnnScanner:
     def find_max_neighbors(self, radius: float = 0.1) -> int:
         scan_results = self.scan_neighbors(50, 1000, 50, radius)
         idx = np.argmax(scan_results[:, 4])
-        return scan_results[idx, 1], scan_results[idx, 2]
+        return scan_results[idx, 1], scan_results[idx, 4]
 
 
 if __name__ == "__main__":
@@ -181,7 +181,7 @@ if __name__ == "__main__":
     scanner = KnnScanner(ckpt_path, num_evts)
 
     radius, efficiency = scanner.find_target_radius(0.995, num_neighbors=1000)
-    max_neighbor, _ = scanner.find_max_neighbors(radius=radius)
+    max_neighbor, num_edges = scanner.find_max_neighbors(radius=radius)
     print(
-        f"Optimal radius: {radius}, Max neighbors: {max_neighbor}, Efficiency: {efficiency}"
+        f"Optimal radius: {radius}, Max neighbors: {max_neighbor}, Efficiency: {efficiency}, Num edges: {num_edges}"
     )
