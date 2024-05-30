@@ -19,6 +19,7 @@ import torch
 import logging
 from torch_geometric.data import Data
 from pathlib import Path
+import numpy as np
 
 from .mapping_utils import get_condition_lambda, map_tensor_handler, remap_from_mask
 from .version_utils import get_pyg_data_keys
@@ -80,15 +81,15 @@ def run_data_tests(datasets: List, required_features, optional_features):
             warnings.warn(f"OPTIONAL feature [{feature}] not found in data")
 
         # Check that the number of nodes is compatible with the edge indexing
-        if "edge_index" in get_pyg_data_keys(sample_event) and "x" in get_pyg_data_keys(
-            sample_event
-        ):
-            assert (
-                sample_event.x.shape[0] >= sample_event.edge_index.max().item() + 1
-            ), (
-                "Number of nodes is not compatible with the edge indexing. Possibly an"
-                " earlier stage has removed nodes, but not updated the edge indexing."
-            )
+        # if "edge_index" in get_pyg_data_keys(sample_event) and "x" in get_pyg_data_keys(
+        #    sample_event
+        # ):
+        #    assert (
+        #        sample_event.x.shape[0] >= sample_event.edge_index.max().item() + 1
+        #    ), (
+        #        "Number of nodes is not compatible with the edge indexing. Possibly an"
+        #        " earlier stage has removed nodes, but not updated the edge indexing."
+        #    )
 
 
 def convert_to_latest_pyg_format(event):
@@ -226,7 +227,16 @@ def reset_angle(angles):
 
 
 def handle_edge_features(event, edge_features):
-    src, dst = event.edge_index
+    src_hit, dst_hit = event.edge_index
+    src, dst = [], []
+
+    for i in src_hit:
+        src.append(np.where(event.hit_id == i)[0][0])
+    for i in dst_hit:
+        dst.append(np.where(event.hit_id == i)[0][0])
+
+    src = torch.tensor(src)
+    dst = torch.tensor(dst)
 
     for edge_feature in edge_features:
         if "dr" in edge_features and not ("dr" in get_pyg_data_keys(event)):

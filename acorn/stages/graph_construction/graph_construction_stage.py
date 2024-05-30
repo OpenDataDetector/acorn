@@ -333,9 +333,13 @@ class EventDataset(Dataset):
 
         all_files = os.listdir(os.path.join(self.input_dir, self.data_name))
         all_files = [f for f in all_files if f.endswith(".csv") or f.endswith(".pyg")]
+        # print('All Files:',all_files)
         all_event_ids = sorted(
-            list({re.findall("[0-9]+", file)[-1] for file in all_files})
+            list({re.findall("[0-9]+", file)[0] for file in all_files})
         )
+        print("All Event IDs:", all_event_ids)
+
+        # print('Num Events:',self.num_events)
 
         if self.num_events is not None:
             all_event_ids = all_event_ids[: self.num_events]

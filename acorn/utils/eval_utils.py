@@ -29,8 +29,11 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
 
     dataset_name = config["dataset"]
     dataset = getattr(lightning_module, dataset_name)
+    print("dataset:", dataset, dataset_name)
 
     for event in tqdm(dataset):
+        print("Inside dataset for loop")
+        print("Starting Event", event.event_id)
         if isinstance(lightning_module, LightningModule):
             event = event.to(lightning_module.device)
         if "target_tracks" in config:
@@ -741,6 +744,7 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
         print("No track selection criteria found, accepting all tracks.")
 
     dataset_name = config["dataset"]
+    print("dataset_name:", dataset_name)
     dataset = getattr(lightning_module, dataset_name)
 
     for event in tqdm(dataset):
@@ -767,6 +771,7 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
         target_pt.append(event.pt[event.target_mask].cpu())
         target_eta.append(event.eta[event.track_edges[0, event.target_mask]])
 
+        print("event.keys:", event.keys)
         # get all edges passing edge cut
         if "scores" in event.keys:
             pred.append((event.scores >= config["score_cut"]).cpu())

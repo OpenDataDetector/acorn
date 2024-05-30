@@ -109,7 +109,11 @@ def uproot2pandaDF(branches: dict):
     """
     arrays = dict()
 
+    # print('==========================================')
+    # print('branches.items()',branches.items())
+
     for k, val in branches.items():
+        # print('k:',k,'val:',val)
         # sanity check
         if len(val) == 0:
             return None
@@ -121,9 +125,11 @@ def uproot2pandaDF(branches: dict):
                 0
             ].tolist()  # special case to deal with vector<vector<>>
         else:
+            # print('Inside else statement')
             arrays[translate_branch_name(k)] = np.asarray(
                 val[0]
             )  # val must have always length 1 (only one event)
+            # print('New Array:',arrays[translate_branch_name(k)])
 
     # Make the 'flat' panda data frame
     df = pd.DataFrame.from_dict(arrays)
