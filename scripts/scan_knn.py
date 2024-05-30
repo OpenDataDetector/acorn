@@ -62,9 +62,6 @@ def process_one_event(model, event, knn_num, knn_radius: float = 0.1):
     tot_truth = truth_map[event.target_mask].shape[0]
     tot_pred = pred_edges.shape[1]
 
-    print(
-        f"True Positive: {true_pos}, Total Truth: {tot_truth}, Total Predicted: {tot_pred}"
-    )
     return true_pos, tot_truth, tot_pred
 
 
@@ -109,13 +106,14 @@ class KnnScanner:
             num_evts = min(num_evts, len(self.dataset))
         self.num_evts = num_evts
 
-        self.postfix = f"evts={num_evts}"
-        self.output_dir = Path(ckpt_path).parent
+        ckpt_path = Path(ckpt_path)
+        self.postfix = f"evts={num_evts}-{ckpt_path.stem}"
+        self.output_dir = ckpt_path.parent
 
     def scan_radius(
         self,
         start_r: float = 0.1,
-        end_r: float = 0.5,
+        end_r: float = 0.2,
         step: float = 0.01,
         num_neighbors: int = 500,
     ) -> np.ndarray:
@@ -126,11 +124,13 @@ class KnnScanner:
             return np.load(scan_result_file)
 
         results = []
-        for radius in range(start_r, end_r, step):
+        for radius in np.arange(start_r, end_r, step):
             efficiency, purity, num_edges = scan_one_knn(
                 self.model, self.dataset, num_neighbors, radius, self.num_evts
             )
             results.append((radius, num_neighbors, efficiency, purity, num_edges))
+            if num_edges > 20e6:
+                break
 
         results = np.array(results)
         np.save(scan_result_file, results)
@@ -152,6 +152,8 @@ class KnnScanner:
                 self.model, self.dataset, num_neighbors, radius, self.num_evts
             )
             results.append((radius, num_neighbors, efficiency, purity, num_edges))
+            if num_edges > 20e6:
+                break
 
         results = np.array(results)
         np.save(scan_result_file, results)
@@ -162,12 +164,12 @@ class KnnScanner:
     ) -> float:
         scan_results = self.scan_radius(0.1, 0.5, 0.01, num_neighbors)
         idx = np.argmin(np.abs(scan_results[:, 2] - target_efficiency))
-        return scan_results[idx, 0]
+        return scan_results[idx, 0], scan_results[idx, 2]
 
     def find_max_neighbors(self, radius: float = 0.1) -> int:
         scan_results = self.scan_neighbors(50, 1000, 50, radius)
         idx = np.argmax(scan_results[:, 4])
-        return scan_results[idx, 1]
+        return scan_results[idx, 1], scan_results[idx, 2]
 
 
 if __name__ == "__main__":
@@ -176,6 +178,8 @@ if __name__ == "__main__":
     num_evts = 1
     scanner = KnnScanner(ckpt_path, num_evts)
 
-    radius = scanner.find_target_radius(0.995, num_neighbors=1000)
-    max_neighbor = scanner.find_max_neighbors(radius=radius)
-    print(f"Optimal radius: {radius}, Max neighbors: {max_neighbor}")
+    radius, efficiency = scanner.find_target_radius(0.995, num_neighbors=1000)
+    max_neighbor, _ = scanner.find_max_neighbors(radius=radius)
+    print(
+        f"Optimal radius: {radius}, Max neighbors: {max_neighbor}, Efficiency: {efficiency}"
+    )
