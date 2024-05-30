@@ -121,6 +121,7 @@ class KnnScanner:
             self.output_dir / f"scan_radius-{num_neighbors}-{self.postfix}.npy"
         )
         if Path(scan_result_file).exists():
+            print("Loading the scan result file from ", scan_result_file)
             return np.load(scan_result_file)
 
         results = []
@@ -143,6 +144,7 @@ class KnnScanner:
             self.output_dir / f"scan_neighbors-{radius}-{self.postfix}.npy"
         )
         if Path(scan_result_file).exists():
+            print("Loading the scan result file from ", scan_result_file)
             return np.load(scan_result_file)
 
         num_neighbors = start_n
