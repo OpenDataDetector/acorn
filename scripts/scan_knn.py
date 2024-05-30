@@ -5,12 +5,12 @@ This script calculates the efficiency and purity of the knn graph construction
 for targeted particles. 
 """
 
-from typing import List
+
+from pathlib import Path
 
 import numpy as np
 import torch
 import tqdm
-from pathlib import Path
 
 from acorn.stages.graph_construction.models.metric_learning import (
     GraphDataset,
@@ -25,7 +25,7 @@ def process_one_event(model, event, knn_num, knn_radius: float = 0.1):
     """Process one event and return the true positive edges, total true edges, and total predicted edges."""
 
     target_tracks = {
-        "pt": [1000, np.inf],
+        "pt": [1000.0, np.inf],
         "nhits": [3.0, np.inf],
         "primary": True,
         "pdgId": ["not_in", [11, -11]],
@@ -50,76 +50,132 @@ def process_one_event(model, event, knn_num, knn_radius: float = 0.1):
     )
 
     true_edges = event.track_edges.to(device)
-    pred_edges, truth = graph_intersection(
+    pred_edges, _, truth_map = graph_intersection(
         pred_edges,
         true_edges,
         return_y_pred=True,
-        return_truth_to_pred=False,
+        return_truth_to_pred=True,
         unique_pred=False,
     )
-    tot_truth = true_edges.shape[1].item()
-    tot_pred = pred_edges.shape[1].item()
-    true_pos = truth.sum().item()
+
+    true_pos = (truth_map[event.target_mask] >= 0).sum().item()
+    tot_truth = truth_map[event.target_mask].shape[0]
+    tot_pred = pred_edges.shape[1]
+
+    print(
+        f"True Positive: {true_pos}, Total Truth: {tot_truth}, Total Predicted: {tot_pred}"
+    )
     return true_pos, tot_truth, tot_pred
 
 
-def scan_one_knn(model, dataset, n_neighbor, num_evts, num_workers):
+def scan_one_knn(model, dataset, n_neighbor, radius, num_evts):
+    """Scan the knn parameters in graph construction.
+
+    Returns:
+        efficiency (float): The efficiency of the graph construction.
+        purity (float): The purity of the graph construction.
+        num_predicted_edges (int): The number of predicted edges.
+    """
     results = []
     for idx in tqdm.tqdm(range(num_evts)):
-        results.append(process_one_event(model, dataset[idx], n_neighbor))
+        results.append(process_one_event(model, dataset[idx], n_neighbor, radius))
 
     results = np.array(results).sum(axis=0)
     efficiency = results[0] / results[1]
     purity = results[0] / results[2]
-    return efficiency, purity
+    return efficiency, purity, results[2]
 
 
-def scan_knn(
-    ckpt_path: str, n_neighbors: List[int], num_workers: int = 10, num_evts: int = 10
-):
-    """Scan the knn parameters in graph construction.
+class KnnScanner:
+    def __init__(self, ckpt_path: str, num_evts: int = 10):
+        print(f"Loading the model from {ckpt_path}")
+        self.model = MetricLearning.load_from_checkpoint(ckpt_path)
+        self.model.eval()
 
-    Args:
-        config_name (str): The name of the configuration file.
-        n_neighbors (int): The number of neighbors to consider.
-        num_workers (int): The number of jobs to run in parallel.
-    """
-    print(f"Loading the model from {ckpt_path}")
-    model = MetricLearning.load_from_checkpoint(ckpt_path)
-    model.eval()
+        config = self.model.hparams
 
-    config = model.hparams
-
-    # Load the configuration file.
-    dataset = GraphDataset(
-        config.stage_dir, "valset", num_events=num_evts, stage="predict", hparams=config
-    )
-
-    if num_evts == -1:
-        num_evts = len(dataset)
-    else:
-        num_evts = min(num_evts, len(dataset))
-
-    perf_list = []
-    for n_neighbor in n_neighbors:
-        print(f"Scanning for {n_neighbor} neighbors")
-        efficiency, purity = scan_one_knn(
-            model, dataset, n_neighbor, num_evts, num_workers
+        # Load the configuration file.
+        self.dataset = GraphDataset(
+            config.stage_dir,
+            "valset",
+            num_events=num_evts,
+            stage="predict",
+            hparams=config,
         )
-        print(f"Efficiency: {efficiency:.2f}, Purity: {purity:.2f}")
-        perf_list.append((n_neighbor, efficiency, purity))
 
-    perf_list = np.array(perf_list)
-    np.save("perf_list.npy", perf_list)
+        if num_evts == -1:
+            num_evts = len(self.dataset)
+        else:
+            num_evts = min(num_evts, len(self.dataset))
+        self.num_evts = num_evts
+
+        self.postfix = f"evts={num_evts}"
+        self.output_dir = Path(ckpt_path).parent
+
+    def scan_radius(
+        self,
+        start_r: float = 0.1,
+        end_r: float = 0.5,
+        step: float = 0.01,
+        num_neighbors: int = 500,
+    ) -> np.ndarray:
+        scan_result_file = (
+            self.output_dir / f"scan_radius-{num_neighbors}-{self.postfix}.npy"
+        )
+        if Path(scan_result_file).exists():
+            return np.load(scan_result_file)
+
+        results = []
+        for radius in range(start_r, end_r, step):
+            efficiency, purity, num_edges = scan_one_knn(
+                self.model, self.dataset, num_neighbors, radius, self.num_evts
+            )
+            results.append((radius, num_neighbors, efficiency, purity, num_edges))
+
+        results = np.array(results)
+        np.save(scan_result_file, results)
+        return results
+
+    def scan_neighbors(
+        self, start_n: int = 50, end_n: int = 1000, step: int = 50, radius: float = 0.1
+    ) -> np.ndarray:
+        scan_result_file = (
+            self.output_dir / f"scan_neighbors-{radius}-{self.postfix}.npy"
+        )
+        if Path(scan_result_file).exists():
+            return np.load(scan_result_file)
+
+        num_neighbors = start_n
+        results = []
+        for num_neighbors in range(start_n, end_n, step):
+            efficiency, purity, num_edges = scan_one_knn(
+                self.model, self.dataset, num_neighbors, radius, self.num_evts
+            )
+            results.append((radius, num_neighbors, efficiency, purity, num_edges))
+
+        results = np.array(results)
+        np.save(scan_result_file, results)
+        return np.array(results)
+
+    def find_target_radius(
+        self, target_efficiency: float, num_neighbors: int = 500
+    ) -> float:
+        scan_results = self.scan_radius(0.1, 0.5, 0.01, num_neighbors)
+        idx = np.argmin(np.abs(scan_results[:, 2] - target_efficiency))
+        return scan_results[idx, 0]
+
+    def find_max_neighbors(self, radius: float = 0.1) -> int:
+        scan_results = self.scan_neighbors(50, 1000, 50, radius)
+        idx = np.argmax(scan_results[:, 4])
+        return scan_results[idx, 1]
 
 
 if __name__ == "__main__":
-    workdir = Path(
-        "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v1/artifacts"
-    )
-    ckpt_path = "best-26046884-f1=0.036644-epoch=22.ckpt"
-    num_workers = 10
-    num_evts = 10
-    scan_knn(
-        workdir / ckpt_path, [100, 200, 400, 600, 800, 1000], num_workers, num_evts
-    )
+    # ckpt_path = "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v1/artifacts/best-26046884-f1=0.036644-epoch=22.ckpt"
+    ckpt_path = "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2/artifacts/best-26050052-f1=0.004788-epoch=46.ckpt"
+    num_evts = 1
+    scanner = KnnScanner(ckpt_path, num_evts)
+
+    radius = scanner.find_target_radius(0.995, num_neighbors=1000)
+    max_neighbor = scanner.find_max_neighbors(radius=radius)
+    print(f"Optimal radius: {radius}, Max neighbors: {max_neighbor}")
