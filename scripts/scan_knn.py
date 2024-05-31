@@ -77,9 +77,10 @@ def scan_one_knn(model, dataset, n_neighbor, radius, num_evts):
     for idx in tqdm.tqdm(range(num_evts)):
         results.append(process_one_event(model, dataset[idx], n_neighbor, radius))
 
-    results = np.array(results).sum(axis=0)
-    efficiency = results[0] / results[1]
-    purity = results[0] / results[2]
+    results = np.array(results)
+    sum_results = results.sum(axis=0)
+    efficiency = sum_results[0] / sum_results[1]
+    purity = sum_results[0] / sum_results[2]
     return efficiency, purity, results[2].mean()
 
 
@@ -174,11 +175,9 @@ class KnnScanner:
         return scan_results[idx, 1], scan_results[idx, 4]
 
 
-if __name__ == "__main__":
-    # ckpt_path = "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v1/artifacts/best-26046884-f1=0.036644-epoch=22.ckpt"
-    # ckpt_path = "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2/artifacts/best-26050052-f1=0.004788-epoch=46.ckpt"
-    ckpt_path = "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2/artifacts/best-26050052-f1=0.005212-epoch=56.ckpt"
-    num_evts = 10
+def main(ckpt_path: str, num_evts: int = 10):
+    """Scan the KNN parameters to find the optimal radius and number of neighbors."""
+
     scanner = KnnScanner(ckpt_path, num_evts)
 
     radius, efficiency = scanner.find_target_radius(0.995, num_neighbors=1000)
@@ -186,3 +185,9 @@ if __name__ == "__main__":
     print(
         f"Optimal radius: {radius}, Max neighbors: {max_neighbor}, Efficiency: {efficiency}, Num edges: {num_edges:,}"
     )
+
+
+if __name__ == "__main__":
+    import fire
+
+    fire.Fire(main)
