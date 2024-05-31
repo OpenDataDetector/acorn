@@ -9,7 +9,7 @@ devices: 1
 nodes: 1
 
 # Dataset parameters
-# data_split: [7785, 2, 2]
+# data_split: [7785, 1000, 926]
 data_split: [2000, 4, 4]
 
 # Truth and weighting parameters. The syntax is as follows:

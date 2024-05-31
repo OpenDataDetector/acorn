@@ -80,7 +80,7 @@ def scan_one_knn(model, dataset, n_neighbor, radius, num_evts):
     results = np.array(results).sum(axis=0)
     efficiency = results[0] / results[1]
     purity = results[0] / results[2]
-    return efficiency, purity, results[2]
+    return efficiency, purity, results[2].mean()
 
 
 class KnnScanner:
@@ -176,12 +176,13 @@ class KnnScanner:
 
 if __name__ == "__main__":
     # ckpt_path = "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v1/artifacts/best-26046884-f1=0.036644-epoch=22.ckpt"
-    ckpt_path = "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2/artifacts/best-26050052-f1=0.004788-epoch=46.ckpt"
-    num_evts = 1
+    # ckpt_path = "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2/artifacts/best-26050052-f1=0.004788-epoch=46.ckpt"
+    ckpt_path = "/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2/artifacts/best-26050052-f1=0.005212-epoch=56.ckpt"
+    num_evts = 10
     scanner = KnnScanner(ckpt_path, num_evts)
 
     radius, efficiency = scanner.find_target_radius(0.995, num_neighbors=1000)
     max_neighbor, num_edges = scanner.find_max_neighbors(radius=radius)
     print(
-        f"Optimal radius: {radius}, Max neighbors: {max_neighbor}, Efficiency: {efficiency}, Num edges: {num_edges}"
+        f"Optimal radius: {radius}, Max neighbors: {max_neighbor}, Efficiency: {efficiency}, Num edges: {num_edges:,}"
     )

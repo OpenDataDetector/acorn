@@ -9,7 +9,7 @@ devices: 1
 nodes: 1
 
 # Dataset parameters
-data_split: [1, 10, 1]
+data_split: [7785, 1000, 926]
 
 # Model inference parameters
 r_infer: 0.1
