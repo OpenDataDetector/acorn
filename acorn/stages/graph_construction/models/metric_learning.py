@@ -457,6 +457,15 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         2. Build graph and save as batch.edge_index
         3. Run the truth calculation and save as batch.y and batch.truth_map
         """
+        # check if output file is already there.
+        if os.path.exists(
+            os.path.join(
+                self.hparams["stage_dir"],
+                self.predict_dataloader()[dataloader_idx].dataset.data_name,
+                f"event{batch.event_id}.pyg",
+            )
+        ) and not self.hparams.get("overwrite", True):
+            return
 
         knn_infer = (
             500 if "knn_infer" not in self.hparams else self.hparams["knn_infer"]

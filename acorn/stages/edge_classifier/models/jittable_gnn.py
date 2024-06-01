@@ -12,6 +12,7 @@ from ..edge_classifier_stage import EdgeClassifierStage
 
 class InteractionGNNParams:
     """handel GNN paramerters"""
+
     params: Dict[str, bool]
 
     def __init__(self, hparams):
@@ -120,6 +121,7 @@ class InteractionGNNParams:
         else:
             return self.forward_without_checkpoint(node_features, edge_index, edge_attr)
 
+
 class RecurrentInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
     """
     Interaction Network (L2IT version).
@@ -183,8 +185,8 @@ class RecurrentInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
     def forward_with_checkpoint(
         self,
         x: torch.Tensor,
-        edge_index: torch.Tensor, 
-        edge_attr: Optional[torch.Tensor] = None
+        edge_index: torch.Tensor,
+        edge_attr: Optional[torch.Tensor] = None,
     ):
         src, dst = edge_index
         x.requires_grad = True
@@ -199,8 +201,11 @@ class RecurrentInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
                 self.edge_encoder, edge_attr, use_reentrant=self.ckpting_reentrant
             )
         else:
-            e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1),
-                           use_reentrant=self.ckpting_reentrant)
+            e = checkpoint(
+                self.edge_encoder,
+                torch.cat([x[src], x[dst]], dim=-1),
+                use_reentrant=self.ckpting_reentrant,
+            )
 
         # memorize initial encodings for concatenate in the gnn loop if request
         if self.hparams["concat"]:
@@ -209,12 +214,23 @@ class RecurrentInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
         # Initialize outputs
         outputs = []
         # Loop over gnn layers
-        for i in range(self.n_graph_iters):
+        for _ in range(self.n_graph_iters):
             if self.hparams["concat"]:
-                x = checkpoint(self.concat, x, input_x, use_reentrant=self.ckpting_reentrant)
-                e = checkpoint(self.concat, e, input_e, use_reentrant=self.ckpting_reentrant)
+                x = checkpoint(
+                    self.concat, x, input_x, use_reentrant=self.ckpting_reentrant
+                )
+                e = checkpoint(
+                    self.concat, e, input_e, use_reentrant=self.ckpting_reentrant
+                )
 
-            x, e, out = checkpoint(self.recurrent_message_step, x, e, src, dst, use_reentrant=self.ckpting_reentrant)
+            x, e, out = checkpoint(
+                self.recurrent_message_step,
+                x,
+                e,
+                src,
+                dst,
+                use_reentrant=self.ckpting_reentrant,
+            )
             outputs.append(out)
 
         return outputs[-1].squeeze(-1)
@@ -227,11 +243,19 @@ class RecurrentInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
 
         dst_index = torch.unsqueeze(dst, 0).tile(e_updated.shape[1], 1)
         edge_messages_from_src = torch.scatter_add(
-            torch.zeros(e_updated.shape[1], x.shape[0], device=dst_index.device), 1, dst_index, e_updated.T).T
-        
+            torch.zeros(e_updated.shape[1], x.shape[0], device=dst_index.device),
+            1,
+            dst_index,
+            e_updated.T,
+        ).T
+
         src_index = torch.unsqueeze(src, 0).tile(e_updated.shape[1], 1)
         edge_messages_from_dst = torch.scatter_add(
-            torch.zeros(e_updated.shape[1], x.shape[0], device=src_index.device), 1, src_index, e_updated.T).T
+            torch.zeros(e_updated.shape[1], x.shape[0], device=src_index.device),
+            1,
+            src_index,
+            e_updated.T,
+        ).T
 
         if self.in_out_diff_agg:
             node_inputs = torch.cat(
@@ -244,11 +268,15 @@ class RecurrentInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
 
         x_updated = self.node_network(node_inputs)
 
-        return x_updated, e_updated, self.edge_output_transform(self.edge_decoder(e_updated))
+        return (
+            x_updated,
+            e_updated,
+            self.edge_output_transform(self.edge_decoder(e_updated)),
+        )
 
     def concat(self, x, y):
         return torch.cat([x, y], dim=-1)
-    
+
 
 class ChainedInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
     """
@@ -273,7 +301,7 @@ class ChainedInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
                     output_batch_norm=hparams["output_batch_norm"],
                     track_running_stats=hparams["track_running_stats"],
                 )
-                for i in range(hparams["n_graph_iters"])
+                for _ in range(hparams["n_graph_iters"])
             ]
         )
 
@@ -290,7 +318,7 @@ class ChainedInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
                     output_batch_norm=hparams["output_batch_norm"],
                     track_running_stats=hparams["track_running_stats"],
                 )
-                for i in range(hparams["n_graph_iters"])
+                for _ in range(hparams["n_graph_iters"])
             ]
         )
 
@@ -321,11 +349,19 @@ class ChainedInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
 
             dst_index = torch.unsqueeze(dst, 0).tile(e_updated.shape[1], 1)
             edge_messages_from_src = torch.scatter_add(
-                torch.zeros(e_updated.shape[1], x.shape[0], device=dst_index.device), 1, dst_index, e_updated.T).T
-            
+                torch.zeros(e_updated.shape[1], x.shape[0], device=dst_index.device),
+                1,
+                dst_index,
+                e_updated.T,
+            ).T
+
             src_index = torch.unsqueeze(src, 0).tile(e_updated.shape[1], 1)
             edge_messages_from_dst = torch.scatter_add(
-                torch.zeros(e_updated.shape[1], x.shape[0], device=src_index.device), 1, src_index, e_updated.T).T
+                torch.zeros(e_updated.shape[1], x.shape[0], device=src_index.device),
+                1,
+                src_index,
+                e_updated.T,
+            ).T
 
             if self.in_out_diff_agg:
                 node_inputs = torch.cat(
@@ -345,8 +381,8 @@ class ChainedInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
     def forward_with_checkpoint(
         self,
         x: torch.Tensor,
-        edge_index: torch.Tensor, 
-        edge_attr: Optional[torch.Tensor] = None
+        edge_index: torch.Tensor,
+        edge_attr: Optional[torch.Tensor] = None,
     ):
         src, dst = edge_index
         x.requires_grad = True
@@ -361,8 +397,11 @@ class ChainedInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
                 self.edge_encoder, edge_attr, use_reentrant=self.ckpting_reentrant
             )
         else:
-            e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1),
-                           use_reentrant=self.ckpting_reentrant)
+            e = checkpoint(
+                self.edge_encoder,
+                torch.cat([x[src], x[dst]], dim=-1),
+                use_reentrant=self.ckpting_reentrant,
+            )
 
         # memorize initial encodings for concatenate in the gnn loop if request
         if self.hparams["concat"]:
@@ -373,10 +412,22 @@ class ChainedInteractionGNN2(InteractionGNNParams, EdgeClassifierStage):
         # Loop over gnn layers
         for i in range(self.n_graph_iters):
             if self.hparams["concat"]:
-                x = checkpoint(self.concat, x, input_x, use_reentrant=self.ckpting_reentrant)
-                e = checkpoint(self.concat, e, input_e, use_reentrant=self.ckpting_reentrant)
+                x = checkpoint(
+                    self.concat, x, input_x, use_reentrant=self.ckpting_reentrant
+                )
+                e = checkpoint(
+                    self.concat, e, input_e, use_reentrant=self.ckpting_reentrant
+                )
 
-            x, e, out = checkpoint(self.message_step, x, e, src, dst, i, use_reentrant=self.ckpting_reentrant)
+            x, e, out = checkpoint(
+                self.message_step,
+                x,
+                e,
+                src,
+                dst,
+                i,
+                use_reentrant=self.ckpting_reentrant,
+            )
             outputs.append(out)
 
         return outputs[-1].squeeze(-1)
