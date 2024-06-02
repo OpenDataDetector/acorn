@@ -20,12 +20,6 @@ from pytorch_lightning import LightningModule
 from acorn import stages
 from acorn.core.core_utils import find_latest_checkpoint
 
-# from acorn.stages import (
-#     MetricLearning,
-#     RecurrentInteractionGNN2,
-#     ChainedInteractionGNN2,
-# )
-
 torch.use_deterministic_algorithms(True)
 
 
