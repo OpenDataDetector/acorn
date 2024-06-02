@@ -19,7 +19,12 @@ from pytorch_lightning import LightningModule
 
 from acorn import stages
 from acorn.core.core_utils import find_latest_checkpoint
-from acorn.stages import *  # noqa: F403
+
+# from acorn.stages import (
+#     MetricLearning,
+#     RecurrentInteractionGNN2,
+#     ChainedInteractionGNN2,
+# )
 
 torch.use_deterministic_algorithms(True)
 
@@ -27,7 +32,7 @@ torch.use_deterministic_algorithms(True)
 def model_save(
     stage_name: str,
     model_name: str,
-    checkpoint_path: str,
+    checkpoint_path: str | Path,
     output_path: str,
     tag_name: str | None = None,
 ):
@@ -36,11 +41,18 @@ def model_save(
         raise ValueError(f"Model {model_name} is not a LightningModule")
 
     # find the best checkpoint in the checkpoint path
-    checkpoint_path = find_latest_checkpoint(
-        checkpoint_path, templates=["best*.ckpt", "*.ckpt"]
-    )
-    if not checkpoint_path:
-        raise ValueError(f"No checkpoint found in {checkpoint_path}")
+    if isinstance(checkpoint_path, str):
+        checkpoint_path = Path(checkpoint_path)
+
+    if not checkpoint_path.exists():
+        raise FileNotFoundError(f"Checkpoint path {checkpoint_path} not found")
+
+    if checkpoint_path.is_dir():
+        checkpoint_path = find_latest_checkpoint(
+            checkpoint_path, templates=["best*.ckpt", "*.ckpt"]
+        )
+        if not checkpoint_path:
+            raise ValueError(f"No checkpoint found in {checkpoint_path}")
 
     # load the checkpoint
     print(f"Loading checkpoint from {checkpoint_path}")
@@ -99,7 +111,9 @@ def model_save(
             input_data,
             onnx_path,
             verbose=False,
-            input_names=["node_features"] if "MetricLearning" in model_name else ["node_features", "edge_list"],
+            input_names=["node_features"]
+            if "MetricLearning" in model_name
+            else ["node_features", "edge_list"],
             output_names=["output"],
         )
         print(f"Done saving model to {onnx_path}")
@@ -114,6 +128,9 @@ if __name__ == "__main__":
     parser.add_argument("config", type=str, help="configuration file")
     parser.add_argument("-o", "--output", type=str, help="Output path", default=".")
     parser.add_argument("--tag", type=str, default=None, help="version name")
+    parser.add_argument(
+        "-c", "--checkpoint", type=str, help="checkpoint path", default=None
+    )
     args = parser.parse_args()
 
     config_file = Path(args.config)
@@ -126,4 +143,6 @@ if __name__ == "__main__":
     stage = config["stage"]
     model = config["model"]
     checkpoint = Path(config["stage_dir"]) / "artifacts"
+    if args.checkpoint:
+        checkpoint = Path(args.checkpoint)
     model_save(stage, model, checkpoint, args.output, args.tag)

@@ -2,7 +2,7 @@
 """Scan the knn parameters in graph construction.
 
 This script calculates the efficiency and purity of the knn graph construction
-for targeted particles. 
+for targeted particles.
 """
 
 
@@ -175,12 +175,12 @@ class KnnScanner:
         return scan_results[idx, 1], scan_results[idx, 4]
 
 
-def main(ckpt_path: str, num_evts: int = 10):
+def main(ckpt_path: str, num_evts: int = 10, target_eff: float = 0.995):
     """Scan the KNN parameters to find the optimal radius and number of neighbors."""
 
     scanner = KnnScanner(ckpt_path, num_evts)
 
-    radius, efficiency = scanner.find_target_radius(0.995, num_neighbors=1000)
+    radius, efficiency = scanner.find_target_radius(target_eff, num_neighbors=1000)
     max_neighbor, num_edges = scanner.find_max_neighbors(radius=radius)
     print(
         f"Optimal radius: {radius}, Max neighbors: {max_neighbor}, Efficiency: {efficiency}, Num edges: {num_edges:,}"
