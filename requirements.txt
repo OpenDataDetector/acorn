@@ -28,3 +28,4 @@ onnx
 MonkeyType
 pulp==2.7
 snakemake==7.32.4  # need pulp < 2.8.0
+umap-learn
