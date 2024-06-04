@@ -458,13 +458,15 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         3. Run the truth calculation and save as batch.y and batch.truth_map
         """
         # check if output file is already there.
-        if os.path.exists(
-            os.path.join(
-                self.hparams["stage_dir"],
-                self.predict_dataloader()[dataloader_idx].dataset.data_name,
-                f"event{batch.event_id}.pyg",
-            )
-        ) and not self.hparams.get("overwrite", True):
+        event_id = (
+            batch.event_id[0] if isinstance(batch.event_id, list) else batch.event_id
+        )
+        outname = os.path.join(
+            self.hparams["stage_dir"],
+            self.predict_dataloader()[dataloader_idx].dataset.data_name,
+            f"event{event_id}.pyg",
+        )
+        if os.path.exists(outname) and not self.hparams.get("overwrite", True):
             return
 
         knn_infer = (
@@ -479,20 +481,10 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         dataset.unscale_features(batch)
         datatype = dataset.data_name
 
-        self.save_graph(batch, datatype)
-
-    def save_graph(self, event, datatype):
-        event.config.append(self.hparams)
+        batch.config.append(self.hparams)
         os.makedirs(os.path.join(self.hparams["stage_dir"], datatype), exist_ok=True)
 
-        # event.event_id might be of format [event_id] in which case convert to str
-        event_id = (
-            event.event_id[0] if isinstance(event.event_id, list) else event.event_id
-        )
-        torch.save(
-            event.cpu(),
-            os.path.join(self.hparams["stage_dir"], datatype, f"event{event_id}.pyg"),
-        )
+        torch.save(batch.cpu(), outname)
 
     def remove_duplicate_edges(self, event):
         """
