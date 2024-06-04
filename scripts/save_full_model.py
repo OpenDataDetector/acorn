@@ -68,8 +68,15 @@ def model_save(
 
     if "MetricLearning" in model_name:
         input_data = (node_features,)
+        input_names = ["node_features"]
+        dynamic_axes = {"node_features": {0: "num_spacepoints"}}
     else:
         input_data = (node_features, edge_list)
+        input_names = ["node_features", "edge_list"]
+        dynamic_axes = {
+            "node_features": {0: "num_spacepoints"},
+            "edge_list": {1: "num_edges"},
+        }
 
     output = model(*input_data)
     torch_script_path = (
@@ -105,10 +112,9 @@ def model_save(
             input_data,
             onnx_path,
             verbose=False,
-            input_names=["node_features"]
-            if "MetricLearning" in model_name
-            else ["node_features", "edge_list"],
+            input_names=input_names,
             output_names=["output"],
+            dynamic_axes=dynamic_axes,
         )
         print(f"Done saving model to {onnx_path}")
     except Exception as e:
