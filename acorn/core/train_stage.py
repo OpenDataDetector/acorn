@@ -82,7 +82,7 @@ def train(
     load_only_model_parameters=False,
 ):
     # load config
-    with open(config_file, "r") as f:
+    with open(config_file) as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
 
     # allows to use wandb.ai sweep functionality
@@ -134,11 +134,16 @@ def lightning_train(
         checkpoint_path=checkpoint_path,
         checkpoint_resume_dir=checkpoint_resume_dir,
     )
+    import torch
+
+    compiled_stage_module = (
+        torch.compile(stage_module) if config.get("compile", False) else stage_module
+    )
     trainer = get_trainer(config, default_root_dir)
     if load_only_model_parameters:
-        trainer.fit(stage_module, ckpt_path=checkpoint)
+        trainer.fit(compiled_stage_module, ckpt_path=checkpoint)
     else:
-        trainer.fit(stage_module)
+        trainer.fit(compiled_stage_module)
 
 
 if __name__ == "__main__":

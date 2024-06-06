@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH -A m3443
-#SBATCH -C gpu&hbm80g
+#SBATCH -C gpu
 #SBATCH -q regular
 #SBATCH -c 32
 #SBATCH --gpu-bind=none

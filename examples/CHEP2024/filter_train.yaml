@@ -1,7 +1,7 @@
 stage: edge_classifier
 model: PermutationInvariantFilter
-input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/metric_learning_v2
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/filtering_v2v1
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/filtering_v2v1
 project: CHEP2024__Filter # Used in logging
 accelerator: gpu
 devices: 4
@@ -53,7 +53,7 @@ ratio: 5
 lr: 0.0001
 factor: 0.8
 patience: 1
-max_epochs: 100
+max_epochs: 1000
 metric_to_monitor: auc
 metric_mode: max
 scheduler: CosineAnnealingWarmRestarts

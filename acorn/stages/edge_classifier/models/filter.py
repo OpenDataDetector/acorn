@@ -329,7 +329,7 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
         }
 
 
-class PermutationInvariantFilter(EdgeClassifierStage, FilterMixin):
+class PermutationInvariantFilter(FilterMixin, EdgeClassifierStage):
     """
     An edge classifier that is permutation invariant.
     """
@@ -359,7 +359,7 @@ class PermutationInvariantFilter(EdgeClassifierStage, FilterMixin):
             hidden_activation=hparams["hidden_activation"],
         )
         self.decoder = make_mlp(
-            hparams["hidden"] + num_node_features   ,
+            hparams["hidden"] + num_node_features,
             [hparams["hidden"], 1],
             layer_norm=True,
             batch_norm=False,
@@ -383,7 +383,9 @@ class PermutationInvariantFilter(EdgeClassifierStage, FilterMixin):
         node_features = batch.input_node_features
         if self.hparams["ratio"] not in [0, None]:
             with torch.no_grad():
-                no_grad_output = self.memory_robust_eval(node_features, batch.edge_index)
+                no_grad_output = self.memory_robust_eval(
+                    node_features, batch.edge_index
+                )
                 batch = self.subsample(
                     batch, torch.sigmoid(no_grad_output), self.hparams["ratio"]
                 )
@@ -398,7 +400,6 @@ class PermutationInvariantFilter(EdgeClassifierStage, FilterMixin):
         self.log("train_neg_loss", neg_loss, on_step=False, on_epoch=True, batch_size=1)
 
         return loss
-    
 
     def shared_evaluation(self, batch, batch_idx):
         node_features = batch.input_node_features
@@ -447,8 +448,6 @@ class PermutationInvariantFilter(EdgeClassifierStage, FilterMixin):
 
         outputs = []
         for subset in torch.tensor_split(edge_index, n, dim=1):
-            outputs.append(
-                self(x, subset).squeeze(-1)
-            )
+            outputs.append(self(x, subset).squeeze(-1))
 
         return torch.cat(outputs)
