@@ -19,12 +19,12 @@ def main(
     input_dir, outname: str = "eVn", edge_name: str = "edge_index", max_evts: int = -1
 ):
     input_dir = Path(input_dir)
-    all_files = input_dir.glob("*.pyg")
-
+    all_files = list(input_dir.glob("*.pyg"))
+    tot_files = len(all_files)
     if max_evts > 0 and max_evts < len(all_files):
         all_files = all_files[:max_evts]
 
-    print("Total {} files and {} used".format(len(all_files), max_evts))
+    print(f"Total {tot_files} files and {len(all_files)} used")
 
     datatype = input_dir.stem
     stage_name = input_dir.parent.name
