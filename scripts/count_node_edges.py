@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
 import torch
+import tqdm
 
 sns.set_theme(style="ticks")
 
@@ -32,7 +33,7 @@ def main(
     n_nodes = []
     n_edges = []
 
-    for filename in all_files:
+    for filename in tqdm.tqdm(all_files):
         dd = torch.load(filename, map_location="cpu")
         n_nodes.append(dd["x"].shape[0])
         n_edges.append(dd[edge_name].shape[1])
