@@ -5,6 +5,8 @@ and counts spacepoints (i.e. nodes) and edges in each event and plots
 a scatter distribution of nodes and edges.
 """
 
+from functools import partial
+from multiprocessing import Pool
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -16,8 +18,17 @@ import tqdm
 sns.set_theme(style="ticks")
 
 
+def get_graph_size(filename, edge_name: str = "edge_index"):
+    dd = torch.load(filename, map_location="cpu")
+    return dd["x"].shape[0], dd[edge_name].shape[1]
+
+
 def main(
-    input_dir, outname: str = "eVn", edge_name: str = "edge_index", max_evts: int = -1
+    input_dir,
+    outname: str = "eVn",
+    edge_name: str = "edge_index",
+    max_evts: int = -1,
+    num_workers: int = 1,
 ):
     input_dir = Path(input_dir)
     all_files = list(input_dir.glob("*.pyg"))
@@ -26,6 +37,7 @@ def main(
         all_files = all_files[:max_evts]
 
     print(f"Total {tot_files} files and {len(all_files)} used")
+    print(f"Using {num_workers} workers to process the files.")
 
     datatype = input_dir.stem
     stage_name = input_dir.parent.name
@@ -33,10 +45,14 @@ def main(
     n_nodes = []
     n_edges = []
 
-    for filename in tqdm.tqdm(all_files):
-        dd = torch.load(filename, map_location="cpu")
-        n_nodes.append(dd["x"].shape[0])
-        n_edges.append(dd[edge_name].shape[1])
+    # multiprocessing and tqdm
+    with Pool(num_workers) as p:
+        get_graph_size_partial = partial(get_graph_size, edge_name=edge_name)
+        for n_node, n_edge in tqdm.tqdm(
+            p.imap_unordered(get_graph_size_partial, all_files), total=len(all_files)
+        ):
+            n_nodes.append(n_node)
+            n_edges.append(n_edge)
 
     n_nodes = np.array(n_nodes)
     n_edges = np.array(n_edges)
