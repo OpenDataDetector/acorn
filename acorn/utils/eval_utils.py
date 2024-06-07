@@ -41,9 +41,9 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
 
         event = event.cpu()
         all_y_truth.append((event.truth_map[event.target_mask] >= 0).cpu())
-        all_pt.append((event.pt[event.target_mask].cpu()))
+        all_pt.append(event.pt[event.target_mask].cpu())
 
-        all_eta.append((event.eta[event.track_edges[:, event.target_mask][0]].cpu()))
+        all_eta.append(event.eta[event.track_edges[:, event.target_mask][0]].cpu())
         graph_size.append(event.edge_index.size(1))
         node_size.append(event.x.size(0))
 
@@ -115,7 +115,7 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
             + "\n"
             + f"Evaluated on {dataset.len()} events in {dataset_name}"
             + "\n"
-            + f"Node size: {np.mean(node_size):.2e} $\pm$ {np.std(node_size):.2e}",
+            + rf"Node size: {np.mean(node_size):.2e} $\pm$ {np.std(node_size):.2e}",
         )
         fig.savefig(os.path.join(config["stage_dir"], filename))
 
@@ -173,7 +173,7 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
         else:
             pred.append(event.y.cpu())
         # get a boolean array answer the question is this target edge in input graph
-        graph_truth.append((event.graph_truth_map[event.target_mask] > -1))
+        graph_truth.append(event.graph_truth_map[event.target_mask] > -1)
 
     # concat all target pt and eta
     target_pt = torch.cat(target_pt).cpu().numpy()
@@ -788,7 +788,7 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
         else:
             pred.append(event.y.cpu())
         # get a boolean array answer the question is this target edge in input graph
-        graph_truth.append((event.graph_truth_map[event.target_mask] > -1))
+        graph_truth.append(event.graph_truth_map[event.target_mask] > -1)
 
         # scale r and z
         event.r /= 1000
@@ -1042,3 +1042,47 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
         fig.savefig(save_dir)
         print(f"Finish plotting. Find the plot at {save_dir}")
         plt.close()
+
+
+def get_graph_size(event):
+    return event.x.shape[0], event.edge_index.shape[1]
+
+
+def plot_graph_size(lightning_module, plot_config, config):
+    """Plot the number of nodes vs the number of edges in the graph.
+
+    Args:
+        lightning_module (_type_): lightning module from which to draw evaluation
+        plot_config (_type_): Plot config, must contain
+            'filename': A TEMPLATE FOR FILENAME
+        config (_type_): Usual config from lightning module and evaluation config
+    """
+    from multiprocessing import Pool
+    import seaborn as sns
+
+    dataset = getattr(lightning_module, config["dataset"])
+    num_workers = config.get("num_workers", 10)
+    if isinstance(num_workers, list):
+        num_workers = num_workers[0]
+
+    n_nodes = []
+    n_edges = []
+    with Pool(num_workers) as p:
+        for n_node, n_edge in tqdm(
+            p.imap_unordered(get_graph_size, dataset), total=len(dataset)
+        ):
+            n_nodes.append(n_node)
+            n_edges.append(n_edge)
+
+    n_nodes = np.array(n_nodes)
+    n_edges = np.array(n_edges)
+    _, _ = plt.subplots(1, 1, figsize=(6, 5), constrained_layout=True)
+    pp = sns.jointplot(x=n_nodes, y=n_edges, kind="hex", color="#4CB391")
+    pp.set_axis_labels("number of nodes", "number of edges")
+    save_dir = os.path.join(
+        config["stage_dir"],
+        f"{plot_config.get('filename', 'edges_vs_nodes')}.png",
+    )
+    pp.savefig(save_dir)
+    print(f"Finish plotting. Find the plot at {save_dir}")
+    plt.close()

@@ -24,8 +24,9 @@ mkdir -p logs
 
 # Debugging flags (optional)
 export NCCL_DEBUG=INFO
+export NCCL_DEBUG_SUBSYS=ALL
+export TORCH_DISTRIBUTED_DEBUG=INFO
 export PYTHONFAULTHANDLER=1
-
 export SLURM_CPU_BIND="cores"
 
 # On your cluster you might need this:

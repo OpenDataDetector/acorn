@@ -9,6 +9,9 @@ sbatch scripts/submit_training.sh metric_learning_train.v2.yaml --checkpoint_res
 cd scripts && ./scan_knn.py /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2/hpc_ckpt_4.ckpt
 sbatch scripts/submit_infer.sh metric_learning_train.v2.yaml
 
+
+sbatch scripts/submit_training_filter.sh filter_train.yaml --checkpoint_resume_dir /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/filtering_v2v1 --load_only_model_parameters True
+
 ```
 
 Did a KNN scan with `/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2/hpc_ckpt_4.ckpt` checkpoint file and got the following results:

@@ -329,7 +329,7 @@ class GNNFilter(EdgeClassifierStage, FilterMixin):
         }
 
 
-class PermutationInvariantFilter(FilterMixin, EdgeClassifierStage):
+class PermutationInvariantFilter(EdgeClassifierStage, FilterMixin):
     """
     An edge classifier that is permutation invariant.
     """
@@ -380,17 +380,17 @@ class PermutationInvariantFilter(FilterMixin, EdgeClassifierStage):
         return self.decoder(summed_info).squeeze(-1)
 
     def training_step(self, batch, batch_idx):
-        node_features = batch.input_node_features
+        input_node_features = self._get_input_data(batch)
         if self.hparams["ratio"] not in [0, None]:
             with torch.no_grad():
                 no_grad_output = self.memory_robust_eval(
-                    node_features, batch.edge_index
+                    input_node_features, batch.edge_index
                 )
                 batch = self.subsample(
                     batch, torch.sigmoid(no_grad_output), self.hparams["ratio"]
                 )
 
-        output = self(node_features, batch.edge_index)
+        output = self(input_node_features, batch.edge_index)
         loss, pos_loss, neg_loss = self.loss_function(
             output, batch, self.hparams.get("loss_balance")
         )
@@ -402,7 +402,7 @@ class PermutationInvariantFilter(FilterMixin, EdgeClassifierStage):
         return loss
 
     def shared_evaluation(self, batch, batch_idx):
-        node_features = batch.input_node_features
+        node_features = self._get_input_data(batch)
         output = self.memory_robust_eval(node_features, batch.edge_index)
         loss, pos_loss, neg_loss = self.loss_function(
             output, batch, self.hparams.get("loss_balance")
