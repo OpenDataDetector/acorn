@@ -10,8 +10,7 @@ nodes: 1
 
 # Dataset parameters
 # data_split: [7785, 1000, 926]
-data_split: [4000, 100, 20]
-# data_split: [1, 20, 1]
+data_split: [7785, 100, 20]
 
 # Model inference parameters
 r_infer: 0.11

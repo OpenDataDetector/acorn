@@ -22,3 +22,6 @@ plots:
   graph_construction_efficiency:
     title: Metric Learning Edge-wise Efficiency
     pt_units: MeV
+
+  plot_graph_size:
+    title: Metric Learning Graph Size
