@@ -1,12 +1,15 @@
-from atlasify import atlasify
 import os
-from matplotlib import pyplot as plt
+from functools import partial
+from multiprocessing import Pool
+
 import numpy as np
+import torch
+import yaml
+from atlasify import atlasify
+from matplotlib import pyplot as plt
 from pytorch_lightning import LightningModule
 from sklearn.metrics import auc, roc_curve
-import torch
 from tqdm import tqdm
-import yaml
 
 from acorn.stages.track_building.utils import rearrange_by_distance
 from acorn.utils.plotting_utils import (
@@ -1044,8 +1047,12 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
         plt.close()
 
 
-def get_graph_size(event):
-    return event.x.shape[0], event.edge_index.shape[1]
+def get_graph_size(event, score_cut: float = 0.5):
+    if "scores" in get_pyg_data_keys(event) and score_cut > 0:
+        edges = event.edge_index[:, event.scores >= score_cut].shape[1]
+    else:
+        edges = event.edge_index.shape[1]
+    return event.x.shape[0], edges
 
 
 def plot_graph_size(lightning_module, plot_config, config):
@@ -1057,7 +1064,6 @@ def plot_graph_size(lightning_module, plot_config, config):
             'filename': A TEMPLATE FOR FILENAME
         config (_type_): Usual config from lightning module and evaluation config
     """
-    from multiprocessing import Pool
     import seaborn as sns
 
     dataset = getattr(lightning_module, config["dataset"])
@@ -1067,9 +1073,13 @@ def plot_graph_size(lightning_module, plot_config, config):
 
     n_nodes = []
     n_edges = []
+    score_cut = plot_config.get("score_cut", -1)
+    if score_cut > 0:
+        print(f"Applying score cut: {score_cut}")
+    get_graph_size_fn = partial(get_graph_size, score_cut=score_cut)
     with Pool(num_workers) as p:
         for n_node, n_edge in tqdm(
-            p.imap_unordered(get_graph_size, dataset), total=len(dataset)
+            p.imap_unordered(get_graph_size_fn, dataset), total=len(dataset)
         ):
             n_nodes.append(n_node)
             n_edges.append(n_edge)
