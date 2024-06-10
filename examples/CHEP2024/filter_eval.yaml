@@ -24,11 +24,11 @@ hard_cuts:
 
 # Plotting parameters
 plots:
-  # graph_scoring_efficiency:
-  #   title: Filter Edge-wise Efficiency
-  #   pt_units: GeV
-  # graph_roc_curve:
-  #   title: Filter ROC curve
+  graph_scoring_efficiency:
+    title: Filter Edge-wise Efficiency
+    pt_units: GeV
+  graph_roc_curve:
+    title: Filter ROC curve
   plot_graph_size:
     title: Metric Learning Graph Size
     score_cut: 0.2
