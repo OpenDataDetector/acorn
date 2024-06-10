@@ -316,7 +316,7 @@ class EventReader:
                     available_coords = [
                         coord
                         for coord in required_coords
-                        if f"{cluster_prefix}{coord}{cluster_postfix}" in hits.columns
+                        if f"cluster_{coord}_{i}" in hits.columns
                     ]
                     if len(available_coords) != len(required_coords):
                         raise ValueError(
