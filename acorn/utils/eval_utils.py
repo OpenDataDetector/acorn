@@ -1067,9 +1067,11 @@ def plot_graph_size(lightning_module, plot_config, config):
     import seaborn as sns
 
     dataset = getattr(lightning_module, config["dataset"])
-    num_workers = config.get("num_workers", 10)
+    num_workers = config.get("num_workers", 6)
     if isinstance(num_workers, list):
         num_workers = num_workers[0]
+    if num_workers < 1:
+        num_workers = 6
 
     n_nodes = []
     n_edges = []

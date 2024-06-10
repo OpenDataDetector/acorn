@@ -18,9 +18,13 @@ import tqdm
 sns.set_theme(style="ticks")
 
 
-def get_graph_size(filename, edge_name: str = "edge_index"):
+def get_graph_size(filename, edge_name: str = "edge_index", score_cut: float = -1):
     dd = torch.load(filename, map_location="cpu")
-    return dd["x"].shape[0], dd[edge_name].shape[1]
+    if "scores" in dd.keys() and score_cut > 0:
+        edges = dd["edge_index"][:, dd["scores"] > score_cut].shape[1]
+    else:
+        edges = dd[edge_name].shape[1]
+    return dd["x"].shape[0], edges
 
 
 def main(
@@ -29,6 +33,7 @@ def main(
     edge_name: str = "edge_index",
     max_evts: int = -1,
     num_workers: int = 1,
+    score_cut: float = -1,
 ):
     input_dir = Path(input_dir)
     all_files = list(input_dir.glob("*.pyg"))
@@ -38,6 +43,7 @@ def main(
 
     print(f"Total {tot_files} files and {len(all_files)} used")
     print(f"Using {num_workers} workers to process the files.")
+    print(f"Applying score cut {score_cut} to get edges.")
 
     datatype = input_dir.stem
     stage_name = input_dir.parent.name
@@ -47,7 +53,9 @@ def main(
 
     # multiprocessing and tqdm
     with Pool(num_workers) as p:
-        get_graph_size_partial = partial(get_graph_size, edge_name=edge_name)
+        get_graph_size_partial = partial(
+            get_graph_size, edge_name=edge_name, score_cut=score_cut
+        )
         for n_node, n_edge in tqdm.tqdm(
             p.imap_unordered(get_graph_size_partial, all_files), total=len(all_files)
         ):
