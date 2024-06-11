@@ -1,15 +1,15 @@
 stage: edge_classifier
 model: ChainedInteractionGNN2
-input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/filtering
-stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data/gnn
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/filtering_v2v1
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/gnn_v2v1v1
 project: CHEP2024_GNN # Used in logging
 accelerator: gpu
-devices: 1
+devices: 4
 nodes: 1
 num_workers: [0, 0, 0]
 
 # Dataset parameters
-data_split: [10, 2, 2]
+data_split: [7785, 100, 20]
 dataset_class: GraphDataset
 undirected: False
 
@@ -21,9 +21,15 @@ undirected: False
 weighting:
   - weight: 1.
     conditions:
+      y: False
+  - weight: 0.
+    conditions:
       y: True
-      pt: [1000, .inf]
-      nhits: [3, .inf]
+  - weight: 2.
+    conditions:
+      y: True
+      pt: [1000., .inf]
+      nhits: [3., .inf]
       primary: True
       pdgId: [not_in, [11, -11]]
 
@@ -34,6 +40,7 @@ hard_cuts:
 
 # Model parameters
 edge_cut: 0.5
+input_cut: 0.2
 node_features: [r, phi, z, cluster_x_1, cluster_y_1, cluster_z_1, charge_count_1, count_1, loc_eta_1, loc_phi_1, glob_eta_1, glob_phi_1, localDir0_1, localDir1_1, localDir2_1]
 node_scales: [300, 3.15, 3000, 300, 300, 3000, 30, 20, -2, 1.5, 2, 3.15, 1, 1, 1]
 
@@ -47,8 +54,8 @@ n_graph_iters: 8
 concat: True
 
 in_out_diff_agg: True
-n_node_net_layers: 3
-n_edge_net_layers: 3
+n_node_net_layers: 4
+n_edge_net_layers: 4
 n_edge_decoder_layers: 3
 edge_net_recurrent: False
 node_net_recurrent: False
@@ -63,11 +70,11 @@ ckpting_reentrant: False
 
 # Training parameters
 warmup: 10
-lr: 0.005
+lr: 0.0001
 factor: 0.8
 patience: 10
 max_epochs: 1000
-min_lr: 0.000005
+min_lr: 0.000001
 scheduler: CosineAnnealingWarmRestarts
 loss_balance: "equal"
 metric_to_monitor: auc
