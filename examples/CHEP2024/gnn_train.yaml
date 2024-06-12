@@ -79,3 +79,4 @@ scheduler: CosineAnnealingWarmRestarts
 loss_balance: "equal"
 metric_to_monitor: auc
 metric_mode: max
+save_top_k: -1

@@ -20,7 +20,7 @@ sbatch scripts/submit_infer.sh filter_infer.yaml
 
 
 ## GNN Training
-sbatch scripts/submit_training_gnn.sh gnn_train.yaml
+sbatch scripts/submit_training_gnn.sh gnn_train.yaml --checkpoint_resume_dir /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/gnn_v2v1v1 --load_only_model_parameters True
 ```
 
 Did a KNN scan with `/pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/metric_learning_v2/hpc_ckpt_4.ckpt` checkpoint file and got the following results:

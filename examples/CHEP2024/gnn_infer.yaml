@@ -1,0 +1,17 @@
+stage: edge_classifier
+model: ChainedInteractionGNN2
+input_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/filtering_v2v1
+stage_dir: /pscratch/sd/x/xju/ITk/ForFinalPaper/CHEP2024_data_noCuts/gnn_v2v1v1
+project: CHEP2024_GNN # Used in logging
+accelerator: gpu
+devices: 1
+nodes: 1
+# Dataset parameters
+data_split: [1, 20, 1]
+dataset_class: GraphDataset
+undirected: False
+
+hard_cuts:
+  region: [in, [1, 3, 5]]
+
+input_cut: 0.2

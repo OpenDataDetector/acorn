@@ -9,11 +9,11 @@ devices: 1
 nodes: 1
 
 # Dataset parameters
-data_split: [1, 10, 1]
+data_split: [1, 20, 1]
 
 # Model inference parameters
 r_infer: 0.1
-knn_infer: 1000
+knn_infer: 300
 
 
 hard_cuts:
