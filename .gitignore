@@ -18,3 +18,5 @@
 *dist*
 run/
 *local*
+**.ipynb_checkpoints**
+build/
