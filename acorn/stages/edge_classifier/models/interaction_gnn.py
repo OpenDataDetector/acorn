@@ -16,7 +16,7 @@ from functools import partial
 import warnings
 import torch
 import torch.nn as nn
-from torch.utils.checkpoint import checkpoint
+# from torch.utils.checkpoint import checkpoint
 from torch_scatter import scatter_add, scatter_mean
 from torch_geometric.nn import aggr
 
@@ -32,6 +32,9 @@ from .gnn_submodule.igcn import InteractionConv, InteractionConv2
 from .gnn_submodule.decoder import HeteroEdgeDecoder
 from itertools import product, combinations_with_replacement
 
+
+def checkpoint(f, *args, **kwargs):
+    return f(*args, **kwargs)
 
 class InteractionGNN(EdgeClassifierStage):
 
@@ -550,29 +553,31 @@ class InteractionGNN2(EdgeClassifierStage):
             scatter_add if self.hparams.get("aggr", "sum") == "sum" else scatter_mean
         )
 
-    def forward(self, batch):
-        x = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
+    def forward(self, x, edge_index, edge_attr):
+        # x = torch.stack(
+        #     [batch[feature] for feature in self.hparams["node_features"]], dim=-1
+        # ).float()
+        #
+        # # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
+        # mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
+        # x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
+        # # print(x[:, 8:12])
+        #
+        # if "edge_features" in self.hparams and len(self.hparams) != 0:
+        #     edge_attr = torch.stack(
+        #         [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
+        #     ).float()
+        # else:
+        #     edge_attr = None
 
-        # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
-        mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
-        x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
-        # print(x[:, 8:12])
-
-        if "edge_features" in self.hparams and len(self.hparams) != 0:
-            edge_attr = torch.stack(
-                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
-            ).float()
-        else:
-            edge_attr = None
-
-        x.requires_grad = True
-        if edge_attr is not None:
-            edge_attr.requires_grad = True
+        # x.requires_grad = True
+        # if edge_attr is not None:
+        #     edge_attr.requires_grad = True
 
         # Get src and dst
-        src, dst = batch.edge_index
+        # src, dst = edge_index
+        src = edge_index[0]
+        dst = edge_index[1]
 
         # Encode nodes and edges features into latent spaces
         if self.hparams["checkpointing"]:
