@@ -553,29 +553,125 @@ class InteractionGNN2(EdgeClassifierStage):
             scatter_add if self.hparams.get("aggr", "sum") == "sum" else scatter_mean
         )
 
-    def forward(self, x, edge_index, edge_attr):
-        # x = torch.stack(
-        #     [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        # ).float()
-        #
-        # # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
-        # mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
-        # x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
-        # # print(x[:, 8:12])
-        #
-        # if "edge_features" in self.hparams and len(self.hparams) != 0:
-        #     edge_attr = torch.stack(
-        #         [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
-        #     ).float()
-        # else:
-        #     edge_attr = None
+    def forward(self, batch):
+        x = torch.stack(
+            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
+        ).float()
 
-        # x.requires_grad = True
-        # if edge_attr is not None:
-        #     edge_attr.requires_grad = True
+        # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
+        mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
+        x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
+        # print(x[:, 8:12])
+
+        if "edge_features" in self.hparams and len(self.hparams) != 0:
+            edge_attr = torch.stack(
+                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
+            ).float()
+        else:
+            edge_attr = None
+
+        x.requires_grad = True
+        if edge_attr is not None:
+            edge_attr.requires_grad = True
 
         # Get src and dst
-        # src, dst = edge_index
+        src, dst = batch.edge_index
+
+        # Encode nodes and edges features into latent spaces
+        if self.hparams["checkpointing"]:
+            x = checkpoint(self.node_encoder, x)
+            if edge_attr is not None:
+                e = checkpoint(self.edge_encoder, edge_attr)
+            else:
+                e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
+        else:
+            x = self.node_encoder(x)
+            if edge_attr is not None:
+                e = self.edge_encoder(edge_attr)
+            else:
+                e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
+        # Apply dropout
+        # x = self.dropout(x)
+        # e = self.dropout(e)
+
+        # memorize initial encodings for concatenate in the gnn loop if request
+        if self.hparams["concat"]:
+            input_x = x
+            input_e = e
+        # Initialize outputs
+        outputs = []
+        # Loop over gnn layers
+        for i in range(self.hparams["n_graph_iters"]):
+            if self.hparams["checkpointing"]:
+                if self.hparams["concat"]:
+                    x = checkpoint(self.concat, x, input_x)
+                    e = checkpoint(self.concat, e, input_e)
+                if (
+                    self.hparams["node_net_recurrent"]
+                    and self.hparams["edge_net_recurrent"]
+                ):
+                    x, e, out = checkpoint(self.message_step, x, e, src, dst)
+                else:
+                    x, e, out = checkpoint(self.message_step, x, e, src, dst, i)
+            else:
+                if self.hparams["concat"]:
+                    x = torch.cat([x, input_x], dim=-1)
+                    e = torch.cat([e, input_e], dim=-1)
+                if (
+                    self.hparams["node_net_recurrent"]
+                    and self.hparams["edge_net_recurrent"]
+                ):
+                    x, e, out = self.message_step(x, e, src, dst)
+                else:
+                    x, e, out = self.message_step(x, e, src, dst, i)
+            outputs.append(out)
+        return outputs[-1].squeeze(-1)
+
+
+    def message_step(self, x, e, src, dst, i=None):
+        edge_inputs = torch.cat([e, x[src], x[dst]], dim=-1)  # order dst src x ?
+        if self.hparams["edge_net_recurrent"]:
+            e_updated = self.edge_network(edge_inputs)
+        else:
+            e_updated = self.edge_network[i](edge_inputs)
+        # Update nodes
+        edge_messages_from_src = self.aggr_function(
+            e_updated, dst, dim=0, dim_size=x.shape[0]
+        )
+        edge_messages_from_dst = self.aggr_function(
+            e_updated, src, dim=0, dim_size=x.shape[0]
+        )
+        if self.hparams["in_out_diff_agg"]:
+            node_inputs = torch.cat(
+                [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
+            )  # to check : the order dst src  x ?
+        else:
+            # add message from src and dst ?? # edge_messages = edge_messages_from_src + edge_messages_from_dst
+            edge_messages = edge_messages_from_src + edge_messages_from_dst
+            node_inputs = torch.cat([edge_messages, x], dim=-1)
+        # x_updated = self.dropout(self.node_network[i](node_inputs))
+        if self.hparams["node_net_recurrent"]:
+            x_updated = self.node_network(node_inputs)
+        else:
+            x_updated = self.node_network[i](node_inputs)
+
+        return (
+            x_updated,
+            e_updated,
+            self.edge_output_transform(self.edge_decoder(e_updated)),
+        )
+
+    def concat(self, x, y):
+        return torch.cat([x, y], dim=-1)
+
+
+class JitableInteractionGNN2(InteractionGNN2):
+    def __init__(self, hparams):
+        super().__init__(hparams)
+
+
+    def forward(self, x, edge_index, edge_attr = None):
+        # Get src and dst
         src = edge_index[0]
         dst = edge_index[1]
 
@@ -629,41 +725,6 @@ class InteractionGNN2(EdgeClassifierStage):
             outputs.append(out)
         return outputs[-1].squeeze(-1)
 
-    def message_step(self, x, e, src, dst, i=None):
-        edge_inputs = torch.cat([e, x[src], x[dst]], dim=-1)  # order dst src x ?
-        if self.hparams["edge_net_recurrent"]:
-            e_updated = self.edge_network(edge_inputs)
-        else:
-            e_updated = self.edge_network[i](edge_inputs)
-        # Update nodes
-        edge_messages_from_src = self.aggr_function(
-            e_updated, dst, dim=0, dim_size=x.shape[0]
-        )
-        edge_messages_from_dst = self.aggr_function(
-            e_updated, src, dim=0, dim_size=x.shape[0]
-        )
-        if self.hparams["in_out_diff_agg"]:
-            node_inputs = torch.cat(
-                [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
-            )  # to check : the order dst src  x ?
-        else:
-            # add message from src and dst ?? # edge_messages = edge_messages_from_src + edge_messages_from_dst
-            edge_messages = edge_messages_from_src + edge_messages_from_dst
-            node_inputs = torch.cat([edge_messages, x], dim=-1)
-        # x_updated = self.dropout(self.node_network[i](node_inputs))
-        if self.hparams["node_net_recurrent"]:
-            x_updated = self.node_network(node_inputs)
-        else:
-            x_updated = self.node_network[i](node_inputs)
-
-        return (
-            x_updated,
-            e_updated,
-            self.edge_output_transform(self.edge_decoder(e_updated)),
-        )
-
-    def concat(self, x, y):
-        return torch.cat([x, y], dim=-1)
 
 
 class InteractionGNN2WithPyG(InteractionGNN2):
