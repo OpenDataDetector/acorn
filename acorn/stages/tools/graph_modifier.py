@@ -19,6 +19,9 @@ from tqdm import tqdm
 
 import numpy as np
 
+import torch
+import torch.multiprocessing as mp
+
 from acorn.stages.edge_classifier.edge_classifier_stage import GraphDataset
 
 
@@ -46,6 +49,7 @@ class GraphModifier:
         self.z_radius = hparams["z_radius"] if "z_radius" in hparams else None
 
         self.debug_plot = hparams["debug_plot"] if "debug_plot" in hparams else False
+        self.jobs = hparams["jobs"] if "jobs" in hparams else 1
 
 
     def setup(self):
@@ -95,15 +99,23 @@ class GraphModifier:
         if len(dataset) == 0:
             print(f"WARNING {data_name} is empty")
 
-        for graph in tqdm(dataset):
+        def loop_body(graph):
             if graph is None:
-                continue
+                return
             if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
                 print(f"Graph {graph.event_id} already exists, skipping...")
-                continue
+                return
 
             graph = self.modify_graph(graph)
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
+
+        if self.jobs <= 1:
+            for graph in tqdm(dataset):
+                loop_body(graph)
+        else:
+            with mp.Pool(self.jobs) as pool:
+                list(tqdm(p.imap(loop_body, dataset), total=len(dataset)))
+
 
 
     def get_hit_mask(self, graph):
