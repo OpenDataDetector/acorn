@@ -17,34 +17,83 @@ import os
 import torch
 from tqdm import tqdm
 
+import numpy as np
+
+from acorn.stages.edge_classifier.edge_classifier_stage import GraphDataset
+
 
 class GraphModifier:
     """
     A class for performing certain modifications on provided graph data
     """
 
-    def __init__(self, config):
+    def __init__(self, hparams):
         self.files = None
-        if isinstance(config, dict):
-            self.config = config
-        elif isinstance(config, str):
-            self.config = yaml.load(open(config, "r"), Loader=yaml.FullLoader)
+        if isinstance(hparams, dict):
+            self.hparams = hparams
+        elif isinstance(hparams, str):
+            self.hparams = yaml.load(open(hparams, "r"), Loader=yaml.FullLoader)
         else:
             raise NotImplementedError
 
+        self.trainset, self.valset, self.testset = None, None, None
+
+
+        self.track_features = ["eta_particle", "redundant_split_edges", "radius", "nhits", "primary", "particle_id", "pt", "pdg_id"]
+
+
+        self.r_radius = hparams["r_radius"] if "r_radius" in hparams else None
+        self.z_radius = hparams["z_radius"] if "z_radius" in hparams else None
+
+        self.debug_plot = hparams["debug_plot"] if "debug_plot" in hparams else False
+
+
+    def setup(self):
+        """
+        The setup logic of the stage.
+        1. Setup the data for training, validation and testing.
+        2. Run tests to ensure data is of the right format and loaded correctly.
+        3. Construct the truth and weighting labels for the model training
+        """
+
+        for data_name, data_num in zip(
+            ["trainset", "valset", "testset"], self.hparams["data_split"]
+        ):
+            dataset = GraphDataset(
+                self.hparams["input_dir"],
+                data_name,
+                data_num,
+                hparams=self.hparams,
+            )
+            setattr(self, data_name, dataset)
+
+        print(
+            f"Loaded {len(self.trainset)} training events,"
+            f" {len(self.valset)} validation events and {len(self.testset)} testing"
+            " events"
+        )
+
+
     @classmethod
     def infer(cls, config):
+        modifier = cls(config)
+        modifier.setup()
 
         for data_name in ["trainset", "valset", "testset"]:
-            if hasattr(cls, data_name):
-                cls.modify_graphs(
-                    dataset=getattr(cls, data_name), data_name=data_name
+            if hasattr(modifier, data_name):
+                print(getattr(modifier, data_name))
+                modifier.modify_graphs(
+                    dataset=getattr(modifier, data_name), data_name=data_name
                 )
+
 
     def modify_graphs(self, dataset, data_name):
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
-        self.log.info(f"Modify graphs for {data_name}")
+        print(f"Modify graphs for {data_name}")
+
+        if len(dataset) == 0:
+            print(f"WARNING {data_name} is empty")
 
         for graph in tqdm(dataset):
             if graph is None:
@@ -57,7 +106,46 @@ class GraphModifier:
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
 
 
+    def get_hit_mask(self, graph):
+        # Take ellipsis out of spacepoints
+        s = torch.zeros_like(graph.r)
+
+        if self.r_radius is not None:
+            s += graph.r**2 / self.r_radius**2
+
+        if self.z_radius is not None:
+            s += graph.z**2 / self.z_radius**2
+
+        mask = s < 1
+        return mask
+
+
+
+    def remove_edges_and_edge_features(self, graph, hit_idxs_to_keep, edge_key, edge_feature_keys):
+        edges_to_keep = (
+            np.isin(hit_idxs_to_keep, graph[edge_key][0]) &
+            np.isin(hit_idxs_to_keep, graph[edge_key][1])
+        )
+
+        graph[edge_key][0] = graph[edge_key][0][edges_to_keep]
+        graph[edge_key][1] = graph[edge_key][1][edges_to_keep]
+
+        for key in edge_feature_keys:
+            graph[key] = graph[key][edges_to_keep]
+
+
     def modify_graph(self, graph):
-        print(graph)
+        hit_mask = self.get_hit_mask(graph)
+
+        if self.debug_plot:
+            import matplotlib.pyplot as plt
+            plt.scatter(graph.z[hit_mask], graph.r[hit_mask])
+            plt.show()
+
+        # Do not remove spacepoints, so no remapping is necessary
+        hit_idxs_to_keep = np.arange(len(graph.x))[hit_mask]
+
+        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "track_edges", self.track_features)
+        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["scores", "weights"])
 
         return graph
