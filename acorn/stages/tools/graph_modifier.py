@@ -22,6 +22,7 @@ import numpy as np
 import torch
 
 from acorn.stages.edge_classifier.edge_classifier_stage import GraphDataset
+from acorn.stages.graph_construction.utils import graph_intersection
 
 
 class GraphModifier:
@@ -136,6 +137,8 @@ class GraphModifier:
         for key in edge_feature_keys:
             graph[key] = graph[key][edges_to_keep]
 
+        return edges_to_keep
+
 
     def modify_graph(self, graph):
         hit_mask = self.get_hit_mask(graph)
@@ -150,8 +153,17 @@ class GraphModifier:
         # Do not remove spacepoints, so no remapping is necessary
         hit_idxs_to_keep = torch.arange(len(graph.x))[hit_mask]
 
-        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "track_edges", self.track_features + ["truth_map"])
-        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["scores", "weights", "y"])
+        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "track_edges", self.track_features)
+        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["scores", "weights"])
+
+        # Re-Do truth building, to ensure that everything is well behaved
+        graph.y, graph.truth_map = graph_intersection(
+            graph.edge_index,
+            graph.track_edges,
+            return_y_pred=True,
+            return_truth_to_pred=True,
+        )
+
 
         #print(graph)
         #exit()
