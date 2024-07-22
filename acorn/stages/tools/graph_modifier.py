@@ -140,6 +140,8 @@ class GraphModifier:
     def modify_graph(self, graph):
         hit_mask = self.get_hit_mask(graph)
 
+        #print(graph)
+
         if self.debug_plot:
             import matplotlib.pyplot as plt
             plt.scatter(graph.z[hit_mask], graph.r[hit_mask])
@@ -148,7 +150,10 @@ class GraphModifier:
         # Do not remove spacepoints, so no remapping is necessary
         hit_idxs_to_keep = torch.arange(len(graph.x))[hit_mask]
 
-        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "track_edges", self.track_features)
-        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["scores", "weights"])
+        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "track_edges", self.track_features + ["truth_map"])
+        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["scores", "weights", "y"])
+
+        #print(graph)
+        #exit()
 
         return graph
