@@ -20,7 +20,6 @@ from tqdm import tqdm
 import numpy as np
 
 import torch
-import torch.multiprocessing as mp
 
 from acorn.stages.edge_classifier.edge_classifier_stage import GraphDataset
 
@@ -42,14 +41,14 @@ class GraphModifier:
         self.trainset, self.valset, self.testset = None, None, None
 
 
-        self.track_features = ["eta_particle", "redundant_split_edges", "radius", "nhits", "primary", "particle_id", "pt", "pdg_id"]
+        self.track_features = ["eta_particle", "redundant_split_edges", "radius", "nhits", "primary", "particle_id", "pt", "pdgId"]
 
 
         self.r_radius = hparams["r_radius"] if "r_radius" in hparams else None
         self.z_radius = hparams["z_radius"] if "z_radius" in hparams else None
 
         self.debug_plot = hparams["debug_plot"] if "debug_plot" in hparams else False
-        self.jobs = hparams["jobs"] if "jobs" in hparams else 1
+        # self.jobs = hparams["jobs"] if "jobs" in hparams else 1
 
 
     def setup(self):
@@ -99,7 +98,7 @@ class GraphModifier:
         if len(dataset) == 0:
             print(f"WARNING {data_name} is empty")
 
-        def loop_body(graph):
+        for graph in tqdm(dataset):
             if graph is None:
                 return
             if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
@@ -108,13 +107,6 @@ class GraphModifier:
 
             graph = self.modify_graph(graph)
             torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
-
-        if self.jobs <= 1:
-            for graph in tqdm(dataset):
-                loop_body(graph)
-        else:
-            with mp.Pool(self.jobs) as pool:
-                list(tqdm(p.imap(loop_body, dataset), total=len(dataset)))
 
 
 
@@ -135,12 +127,11 @@ class GraphModifier:
 
     def remove_edges_and_edge_features(self, graph, hit_idxs_to_keep, edge_key, edge_feature_keys):
         edges_to_keep = (
-            np.isin(hit_idxs_to_keep, graph[edge_key][0]) &
-            np.isin(hit_idxs_to_keep, graph[edge_key][1])
+            torch.isin(graph[edge_key][0], hit_idxs_to_keep) &
+            torch.isin(graph[edge_key][1], hit_idxs_to_keep)
         )
 
-        graph[edge_key][0] = graph[edge_key][0][edges_to_keep]
-        graph[edge_key][1] = graph[edge_key][1][edges_to_keep]
+        graph[edge_key] = graph[edge_key][:, edges_to_keep]
 
         for key in edge_feature_keys:
             graph[key] = graph[key][edges_to_keep]
@@ -155,7 +146,7 @@ class GraphModifier:
             plt.show()
 
         # Do not remove spacepoints, so no remapping is necessary
-        hit_idxs_to_keep = np.arange(len(graph.x))[hit_mask]
+        hit_idxs_to_keep = torch.arange(len(graph.x))[hit_mask]
 
         self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "track_edges", self.track_features)
         self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["scores", "weights"])
