@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-graph_modifier import GraphModifier
+from .graph_modifier import GraphModifier
 
 __all__ = [
     "GraphModifier",
