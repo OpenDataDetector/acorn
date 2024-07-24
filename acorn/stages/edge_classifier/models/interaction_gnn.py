@@ -559,8 +559,9 @@ class InteractionGNN2(EdgeClassifierStage):
         ).float()
 
         # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
-        mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
-        x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
+        # Comment out because of comment of Sylvain
+        #mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
+        #x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
         # print(x[:, 8:12])
 
         if "edge_features" in self.hparams and len(self.hparams) != 0:
@@ -574,8 +575,13 @@ class InteractionGNN2(EdgeClassifierStage):
         if edge_attr is not None:
             edge_attr.requires_grad = True
 
+        return self.forward_impl(x, edge_index, edge_attr)
+
+    def forward_impl(self, x, edge_index, edge_attr=None):
         # Get src and dst
-        src, dst = batch.edge_index
+        #src, dst = batch.edge_index
+        src = edge_index[0]
+        dst = edge_index[1]
 
         # Encode nodes and edges features into latent spaces
         if self.hparams["checkpointing"]:
@@ -668,63 +674,10 @@ class InteractionGNN2(EdgeClassifierStage):
 class JitableInteractionGNN2(InteractionGNN2):
     def __init__(self, hparams):
         super().__init__(hparams)
-
+        self.hparams["checkpointing"] = False
 
     def forward(self, x, edge_index, edge_attr = None):
-        # Get src and dst
-        src = edge_index[0]
-        dst = edge_index[1]
-
-        # Encode nodes and edges features into latent spaces
-        if self.hparams["checkpointing"]:
-            x = checkpoint(self.node_encoder, x)
-            if edge_attr is not None:
-                e = checkpoint(self.edge_encoder, edge_attr)
-            else:
-                e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
-        else:
-            x = self.node_encoder(x)
-            if edge_attr is not None:
-                e = self.edge_encoder(edge_attr)
-            else:
-                e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
-        # Apply dropout
-        # x = self.dropout(x)
-        # e = self.dropout(e)
-
-        # memorize initial encodings for concatenate in the gnn loop if request
-        if self.hparams["concat"]:
-            input_x = x
-            input_e = e
-        # Initialize outputs
-        outputs = []
-        # Loop over gnn layers
-        for i in range(self.hparams["n_graph_iters"]):
-            if self.hparams["checkpointing"]:
-                if self.hparams["concat"]:
-                    x = checkpoint(self.concat, x, input_x)
-                    e = checkpoint(self.concat, e, input_e)
-                if (
-                    self.hparams["node_net_recurrent"]
-                    and self.hparams["edge_net_recurrent"]
-                ):
-                    x, e, out = checkpoint(self.message_step, x, e, src, dst)
-                else:
-                    x, e, out = checkpoint(self.message_step, x, e, src, dst, i)
-            else:
-                if self.hparams["concat"]:
-                    x = torch.cat([x, input_x], dim=-1)
-                    e = torch.cat([e, input_e], dim=-1)
-                if (
-                    self.hparams["node_net_recurrent"]
-                    and self.hparams["edge_net_recurrent"]
-                ):
-                    x, e, out = self.message_step(x, e, src, dst)
-                else:
-                    x, e, out = self.message_step(x, e, src, dst, i)
-            outputs.append(out)
-        return outputs[-1].squeeze(-1)
-
+        return self.forward_impl(x, edge_index, edge_attr)
 
 
 class InteractionGNN2WithPyG(InteractionGNN2):
