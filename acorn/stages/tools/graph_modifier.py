@@ -22,7 +22,7 @@ import numpy as np
 import torch
 
 from acorn.stages.edge_classifier.edge_classifier_stage import GraphDataset
-from acorn.stages.graph_construction.utils import graph_intersection
+from acorn.stages.graph_construction.models.utils import graph_intersection
 
 
 class GraphModifier:
