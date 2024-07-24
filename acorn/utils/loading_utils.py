@@ -40,7 +40,7 @@ def load_datafiles_in_dir(input_dir, data_name=None, data_num=None):
         warnings.warn(f"No data files found in {input_dir}")
     if data_num is not None:
         assert len(data_files) == data_num, (
-            f"Number of data files found ({len(data_files)}) is less than the number"
+            f"Number of data files found ({len(data_files)}) in '{input_dir}' is less than the number"
             f" requested ({data_num})"
         )
 

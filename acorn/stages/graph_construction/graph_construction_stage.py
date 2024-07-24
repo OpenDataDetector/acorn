@@ -356,6 +356,9 @@ class EventDataset(Dataset):
         else:
             all_event_ids = pyg_event_ids
 
+        if len(all_event_ids) == 0:
+            warnings.warn(f"Events not collected, even though files are present. Is 'event_prefix' set correctely?")
+
         return all_event_ids
 
     def apply_hard_cuts(self, event, passing_hit_ids=None):

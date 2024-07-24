@@ -559,7 +559,8 @@ class InteractionGNN2(EdgeClassifierStage):
         mask = torch.logical_or(batch.hit_region == 2, batch.hit_region == 6).reshape(
             -1
         )
-        x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
+        d = 3 # 4
+        x[mask] = torch.cat([x[mask, 0:d], x[mask, 0:d], x[mask, 0:d]], dim=1)
         # print(x[:, 8:12])
 
         if "edge_features" in self.hparams and len(self.hparams) != 0:
