@@ -14,15 +14,31 @@
 
 import yaml
 import os
-import torch
+from functools import partial
+
 from tqdm import tqdm
+from tqdm.contrib.concurrent import process_map
 
 import numpy as np
+
+import matplotlib.pyplot as plt
 
 import torch
 
 from acorn.stages.edge_classifier.edge_classifier_stage import GraphDataset
 from acorn.stages.graph_construction.models.utils import graph_intersection
+
+
+# Must be global function
+def loop_body(cls, output_dir, graph):
+    if graph is None:
+        return
+    if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
+        print(f"Graph {graph.event_id} already exists, skipping...")
+        return
+
+    graph = cls.modify_graph(graph)
+    torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
 
 
 class GraphModifier:
@@ -45,11 +61,20 @@ class GraphModifier:
         self.track_features = ["eta_particle", "redundant_split_edges", "radius", "nhits", "primary", "particle_id", "pt", "pdgId"]
 
 
+        self.selected_regions = hparams["selected_regions"] if "selected_regions" in hparams else None
+        if self.selected_regions is not None:
+            assert all([ r > 0 and r < 7 for r in self.selected_regions ])
+
+
+        self.r_box = hparams["r_box"] if "r_box" in hparams else None
+        self.z_box = hparams["z_box"] if "z_box" in hparams else None
+
         self.r_radius = hparams["r_radius"] if "r_radius" in hparams else None
         self.z_radius = hparams["z_radius"] if "z_radius" in hparams else None
 
         self.debug_plot = hparams["debug_plot"] if "debug_plot" in hparams else False
-        # self.jobs = hparams["jobs"] if "jobs" in hparams else 1
+
+        self.max_workers = hparams["max_workers"] if "max_workers" in hparams else 1
 
 
     def setup(self):
@@ -91,6 +116,45 @@ class GraphModifier:
                 )
 
 
+    @classmethod
+    def evaluate(cls, config, *args):
+        """
+        The gateway for the evaluation stage. This class method is called from the eval_stage.py script.
+        """
+
+        # Load data from testset directory
+        modifier = cls(config)
+
+        # here we deliberatly load from input dir
+        modifier.setup()
+
+        fig, ax = plt.subplots()
+
+        def get_used_hits(graph):
+            return np.union1d(
+                np.unique(graph.edge_index.numpy().flatten()),
+                np.unique(graph.track_edges.numpy().flatten())
+            )
+
+        for graph in modifier.testset:
+            used_hits = get_used_hits(graph)
+            ax.scatter(graph.z[used_hits], graph.r[used_hits], s=1, label="before modification", color="grey", zorder=1)
+            graph = modifier.modify_graph(graph)
+
+            used_hits = get_used_hits(graph)
+            ax.scatter(graph.z[used_hits], graph.r[used_hits], s=1, label="after modification", color="green", zorder=2)
+
+            # Only do one event
+            break
+
+        ax.set_title(f"Modification visualization")
+        ax.legend(loc='upper right')
+        ax.set_xlabel('r')
+        ax.set_ylabel('z')
+        fig.savefig(os.path.join(modifier.hparams["stage_dir"], "graph_modifier.png"))
+
+
+
     def modify_graphs(self, dataset, data_name):
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
@@ -99,29 +163,41 @@ class GraphModifier:
         if len(dataset) == 0:
             print(f"WARNING {data_name} is empty")
 
-        for graph in tqdm(dataset):
-            if graph is None:
-                return
-            if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
-                print(f"Graph {graph.event_id} already exists, skipping...")
-                return
+        if self.max_workers < 2:
+            print("sequential")
+            for graph in tqdm(dataset):
+                loop_body(self, output_dir, graph)
+        else:
+            print("parallel")
+            process_map(partial(loop_body, self, output_dir), dataset, max_workers=self.max_workers)
 
-            graph = self.modify_graph(graph)
-            torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
 
 
 
     def get_hit_mask(self, graph):
+        # Take regions
+        reg = torch.ones_like(graph.r, dtype=torch.bool)
+        if self.selected_regions is not None:
+            reg = torch.isin(graph.region, self.selected_regions)
+
+        # Take box out of spacepoints
+        box = torch.ones_like(graph.r, dtype=torch.bool)
+        if self.r_box is not None:
+            box = box & (graph.r <= self.r_box)
+        if self.z_box is not None:
+            box = box & (graph.z <= self.z_box)
+
         # Take ellipsis out of spacepoints
-        s = torch.zeros_like(graph.r)
+        ell = torch.zeros_like(graph.r)
 
         if self.r_radius is not None:
-            s += graph.r**2 / self.r_radius**2
+            ell += graph.r**2 / self.r_radius**2
 
         if self.z_radius is not None:
-            s += graph.z**2 / self.z_radius**2
+            ell += graph.z**2 / self.z_radius**2
 
-        mask = s < 1
+        # Combine selectors
+        mask = reg & box & (ell < 1)
         return mask
 
 
@@ -142,8 +218,6 @@ class GraphModifier:
 
     def modify_graph(self, graph):
         hit_mask = self.get_hit_mask(graph)
-
-        #print(graph)
 
         if self.debug_plot:
             import matplotlib.pyplot as plt
