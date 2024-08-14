@@ -212,6 +212,15 @@ class Filter(EdgeClassifierStage, FilterMixin):
         return torch.cat(outputs)
 
 
+class JitableFilter(Filter):
+    def forward(self, x, edge_index):
+        output = self.net(
+            torch.cat([x[edge_index[0]], x[edge_index[1]]], dim=-1)
+        )
+        return output.squeeze(-1)
+
+
+
 class GNNFilter(EdgeClassifierStage, FilterMixin):
     """A GNN based filter class
 

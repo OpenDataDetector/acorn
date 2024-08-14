@@ -575,7 +575,7 @@ class InteractionGNN2(EdgeClassifierStage):
         if edge_attr is not None:
             edge_attr.requires_grad = True
 
-        return self.forward_impl(x, edge_index, edge_attr)
+        return self.forward_impl(x, batch.edge_index, edge_attr)
 
     def forward_impl(self, x, edge_index, edge_attr=None):
         # Get src and dst
@@ -713,8 +713,20 @@ class InteractionGNN2WithPyG(InteractionGNN2):
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
         )
 
+        edge_attr = (
+            torch.stack(
+                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
+            ).to(self.dtype)
+            if len(self.hparams.get("edge_features", [])) > 0
+            else None
+        )
+
+        return self.forward_impl(x, batch.edge_index, edge_attr)
+
+    def forward_impl(self, x, edge_index, edge_attr):
         # Get src and dst
-        src, dst = batch.edge_index
+        src = edge_index[0]
+        dst = edge_index[1]
 
         # Encode nodes and edges features into latent spaces
         node_encoder = (
@@ -732,9 +744,7 @@ class InteractionGNN2WithPyG(InteractionGNN2):
         x = node_encoder(x.to(self.dtype))
 
         e = (
-            torch.stack(
-                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
-            ).to(self.dtype)
+            edge_attr
             if len(self.hparams.get("edge_features", [])) > 0
             else torch.cat([x[src], x[dst]], dim=-1)
         )
@@ -757,7 +767,7 @@ class InteractionGNN2WithPyG(InteractionGNN2):
                 x = torch.cat([x, input_x], dim=1)
                 e = torch.cat([e, input_e], dim=1)
             x, e = conv(
-                edge_index=batch.edge_index,
+                edge_index=edge_index,
                 x=x,
                 e=e,
                 in_out_diff_agg=self.hparams.get("in_out_diff_agg"),
@@ -765,6 +775,15 @@ class InteractionGNN2WithPyG(InteractionGNN2):
 
             outputs.append(self.edge_output_transform(self.edge_decoder(e)))
         return outputs[-1].squeeze(-1)
+
+
+class JitableInteractionGNN2WithPyG(InteractionGNN2WithPyG):
+    def __init__(self, hparams):
+        super().__init__(hparams)
+        self.checkpoint = False
+
+    def forward(self, x, edge_index, edge_attr=None):
+        return self.forward_impl(x, edge_index, edge_attr)
 
 
 class HeteroMixin:
