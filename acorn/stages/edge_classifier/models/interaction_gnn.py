@@ -675,9 +675,20 @@ class JitableInteractionGNN2(InteractionGNN2):
     def __init__(self, hparams):
         super().__init__(hparams)
         self.hparams["checkpointing"] = False
+        self.amp = False
+        self.do_sigmoid = False
 
     def forward(self, x, edge_index, edge_attr = None):
-        return self.forward_impl(x, edge_index, edge_attr)
+        if self.amp:
+            with torch.autocast(device_type="cuda", dtype=torch.float16):
+                ret = self.forward_impl(x, edge_index, edge_attr)
+        else:
+            ret = self.forward_impl(x, edge_index, edge_attr)
+        
+        if self.do_sigmoid:
+            ret = nn.functional.sigmoid(ret)
+        
+        return ret.to(torch.float32)
 
 
 class InteractionGNN2WithPyG(InteractionGNN2):
