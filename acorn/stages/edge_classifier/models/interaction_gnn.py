@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from contextlib import nullcontext
 from functools import partial
 import warnings
 import torch
@@ -394,6 +395,8 @@ class InteractionGNN2(EdgeClassifierStage):
     def __init__(self, hparams):
         super().__init__(hparams)
 
+        self.profiler=None
+
         hparams["batchnorm"] = (
             False if "batchnorm" not in hparams else hparams["batchnorm"]
         )
@@ -563,93 +566,82 @@ class InteractionGNN2(EdgeClassifierStage):
         )
 
     def forward(self, batch):
-        # if self.training:
-        #     print("The model is in training mode.")
-        # else:
-        #     print("The model is in evaluation mode.")
 
-        x = torch.stack(
-            [batch[feature] for feature in self.hparams["node_features"]], dim=-1
-        ).float()
-
-        # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
-        # mask = torch.logical_or(batch.hit_region == 2, batch.hit_region == 6).reshape(
-        #     -1
-        # )
-        # x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
-        # print(x[:, 8:12])
-
-        if "edge_features" in self.hparams and len(self.hparams) != 0:
-            edge_attr = torch.stack(
-                [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
+        with self.profiler.profile("forward_step") if self.profiler else nullcontext():
+            x = torch.stack(
+                [batch[feature] for feature in self.hparams["node_features"]], dim=-1
             ).float()
-        else:
-            edge_attr = None
+                    
+            # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
+            mask = torch.logical_or(batch.hit_region == 2, batch.hit_region == 6).reshape(
+                -1
+            )
+            x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
+            # print(x[:, 8:12])
 
-        x.requires_grad = True
-        if edge_attr is not None:
-            edge_attr.requires_grad = True
-
-        # Get src and dst
-        src, dst = batch.edge_index
-
-        # Encode nodes and edges features into latent spaces
-        if self.hparams["checkpointing"]:
-            x = checkpoint(self.node_encoder, x)
-            if edge_attr is not None:
-                e = checkpoint(self.edge_encoder, edge_attr)
+            if "edge_features" in self.hparams and len(self.hparams) != 0:
+                edge_attr = torch.stack(
+                    [batch[feature] for feature in self.hparams["edge_features"]], dim=-1
+                ).float()
             else:
-                e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
-        else:
-            x = self.node_encoder(x)
-            if edge_attr is not None:
-                e = self.edge_encoder(edge_attr)
-            else:
-                e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
-        # Apply dropout
-        # x = self.dropout(x)
-        # e = self.dropout(e)
+                edge_attr = None
 
-        # memorize initial encodings for concatenate in the gnn loop if request
-        if self.hparams["concat"]:
-            input_x = x
-            input_e = e
-        # Initialize outputs
-        outputs = []
-        # Loop over gnn layers
-        for i in range(self.hparams["n_graph_iters"]):
+            x.requires_grad = True
+            if edge_attr is not None:
+                edge_attr.requires_grad = True
+
+            # Get src and dst
+            src, dst = batch.edge_index
+
+            # Encode nodes and edges features into latent spaces
             if self.hparams["checkpointing"]:
-                if self.hparams["concat"]:
-                    x = checkpoint(self.concat, x, input_x)
-                    e = checkpoint(self.concat, e, input_e)
-                if (
-                    self.hparams["node_net_recurrent"]
-                    and self.hparams["edge_net_recurrent"]
-                ):
-                    x, e, out = checkpoint(self.message_step, x, e, src, dst)
+                x = checkpoint(self.node_encoder, x)
+                if edge_attr is not None:
+                    e = checkpoint(self.edge_encoder, edge_attr)
                 else:
-                    x, e, out = checkpoint(self.message_step, x, e, src, dst, i)
+                    e = checkpoint(self.edge_encoder, torch.cat([x[src], x[dst]], dim=-1))
             else:
-                if self.hparams["concat"]:
-                    x = torch.cat([x, input_x], dim=-1)
-                    e = torch.cat([e, input_e], dim=-1)
-                if (
-                    self.hparams["node_net_recurrent"]
-                    and self.hparams["edge_net_recurrent"]
-                ):
-                    x, e, out = self.message_step(x, e, src, dst)
+                x = self.node_encoder(x)
+                if edge_attr is not None:
+                    e = self.edge_encoder(edge_attr)
                 else:
-                    x, e, out = self.message_step(x, e, src, dst, i)
-            outputs.append(out)
+                    e = self.edge_encoder(torch.cat([x[src], x[dst]], dim=-1))
+            # Apply dropout
+            # x = self.dropout(x)
+            # e = self.dropout(e)
 
-
-        # import torch.nn as nn
-        # for name, module in self.named_modules():
-        #     if not isinstance(module, nn.BatchNorm1d): continue
-        #     print(name, module, module.weight.size(), module.bias.size(), module.running_mean.size(), module.running_var.size())
-
-
-        return outputs[-1].squeeze(-1)
+            # memorize initial encodings for concatenate in the gnn loop if request
+            if self.hparams["concat"]:
+                input_x = x
+                input_e = e
+            # Initialize outputs
+            outputs = []
+            # Loop over gnn layers
+            for i in range(self.hparams["n_graph_iters"]):
+                if self.hparams["checkpointing"]:
+                    if self.hparams["concat"]:
+                        x = checkpoint(self.concat, x, input_x)
+                        e = checkpoint(self.concat, e, input_e)
+                    if (
+                        self.hparams["node_net_recurrent"]
+                        and self.hparams["edge_net_recurrent"]
+                    ):
+                        x, e, out = checkpoint(self.message_step, x, e, src, dst)
+                    else:
+                        x, e, out = checkpoint(self.message_step, x, e, src, dst, i)
+                else:
+                    if self.hparams["concat"]:
+                        x = torch.cat([x, input_x], dim=-1)
+                        e = torch.cat([e, input_e], dim=-1)
+                    if (
+                        self.hparams["node_net_recurrent"]
+                        and self.hparams["edge_net_recurrent"]
+                    ):
+                        x, e, out = self.message_step(x, e, src, dst)
+                    else:
+                        x, e, out = self.message_step(x, e, src, dst, i)
+                outputs.append(out)
+            return outputs[-1].squeeze(-1)
 
     def message_step(self, x, e, src, dst, i=None):
         edge_inputs = torch.cat([e, x[src], x[dst]], dim=-1)  # order dst src x ?
