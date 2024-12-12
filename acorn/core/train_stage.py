@@ -30,6 +30,8 @@ except ImportError:
     wandb = None
 
 from pytorch_lightning import LightningModule
+from pytorch_lightning.callbacks import ModelPruning
+import torch.nn as nn
 
 from .core_utils import (
     str_to_class,
@@ -131,6 +133,7 @@ def lightning_train(
     checkpoint_resume_dir=None,
     load_only_model_parameters=False,
 ):
+    global stage_module, trainer
     stage_module, ckpt_config, default_root_dir, checkpoint = get_stage_module(
         config,
         stage_module_class,
@@ -144,10 +147,86 @@ def lightning_train(
             stage_module._hparams
         )
     trainer = get_trainer(config, default_root_dir)
+
+    if config.get("pruning_allow", True):
+        parameters_to_prune = [
+            (module, "weight")
+            for name, module in stage_module.named_modules()
+            if isinstance(module, nn.Linear)
+        ]
+
+        pruning_callback = ModelPruning(
+            pruning_fn="ln_structured",
+            parameters_to_prune=parameters_to_prune,
+            amount=config.get("pruning_amount", 0.05),
+            apply_pruning=apply_pruning,
+            pruning_dim=0,
+            use_global_unstructured=False,
+            pruning_norm=2
+        )
+
+        trainer.callbacks.append(pruning_callback)
+
+        stage_module.pruned = 0
+        stage_module.last_pruned = -1
+
+        # to be used during training
+        def getPruningPerc(self):
+            total_parameters = 0
+            pruned_parameters = 0
+
+            if all(False for _ in self.buffers()):
+                return 0.
+
+            for name, buf in self.named_buffers():
+                total_parameters += buf.numel()
+                pruned_parameters += (buf == 0).sum().item()
+
+
+            return (pruned_parameters / total_parameters) * 100
+
+        stage_module_class.getPruningPerc = getPruningPerc
+
+
     if load_only_model_parameters:
         trainer.fit(stage_module)
     else:
         trainer.fit(stage_module, ckpt_path=checkpoint)
+
+
+    # Count pruned and unpruned parameters
+    total_parameters = 0
+    pruned_parameters = 0
+    
+    for name, param in stage_module.named_parameters():
+        #if isinstance(param, nn.Linear):
+        total_parameters += param.numel()
+        if 'weight' in name:  # Check if the parameter is a weight tensor
+            pruned_parameters += (param == 0).sum().item()
+
+    unpruned_parameters = total_parameters - pruned_parameters
+    pruning_percentage = (pruned_parameters / total_parameters) * 100
+
+    print(f"Total parameters: {total_parameters}")
+    print(f"Pruned parameters: {pruned_parameters}")
+    print(f"Unpruned parameters: {unpruned_parameters}")
+    print(f"Pruning Percentage: {pruning_percentage:.2f}%")
+
+
+def apply_pruning(epoch):
+    global stage_module, trainer
+    val_loss = trainer.callback_metrics["val_loss"].cpu().numpy()
+
+    val_loss_t = 0.005
+    if (stage_module.pruned >= 9 and (epoch - stage_module.last_pruned > 10)) or (val_loss < val_loss_t): #0.0021
+        stage_module.last_pruned = epoch
+        stage_module.pruned += 1
+
+        print(f"Pruning at epoch {epoch} {stage_module.getPruningPerc():.3}% val loss {val_loss}")
+
+        return True
+
+    return False
 
 
 if __name__ == "__main__":
