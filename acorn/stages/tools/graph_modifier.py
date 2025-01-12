@@ -58,7 +58,11 @@ class GraphModifier:
         self.trainset, self.valset, self.testset = None, None, None
 
 
-        self.track_features = ["eta_particle", "redundant_split_edges", "radius", "nhits", "primary", "particle_id", "pt", "pdgId"]
+        self.track_features = [
+            "track_particle_eta", "track_redundant_split_edges", "track_particle_radius",
+            "track_particle_nhits", "track_particle_primary", "track_particle_id",
+            "track_particle_pt", "track_particle_pdgId"
+        ]
 
 
         self.selected_regions = hparams["selected_regions"] if "selected_regions" in hparams else None
@@ -138,11 +142,11 @@ class GraphModifier:
 
         for graph in modifier.testset:
             used_hits = get_used_hits(graph)
-            ax.scatter(graph.z[used_hits], graph.r[used_hits], s=1, label="before modification", color="grey", zorder=1)
+            ax.scatter(graph.hit_z[used_hits], graph.hit_r[used_hits], s=1, label="before modification", color="grey", zorder=1)
             graph = modifier.modify_graph(graph)
 
             used_hits = get_used_hits(graph)
-            ax.scatter(graph.z[used_hits], graph.r[used_hits], s=1, label="after modification", color="green", zorder=2)
+            ax.scatter(graph.hit_z[used_hits], graph.hit_r[used_hits], s=1, label="after modification", color="green", zorder=2)
 
             # Only do one event
             break
@@ -176,25 +180,25 @@ class GraphModifier:
 
     def get_hit_mask(self, graph):
         # Take regions
-        reg = torch.ones_like(graph.r, dtype=torch.bool)
+        reg = torch.ones_like(graph.hit_r, dtype=torch.bool)
         if self.selected_regions is not None:
             reg = torch.isin(graph.region, self.selected_regions)
 
         # Take box out of spacepoints
-        box = torch.ones_like(graph.r, dtype=torch.bool)
+        box = torch.ones_like(graph.hit_r, dtype=torch.bool)
         if self.r_box is not None:
-            box = box & (graph.r <= self.r_box)
+            box = box & (graph.hit_r <= self.r_box)
         if self.z_box is not None:
-            box = box & (graph.z <= self.z_box)
+            box = box & (graph.hit_z <= self.z_box)
 
         # Take ellipsis out of spacepoints
-        ell = torch.zeros_like(graph.r)
+        ell = torch.zeros_like(graph.hit_r)
 
         if self.r_radius is not None:
-            ell += graph.r**2 / self.r_radius**2
+            ell += graph.hit_r**2 / self.r_radius**2
 
         if self.z_radius is not None:
-            ell += graph.z**2 / self.z_radius**2
+            ell += graph.hit_z**2 / self.z_radius**2
 
         # Combine selectors
         mask = reg & box & (ell < 1)
@@ -217,21 +221,22 @@ class GraphModifier:
 
 
     def modify_graph(self, graph):
+        print(graph)
         hit_mask = self.get_hit_mask(graph)
 
         if self.debug_plot:
             import matplotlib.pyplot as plt
-            plt.scatter(graph.z[hit_mask], graph.r[hit_mask])
+            plt.scatter(graph.hit_z[hit_mask], graph.hit_r[hit_mask])
             plt.show()
 
         # Do not remove spacepoints, so no remapping is necessary
-        hit_idxs_to_keep = torch.arange(len(graph.x))[hit_mask]
+        hit_idxs_to_keep = torch.arange(len(graph.hit_x))[hit_mask]
 
         self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "track_edges", self.track_features)
-        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["scores", "weights"])
+        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["edge_weights"])
 
         # Re-Do truth building, to ensure that everything is well behaved
-        graph.y, graph.truth_map = graph_intersection(
+        graph.edge_y, graph.track_to_edge_map = graph_intersection(
             graph.edge_index,
             graph.track_edges,
             return_y_pred=True,
