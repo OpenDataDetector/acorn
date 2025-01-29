@@ -14,7 +14,9 @@ def test_equivariant_sequential():
         np.array([[-1, 2, 3], [2, -2, 2], [-4, 3, 3]]),
     ]
 
-    T = R.from_euler('x', 12, degrees=True).as_matrix() @ R.from_euler('y', 112, degrees=True).as_matrix() @ R.from_euler('z', 145, degrees=True).as_matrix()
+    T = np.eye(3)
+    for coor, angle in zip(['x', 'y', 'z'], [12, 112, 145]):
+        T = R.from_euler(coor, angle, degrees=True).as_matrix() @ T
 
     def transform_triangles(triangles):
         return [ 
