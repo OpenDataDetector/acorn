@@ -119,6 +119,7 @@ def train(
             checkpoint=checkpoint,
             checkpoint_resume_dir=checkpoint_resume_dir,
             load_only_model_parameters=load_only_model_parameters,
+            config_file=config_file
         )
     else:
         stage_module = stage_module_class(config)
@@ -132,6 +133,7 @@ def lightning_train(
     checkpoint=None,
     checkpoint_resume_dir=None,
     load_only_model_parameters=False,
+    config_file=None
 ):
     global stage_module, trainer
     stage_module, ckpt_config, default_root_dir, checkpoint = get_stage_module(
@@ -139,6 +141,7 @@ def lightning_train(
         stage_module_class,
         checkpoint_path=checkpoint,
         checkpoint_resume_dir=checkpoint_resume_dir,
+        hparams_file=config_file
     )
     if (not config.get("variable_with_prefix")) or config.get(
         "add_variable_name_prefix_in_ckpt"
