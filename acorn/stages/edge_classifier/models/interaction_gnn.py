@@ -671,6 +671,60 @@ class InteractionGNN2(EdgeClassifierStage):
         return torch.cat([x, y], dim=-1)
 
 
+def myceil(a, b):
+    return a // b + ((a % b) != 0)
+
+
+class InteractionGNN2Substep(InteractionGNN2):
+    def message_step(self, x, e, src, dst, i=None):
+        max_edges_per_step = 100000
+        # Update edges
+        #nSubsteps = math.ceil(e.size()[0]/max_edges_per_step)
+        nSubsteps = myceil(e.shape[0], max_edges_per_step)
+        e_updated = torch.zeros(e.size()[0], self.hparams["hidden"], device=torch.device('cuda'))
+        for iSubstep in range(0, nSubsteps):
+            # Calculate start and end of the substep
+            startSubstep = iSubstep*max_edges_per_step
+            endSubstep = (iSubstep+1)*max_edges_per_step - 1
+            if endSubstep >= e.size()[0]:
+                endSubstep = e.size()[0]-1
+
+            edge_inputs = torch.cat([e[startSubstep:endSubstep], x[src[startSubstep:endSubstep]], x[dst[startSubstep:endSubstep]]], dim=-1)
+
+            if self.hparams["edge_net_recurrent"]:
+                e_updated[startSubstep:endSubstep] = self.edge_network(edge_inputs)
+            else:
+                e_updated[startSubstep:endSubstep] = self.edge_network[i](edge_inputs)
+        
+        # Update nodes
+        edge_messages_from_src = self.aggr_function(
+            e_updated, dst, dim=0, dim_size=x.shape[0]
+        )
+        edge_messages_from_dst = self.aggr_function(
+            e_updated, src, dim=0, dim_size=x.shape[0]
+        )
+        if self.hparams["in_out_diff_agg"]:
+            node_inputs = torch.cat(
+                [edge_messages_from_src, edge_messages_from_dst, x], dim=-1
+            )  # to check : the order dst src  x ?
+        else:
+            # add message from src and dst ?? # edge_messages = edge_messages_from_src + edge_messages_from_dst
+            edge_messages = edge_messages_from_src + edge_messages_from_dst
+            node_inputs = torch.cat([edge_messages, x], dim=-1)
+        # x_updated = self.dropout(self.node_network[i](node_inputs))
+        if self.hparams["node_net_recurrent"]:
+            x_updated = self.node_network(node_inputs)
+        else:
+            x_updated = self.node_network[i](node_inputs)
+
+        return (
+            x_updated,
+            e_updated,
+            self.edge_output_transform(self.edge_decoder(e_updated)),
+        )
+
+
+
 class JitableInteractionGNN2(InteractionGNN2):
     def __init__(self, hparams):
         super().__init__(hparams)
@@ -690,6 +744,24 @@ class JitableInteractionGNN2(InteractionGNN2):
         
         return ret.to(torch.float32)
 
+class JitableInteractionGNN2Substep(InteractionGNN2Substep):
+    def __init__(self, hparams):
+        super().__init__(hparams)
+        self.hparams["checkpointing"] = False
+        self.amp = False
+        self.do_sigmoid = False
+
+    def forward(self, x, edge_index, edge_attr = None):
+        if self.amp:
+            with torch.autocast(device_type="cuda", dtype=torch.float16):
+                ret = self.forward_impl(x, edge_index, edge_attr)
+        else:
+            ret = self.forward_impl(x, edge_index, edge_attr)
+        
+        if self.do_sigmoid:
+            ret = nn.functional.sigmoid(ret)
+        
+        return ret.to(torch.float32)
 
 class InteractionGNN2WithPyG(InteractionGNN2):
     def __init__(self, hparams):

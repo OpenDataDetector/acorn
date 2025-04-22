@@ -19,13 +19,17 @@ from .models.interaction_gnn import (
     InteractionGNN2WithPyG,
     JitableInteractionGNN2,
     JitableInteractionGNN2WithPyG,
+    InteractionGNN2Substep,
+    JitableInteractionGNN2Substep,
 )
 from .models.filter import Filter, GNNFilter, JitableFilter
 
 __all__ = [
     "InteractionGNN",
     "InteractionGNN2",
+    "InteractionGNN2Substep",
     "JitableInteractionGNN2",
+    "JitableInteractionGNN2Substep",
     "Filter",
     "JitableFilter",
     "InteractionGNNWithPyG",
