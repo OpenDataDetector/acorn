@@ -246,7 +246,10 @@ class AthenaRootReader(EventReader):
 
             # Get truth spacepoints
             truth = athena_utils.get_truth_spacepoints(
-                spacepoints, clusters, SPACEPOINTS_DATATYPES
+                spacepoints,
+                clusters,
+                SPACEPOINTS_DATATYPES,
+                self.config.get("phi_overlap_sp_only_same_petal", True),
             )
             truth = athena_utils.remove_undetectable_particles(
                 truth, detectable_particles
@@ -262,11 +265,15 @@ class AthenaRootReader(EventReader):
 
             # Save to CSV
             truth.to_csv(
-                os.path.join(output_dir, "event{:09}-truth.csv".format(int(event))),
+                os.path.join(
+                    output_dir, f"{self.event_prefix}event{int(event):09}-truth.csv"
+                ),
                 index=False,
             )
             detectable_particles.to_csv(
-                os.path.join(output_dir, "event{:09}-particles.csv".format(int(event))),
+                os.path.join(
+                    output_dir, f"{self.event_prefix}event{int(event):09}-particles.csv"
+                ),
                 index=False,
             )
             self.log.debug(f"truth.csv and particles.csv made for event {event}")

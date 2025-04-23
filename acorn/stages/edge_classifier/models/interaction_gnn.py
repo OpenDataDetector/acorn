@@ -34,7 +34,6 @@ from itertools import product, combinations_with_replacement
 
 
 class InteractionGNN(EdgeClassifierStage):
-
     """
     An interaction network class
     """
@@ -315,7 +314,7 @@ class InteractionGNNWithPyG(EdgeClassifierStage):
             [hparams["hidden"]] * hparams["nb_edge_layer"] + [1],
             layer_norm=hparams["layernorm"],
             batch_norm=hparams["batchnorm"],
-            output_activation="Sigmoid",
+            output_activation=None,
             hidden_activation=hparams["hidden_activation"],
             track_running_stats=hparams["track_running_stats"],
         )
@@ -554,13 +553,6 @@ class InteractionGNN2(EdgeClassifierStage):
         x = torch.stack(
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
         ).float()
-
-        # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
-        mask = torch.logical_or(batch.hit_region == 2, batch.hit_region == 6).reshape(
-            -1
-        )
-        x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
-        # print(x[:, 8:12])
 
         if "edge_features" in self.hparams and len(self.hparams) != 0:
             edge_attr = torch.stack(

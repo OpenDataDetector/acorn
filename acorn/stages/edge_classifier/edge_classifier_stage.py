@@ -288,19 +288,22 @@ class EdgeClassifierStage(LightningModule):
         )
 
         if balance == "proportional":
-            n = positive_mask.sum() + negative_mask.sum()
+            sow = batch.edge_weights.abs().sum()
             return (
-                (positive_loss + negative_loss) / n,
-                positive_loss.detach() / n,
-                negative_loss.detach() / n,
+                (positive_loss + negative_loss) / sow,
+                positive_loss.detach() / sow,
+                negative_loss.detach() / sow,
             )
         else:
             n_pos, n_neg = positive_mask.sum(), negative_mask.sum()
-            n = n_pos + n_neg
+            sow = (
+                batch.edge_weights[positive_mask].abs().sum() / n_pos
+                + batch.edge_weights[negative_mask].abs().sum() / n_neg
+            )
             return (
-                positive_loss / n_pos + negative_loss / n_neg,
-                positive_loss.detach() / n,
-                negative_loss.detach() / n,
+                (positive_loss / n_pos + negative_loss / n_neg) / sow,
+                positive_loss.detach() / n_pos / sow,
+                negative_loss.detach() / n_neg / sow,
             )
 
     def shared_evaluation(self, batch, batch_idx):
@@ -371,10 +374,17 @@ class EdgeClassifierStage(LightningModule):
         target_true_positive = (target_truth.bool() & preds).sum().float()
         all_true_positive = (all_truth.bool() & preds).sum().float()
 
-        # add torch.sigmoid(output).float() to convert to float in case training is done with 16-bit precision
-        target_auc = roc_auc_score(
-            target_truth.bool().cpu().detach(),
+        total_auc = roc_auc_score(
+            all_truth.cpu().detach(),
             scores.float().cpu().detach(),
+        )
+
+        truth_without_nontarget = all_truth[(target_truth) | (~all_truth)]
+        scores_without_nontarget = scores[(target_truth) | (~all_truth)]
+        # add torch.sigmoid(output).float() to convert to float in case training is done with 16-bit precision
+        auc = roc_auc_score(
+            truth_without_nontarget.cpu().detach(),
+            scores_without_nontarget.float().cpu().detach(),
         )
         true_and_fake_positive = (
             edge_positive - (preds & (~target_truth) & all_truth).sum().float()
@@ -393,7 +403,8 @@ class EdgeClassifierStage(LightningModule):
                 "target_pur": target_pur,
                 "total_pur": total_pur,
                 "pur": purity,
-                "auc": target_auc,
+                "auc": auc,
+                "total_auc": total_auc,
             },  # type: ignore
             sync_dist=True,
             batch_size=1,

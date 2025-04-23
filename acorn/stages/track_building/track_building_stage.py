@@ -145,15 +145,15 @@ class TrackBuildingStage:
         """
 
         # Load data from testset directory
-        graph_constructor = cls(config)
-        graph_constructor.setup(stage="test")
+        track_builder = cls(config)
+        track_builder.setup(stage="test")
 
         all_plots = config["plots"]
 
         # TODO: Handle the list of plots properly
         for plot_function, plot_config in all_plots.items():
-            if hasattr(graph_constructor, plot_function):
-                getattr(graph_constructor, plot_function)(plot_config, config)
+            if hasattr(track_builder, plot_function):
+                getattr(track_builder, plot_function)(plot_config, config)
             else:
                 print(f"Plot {plot_function} not implemented")
 
@@ -170,10 +170,10 @@ class TrackBuildingStage:
             evaluated_events.append(
                 utils.evaluate_labelled_graph(
                     event,
-                    matching_fraction=config["matching_fraction"],
-                    matching_style=config["matching_style"],
-                    sel_conf=config["target_tracks"],
-                    min_track_length=config["min_track_length"],
+                    matching_fraction=config.get("matching_fraction", 0.5),
+                    matching_style=config.get("matching_style", "ATLAS"),
+                    sel_conf=config.get("target_tracks", {}),
+                    min_track_length=config.get("min_track_length", 5),
                 )
             )
             times.append(event.time_taken)
@@ -183,6 +183,12 @@ class TrackBuildingStage:
         time_std = np.std(times)
 
         evaluated_events = pd.concat(evaluated_events)
+
+        # Save evaluated_events out as a CSV file to be used later
+        if self.hparams.get("saveMatchingDF", False):
+            save_csv_path = os.path.join(self.hparams["stage_dir"], "matching_df.csv")
+            print("Saving matching_df CSV at:", save_csv_path)
+            evaluated_events.to_csv(save_csv_path)
 
         particles = evaluated_events[evaluated_events["is_reconstructable"]]
         reconstructed_particles = particles[
@@ -224,7 +230,7 @@ class TrackBuildingStage:
 
         res_fname = os.path.join(
             self.hparams["stage_dir"],
-            f"results_summary_{self.hparams['matching_style']}.txt",
+            f"results_summary_{self.hparams.get('matching_style', 'ATLAS')}.txt",
         )
 
         with open(res_fname, "w") as f:
@@ -249,7 +255,7 @@ class TrackBuildingStage:
         for var, varconf in plot_config["variables"].items():
             save_path = os.path.join(
                 self.hparams["stage_dir"],
-                f"track_reconstruction_eff_vs_{var}_{self.hparams['matching_style']}.png",
+                f"track_reconstruction_eff_vs_{var}_{self.hparams.get('matching_style', 'ATLAS')}.png",
             )
 
             utils.plot_eff(
