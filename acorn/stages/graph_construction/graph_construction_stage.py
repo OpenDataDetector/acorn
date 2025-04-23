@@ -281,7 +281,8 @@ class EventDataset(Dataset):
             if os.path.exists(f"{event_path}-graph.pyg")
             else f"{event_path}.pyg"
         )
-        graph = torch.load(graph_path)
+        # Set to False explicitly to avoid warning. weights_only seems to be inhibited by torch_geometric.data.data.Data
+        graph = torch.load(graph_path, weights_only=False)
         graph = self.preprocess_graph(graph)
 
         if not self.use_csv:
