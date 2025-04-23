@@ -385,7 +385,10 @@ def add_region_labels(hits, region_labels: dict):
                 for condition_column, condition in conditions.items()
             ]
         )
-        hits.loc[condition_mask, "region"] = region_label
+        if len(condition_mask) > 0:
+            hits.loc[condition_mask, "region"] = region_label
+        else:
+            print("No hits in region",region_label)
 
     assert (
         hits.region.isna()
