@@ -520,9 +520,7 @@ class EdgeClassifierStage(LightningModule):
         # TODO: Handle the list of plots properly
         for plot_function, plot_config in all_plots.items():
             if hasattr(eval_utils, plot_function):
-                getattr(eval_utils, plot_function)(
-                    edge_classifier, plot_config, config
-                )
+                getattr(eval_utils, plot_function)(edge_classifier, plot_config, config)
             else:
                 print(f"Plot {plot_function} not implemented")
 
