@@ -216,7 +216,9 @@ class AthenaRootReader(EventReader):
             )
             # At least 2 spacepoints are needed to build at least one edge
             if len(spacepoints) < 2:
-                self.log.warn(f"Not enough spacepoints ({len(spacepoints)}) found in event number {event}")
+                self.log.warn(
+                    f"Not enough spacepoints ({len(spacepoints)}) found in event number {event}"
+                )
                 return
 
             self.log.debug("Space points data frame made")
