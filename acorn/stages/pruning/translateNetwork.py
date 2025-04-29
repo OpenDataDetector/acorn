@@ -30,6 +30,8 @@ def prune_linear(module):
         pruning_config.append(
             {"tensor_fqn": f"{i}.weight", "sparsity_level": sparsity},
         )
+        # print(layer.weight,
+        #     {"tensor_fqn": f"{i}.weight", "sparsity_level": sparsity})
 
     pruning_config = pruning_config[:-1] # the last layer is not densified to not change the network output size
 
@@ -78,26 +80,37 @@ def translate(config, verbose=None, checkpoint_path=None):
     oldName = checkpoint_path.split("/")[-1].split(".ckpt")
     name = oldName[0] + "_dense.ckpt"
 
-    accelerator = config.get("accelerator")
-    devices = config.get("devices")
-    trainer = Trainer(
-        accelerator=accelerator,
-        devices=devices,
-        num_nodes=config["nodes"],
-        max_epochs=0
-    )
+    #print(stage_module.state_dict())
+    print("Sizes after densifying")
+    for module in stage_module.state_dict():
+        if "weight" in module:
+            print(module, stage_module.state_dict()[module].size())
 
-    model = _maybe_unwrap_optimized(stage_module)
-    trainer.strategy._lightning_module = model
-    _verify_strategy_supports_compile(model, trainer.strategy)
-    trainer.save_checkpoint(name)
+
+    old_ckpt = torch.load(checkpoint_path, weights_only=False)
+    old_ckpt["state_dict"] = stage_module.state_dict()
+    torch.save(old_ckpt, name)
+
+    # accelerator = config.get("accelerator")
+    # devices = config.get("devices")
+    # trainer = Trainer(
+    #     accelerator=accelerator,
+    #     devices=devices,
+    #     num_nodes=config["nodes"],
+    #     max_epochs=0
+    # )
+
+    # model = _maybe_unwrap_optimized(stage_module)
+    # trainer.strategy._lightning_module = model
+    # _verify_strategy_supports_compile(model, trainer.strategy)
+    # trainer.save_checkpoint(name)
 
 
 
 if __name__ == "__main__":
 
     # TODO - handle yamls and the checkpoint just like in the other ACORN stages
-    config_file="/home/aporeba/test/translating.yaml"
+    config_file="translating.yaml"
     with open(config_file, "r") as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
 

@@ -87,10 +87,17 @@ def lightning_infer(config, stage_module, checkpoint=None):
         sys.exit(1)
     print(f"Loading checkpoint: {checkpoint_path}")
 
+    hparams = torch.load(checkpoint_path, weights_only=False)["hyper_parameters"]
+    if config.get("custom_hidden", False):
+        from acorn.core.pruning import get_hidden_layers
+        hparams["mlp_sizes"] = get_hidden_layers(checkpoint_path)
+
     stage_module = stage_module.load_from_checkpoint(
-        checkpoint_path, map_location=torch.device("cpu")
+        checkpoint_path, map_location=torch.device("cpu"), hparams={**hparams, **config},
     )
+    print("after load called")
     stage_module._hparams = {**stage_module._hparams, **config}
+    print("after hparams")
     if (not config.get("variable_with_prefix")) or config.get(
         "add_variable_name_prefix_in_ckpt"
     ):

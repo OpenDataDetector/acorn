@@ -18,7 +18,7 @@ from torch.ao.pruning._experimental.pruner.prune_functions import (
     _get_adjusted_next_layer_bias,
     _prune_linear_helper,
     _prune_module_bias,
-    _propogate_module_bias,
+    _propagate_module_bias,
     prune_linear,
     prune_linear_activation_linear,
 )
@@ -39,7 +39,7 @@ def prune_linear_batch_activation_linear(
     if getattr(linear1, "prune_bias", False):
         _prune_module_bias(linear1, mask)
     else:
-        pruned_biases = _propogate_module_bias(linear1, mask)
+        pruned_biases = _propagate_module_bias(linear1, mask)
         if pruned_biases is not None:
             if activation:
                 pruned_biases = activation(pruned_biases)
@@ -89,3 +89,52 @@ def getPruningPatterns():
     patterns.update(my_patterns)
 
     return patterns
+
+
+def get_hidden_layers(ckpt_path):
+    checkpoint = torch.load(ckpt_path, map_location='cpu', weights_only=False)["state_dict"]
+
+    mlp_sizes={}
+    mlp_sizes["node_encoder"] = [
+        #checkpoint["node_encoder.0.weight"].size()[1],
+        checkpoint["node_encoder.0.weight"].size()[0],
+        checkpoint["node_encoder.3.weight"].size()[0],
+        checkpoint["node_encoder.6.weight"].size()[0]
+    ]
+
+    mlp_sizes["edge_encoder"] = [
+        #checkpoint["edge_encoder.0.weight"].size()[1],
+        checkpoint["edge_encoder.0.weight"].size()[0],
+        checkpoint["edge_encoder.3.weight"].size()[0],
+        checkpoint["edge_encoder.6.weight"].size()[0]
+    ]
+
+    mlp_sizes["edge_decoder"] = [
+        #checkpoint["edge_decoder.0.weight"].size()[1],
+        checkpoint["edge_decoder.0.weight"].size()[0],
+        checkpoint["edge_decoder.3.weight"].size()[0],
+        checkpoint["edge_decoder.6.weight"].size()[0]
+    ]
+
+    mlp_sizes["edge_output_transform"] = [
+        #heckpoint["edge_output_transform.0.weight"].size()[1],
+        checkpoint["edge_output_transform.0.weight"].size()[0],
+        checkpoint["edge_output_transform.3.weight"].size()[0],
+    ]
+
+    for i in range(8):
+        mlp_sizes[f"node_network.{i}"] = [
+            #checkpoint[f"node_network.{i}.0.weight"].size()[1],
+            checkpoint[f"node_network.{i}.0.weight"].size()[0],
+            checkpoint[f"node_network.{i}.3.weight"].size()[0],
+            checkpoint[f"node_network.{i}.6.weight"].size()[0],
+        ]
+
+        mlp_sizes[f"edge_network.{i}"] = [
+            #checkpoint[f"edge_network.{i}.0.weight"].size()[1],
+            checkpoint[f"edge_network.{i}.0.weight"].size()[0],
+            checkpoint[f"edge_network.{i}.3.weight"].size()[0],
+            checkpoint[f"edge_network.{i}.6.weight"].size()[0],
+        ]
+
+    return mlp_sizes
