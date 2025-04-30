@@ -60,8 +60,8 @@ class GraphModifier:
 
         self.track_features = [
             "track_particle_eta", "track_redundant_split_edges", "track_particle_radius",
-            "track_particle_nhits", "track_particle_primary", "track_particle_id",
-            "track_particle_pt", "track_particle_pdgId"
+            "track_particle_nhits", "track_particle_primary", "track_particle_pt",
+            "track_to_edge_map", "track_particle_pdgId", "track_particle_id", 
         ]
 
 
@@ -75,6 +75,10 @@ class GraphModifier:
 
         self.r_radius = hparams["r_radius"] if "r_radius" in hparams else None
         self.z_radius = hparams["z_radius"] if "z_radius" in hparams else None
+        
+        # cut_failed_tracks: float between 0 and 1. 
+        # Remove a particle if more than cut_failed_tracks of the edges are classified as failed/fake after the edge cut.
+        self.cut_failed_tracks = hparams["cut_failed_tracks"] if "cut_failed_tracks" in hparams else None
 
         self.debug_plot = hparams["debug_plot"] if "debug_plot" in hparams else False
 
@@ -153,8 +157,8 @@ class GraphModifier:
 
         ax.set_title(f"Modification visualization")
         ax.legend(loc='upper right')
-        ax.set_xlabel('r')
-        ax.set_ylabel('z')
+        ax.set_xlabel('z')
+        ax.set_ylabel('r')
         fig.savefig(os.path.join(modifier.hparams["stage_dir"], "graph_modifier.png"))
 
 
@@ -189,7 +193,7 @@ class GraphModifier:
         if self.r_box is not None:
             box = box & (graph.hit_r <= self.r_box)
         if self.z_box is not None:
-            box = box & (graph.hit_z <= self.z_box)
+            box = box & (torch.abs(graph.hit_z) <= self.z_box)
 
         # Take ellipsis out of spacepoints
         ell = torch.zeros_like(graph.hit_r)
@@ -217,11 +221,27 @@ class GraphModifier:
         for key in edge_feature_keys:
             graph[key] = graph[key][edges_to_keep]
 
+
         return edges_to_keep
+    
+
+    def remove_tracks(self, graph, track_features):
+        ids = torch.unique(graph.track_particle_id)
+        cut_ids = torch.tensor([id for id in ids if torch.sum(graph.track_to_edge_map[graph.track_particle_id == id] == -1) > self.cut_failed_tracks*torch.sum(graph.track_particle_id == id)])
+
+        graph.track_edges = graph.track_edges[:, ~torch.isin(graph.track_particle_id,cut_ids)]
+
+        for key in track_features:
+            graph[key] = graph[key][~torch.isin(graph.track_particle_id,cut_ids)]
+
+        return cut_ids
+        
+
+
 
 
     def modify_graph(self, graph):
-        print(graph)
+        
         hit_mask = self.get_hit_mask(graph)
 
         if self.debug_plot:
@@ -242,9 +262,22 @@ class GraphModifier:
             return_y_pred=True,
             return_truth_to_pred=True,
         )
+        
+        # Remove tracks that failed in earlier stages
+        if self.cut_failed_tracks:
+            self.remove_tracks(graph, self.track_features)
 
+            graph.edge_y, graph.track_to_edge_map = graph_intersection(
+                graph.edge_index,
+                graph.track_edges,
+                return_y_pred=True,
+                return_truth_to_pred=True,
+            )
 
-        #print(graph)
-        #exit()
+        # Update nhits, since we removed some hits from the graph
+        ids, counts = torch.unique(graph.track_particle_id, return_counts=True)
+
+        id_to_count = dict(zip(ids.tolist(), counts.tolist()))
+        graph.track_particle_nhits = torch.tensor([id_to_count[id.item()] + 1 for id in graph.track_particle_id])   
 
         return graph
