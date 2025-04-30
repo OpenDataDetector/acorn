@@ -17,6 +17,8 @@ import torch
 import pandas as pd
 import numpy as np
 from atlasify import atlasify
+import atlasify as atl
+
 
 import matplotlib.pyplot as plt
 
@@ -49,8 +51,9 @@ def load_particles_df(graph, sel_conf: dict):
     cols = {
         "particle_id": graph.track_particle_id,
         "pt": graph.track_particle_pt,
-        "eta": graph.track_particle_eta,
     }
+    if "track_particle_eta" in graph:
+        cols["eta"] = graph.track_particle_eta
 
     # Add more variable if needed for th fiducial selection
     for var in sel_conf:
@@ -103,7 +106,13 @@ def get_matching_df(reconstruction_df, particles_df, sel_conf, min_track_length=
     candidate_lengths = (
         reconstruction_df.track_id.value_counts(sort=False)
         .reset_index()
-        .rename(columns={"index": "track_id", "track_id": "n_reco_hits"})
+        .rename(
+            columns=(
+                {"count": "n_reco_hits"}
+                if int(pd.__version__.split(".")[0]) >= 2
+                else {"index": "track_id", "track_id": "n_reco_hits"}
+            )
+        )
     )
 
     # Get true track lengths
@@ -111,7 +120,13 @@ def get_matching_df(reconstruction_df, particles_df, sel_conf, min_track_length=
         reconstruction_df.drop_duplicates(subset=["hit_id"])
         .particle_id.value_counts(sort=False)
         .reset_index()
-        .rename(columns={"index": "particle_id", "particle_id": "n_true_hits"})
+        .rename(
+            columns=(
+                {"count": "n_true_hits"}
+                if int(pd.__version__.split(".")[0]) >= 2
+                else {"index": "particle_id", "particle_id": "n_true_hits"}
+            )
+        )
     )
 
     spacepoint_matching = (
@@ -219,7 +234,11 @@ default_eta_configs = {
 
 
 def plot_eff(
-    particles, var: str, varconf: Dict, save_path="track_reconstruction_eff_vs_XXX.png"
+    particles,
+    var: str,
+    varconf: Dict,
+    save_path="track_reconstruction_eff_vs_XXX.png",
+    trackML_label=False,
 ):
     if var not in ["pt", "eta"]:
         raise ValueError(f"Unsupported variable {var}, should be either `pt` or `eta`.")
@@ -275,16 +294,23 @@ def plot_eff(
     if "y_lim" in varconf:
         ax.set_ylim(ymin=varconf["y_lim"][0], ymax=varconf["y_lim"][1])
 
+    if trackML_label:
+        atl.ATLAS = "TrackML Dataset"
+
     atlasify(
-        "Internal",
-        r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries ($t"
-        r" \bar{t}$ and soft interactions) " + "\n"
+        atlas=True if trackML_label else "Internal",
+        subtext=(
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries ($t"
+            r" \bar{t}$ and soft interactions) "
+        )
+        + "\n"
         r"$p_T > 1$GeV, $|\eta| < 4$",
         enlarge=1,
     )
 
     # Save the plot
     fig.savefig(save_path)
+    print(f"Finish plotting. Find the plot at {save_path}")
 
 
 # ------------- MAPPING UTILS ----------------

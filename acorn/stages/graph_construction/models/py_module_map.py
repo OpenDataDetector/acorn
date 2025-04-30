@@ -164,23 +164,40 @@ class PyModuleMap(GraphConstructionStage):
         for graph, _, truth in tqdm(dataset):
             if graph is None:
                 continue
-            if os.path.exists(os.path.join(output_dir, f"event{graph.event_id}.pyg")):
-                print(f"Graph {graph.event_id} already exists, skipping...")
+
+            method = self.module_map.get("method")
+            graph_file_name = (
+                f"{self.event_prefix}module_map_{method}_event{graph.event_id}.pyg"
+            )
+
+            if os.path.exists(os.path.join(output_dir, graph_file_name)):
+                print(f"Graph {graph_file_name} already exists, skipping...")
                 continue
 
             graph = self.build_graph(graph, truth)
             if not self.hparams.get("variable_with_prefix"):
                 graph = remove_variable_name_prefix_in_pyg(graph)
-            torch.save(graph, os.path.join(output_dir, f"event{graph.event_id}.pyg"))
+            torch.save(graph, os.path.join(output_dir, graph_file_name))
 
     def build_graph(self, graph, truth):
         """
         Build the graph for the data.
         """
 
-        hits = cudf.from_pandas(truth.copy()) if self.gpu_available else truth.copy()
-
-        hits = self.get_hit_features(hits)
+        hits = cudf.from_pandas(
+            pd.DataFrame(
+                {
+                    "hid": graph.hit_id,
+                    "mid": graph.hit_module_id,
+                    "r": graph.hit_r,
+                    "x": graph.hit_x,
+                    "y": graph.hit_y,
+                    "z": graph.hit_z,
+                    "eta": graph.hit_eta,
+                    "phi": graph.hit_phi,
+                }
+            )
+        )
 
         merged_hits_1 = hits.merge(
             self.MM_1, how="inner", left_on="mid", right_on="mid_2"
@@ -537,7 +554,6 @@ class PyModuleMap(GraphConstructionStage):
         return hits
 
     def apply_triplet_cuts(self, triplet_edges):
-
         method = self.module_map.get("method")
         tolerance = self.module_map.get("tolerance", 0.0)
         threshold_factor_rms = self.module_map.get("threshold_factor_rms", -1)
@@ -709,7 +725,6 @@ def get_doublet_mask(
     rms_threshold_factor=None,
     occurence_threshold=None,
 ):
-
     if method == "minmax":
         epsilon = tolerance
         mask = (
@@ -758,7 +773,6 @@ def get_triplet_mask(
     rms_threshold_factor=None,
     occurence_threshold=None,
 ):
-
     if method == "minmax":
         epsilon = tolerance
         mask = (
