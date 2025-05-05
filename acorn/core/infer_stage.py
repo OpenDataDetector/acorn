@@ -120,6 +120,11 @@ def lightning_infer(config, stage_module, checkpoint=None):
     with torch.inference_mode():
         trainer.predict(stage_module)
 
+    # import torch.nn as nn
+    # for name, module in stage_module.named_modules():
+    #     if not isinstance(module, nn.BatchNorm1d): continue
+    #     print(name, module, module.weight.size(), module.bias.size(), module.running_mean.size(), module.running_var.size())
+
 
 if __name__ == "__main__":
     main()

@@ -563,6 +563,11 @@ class InteractionGNN2(EdgeClassifierStage):
         )
 
     def forward(self, batch):
+        # if self.training:
+        #     print("The model is in training mode.")
+        # else:
+        #     print("The model is in evaluation mode.")
+
         x = torch.stack(
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
         ).float()
@@ -636,6 +641,14 @@ class InteractionGNN2(EdgeClassifierStage):
                 else:
                     x, e, out = self.message_step(x, e, src, dst, i)
             outputs.append(out)
+
+
+        # import torch.nn as nn
+        # for name, module in self.named_modules():
+        #     if not isinstance(module, nn.BatchNorm1d): continue
+        #     print(name, module, module.weight.size(), module.bias.size(), module.running_mean.size(), module.running_var.size())
+
+
         return outputs[-1].squeeze(-1)
 
     def message_step(self, x, e, src, dst, i=None):

@@ -150,6 +150,7 @@ def get_trainer(config, default_root_dir):
         mode=metric_mode,
         save_top_k=config.get("save_top_k", 1),
         save_last=True,
+        save_weights_only=False,
     )
     checkpoint_callback.CHECKPOINT_NAME_LAST = f"last-{filename_suffix}"
 
@@ -200,11 +201,19 @@ def get_stage_module(
     return stage_module, config, default_root_dir, checkpoint_path
 
 
+from pytorch_lightning.core.saving import load_hparams_from_yaml
 def load_module(checkpoint_path, stage_module_class, hparams_file=None):
     checkpoint = torch.load(checkpoint_path, map_location=torch.device("cpu"))
-    config = checkpoint["hyper_parameters"]
+    config = load_hparams_from_yaml(hparams_file)
+    hparams = checkpoint["hyper_parameters"]
+
+    if config.get("custom_hidden", False):
+        from acorn.core.pruning import get_hidden_layers
+        hparams["mlp_sizes"] = get_hidden_layers(checkpoint_path)
+
     stage_module = stage_module_class.load_from_checkpoint(
         checkpoint_path=checkpoint_path,
-        hparams_file=hparams_file
+        hparams={**hparams, **config},
+        strict = False
     )
     return stage_module, config

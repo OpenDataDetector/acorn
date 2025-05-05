@@ -27,14 +27,14 @@ from torch.ao.pruning._experimental.pruner.prune_functions import (
 # Based on https://github.com/pytorch/pytorch/blob/v2.1.1/torch/ao/pruning/_experimental/pruner/prune_functions.py#L137
 def prune_linear_batch_activation_linear(
     linear1: nn.Linear,
-    pool: nn.BatchNorm1d,
+    norm: nn.BatchNorm1d,
     activation: Optional[Callable[[Tensor], Tensor]],
     linear2: nn.Linear,
 ):
     mask = _prune_linear_helper(linear1)
-    pool.num_features = linear1.weight.shape[0]
-    pool.weight = nn.Parameter(cast(Tensor, pool.weight)[mask])
-    pool.bias = nn.Parameter(cast(Tensor, pool.bias)[mask])
+    norm.num_features = linear1.weight.shape[0]
+    norm.weight = nn.Parameter(cast(Tensor, norm.weight)[mask])
+    norm.bias = nn.Parameter(cast(Tensor, norm.bias)[mask])
 
     if getattr(linear1, "prune_bias", False):
         _prune_module_bias(linear1, mask)

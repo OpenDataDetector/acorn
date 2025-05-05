@@ -23,6 +23,7 @@ This script:
 import os
 import yaml
 import click
+import torch
 
 try:
     import wandb
@@ -76,6 +77,22 @@ def main(
 # 1. We cannot init a model before we know if we are resuming or not
 # 2. First check if the module is a lightning module
 
+from pytorch_lightning.callbacks import Callback
+class MyPrintingCallback(Callback):
+
+    def on_train_epoch_end(self, trainer, pl_module):
+        global stage_module
+        epoch = pl_module.current_epoch
+
+        val_loss = trainer.callback_metrics["val_loss"].cpu().numpy()
+        if 'eff' in trainer.callback_metrics and 'total_pur' in trainer.callback_metrics:
+            efficiency = trainer.callback_metrics['eff']
+            total_purity = trainer.callback_metrics['total_pur']
+            print(f"\nEpoch {epoch} validation loss {val_loss.item():.6f} Efficiency: {efficiency:.4f}, Total Purity: {total_purity:.4f}") # Pruning {stage_module.getPruningPerc():.3}%")
+
+
+
+
 
 def train(
     config_file,
@@ -125,7 +142,6 @@ def train(
         stage_module = stage_module_class(config)
         stage_module.setup(stage="fit")
         stage_module.train()
-
 
 def lightning_train(
     config,
@@ -191,29 +207,21 @@ def lightning_train(
         stage_module_class.getPruningPerc = getPruningPerc
 
 
+
+    stage_module.strict_loading = False
+    trainer.callbacks.append(MyPrintingCallback())
+
     if load_only_model_parameters:
         trainer.fit(stage_module)
     else:
         trainer.fit(stage_module, ckpt_path=checkpoint)
 
+    # for k in stage_module.state_dict().keys():
+    #     print(k)
 
-    # Count pruned and unpruned parameters
-    total_parameters = 0
-    pruned_parameters = 0
-    
-    for name, param in stage_module.named_parameters():
-        #if isinstance(param, nn.Linear):
-        total_parameters += param.numel()
-        if 'weight' in name:  # Check if the parameter is a weight tensor
-            pruned_parameters += (param == 0).sum().item()
+    # for name, buffer in stage_module.named_buffers():
+    #     print(name)  # Look for running_mean / running_var here
 
-    unpruned_parameters = total_parameters - pruned_parameters
-    pruning_percentage = (pruned_parameters / total_parameters) * 100
-
-    print(f"Total parameters: {total_parameters}")
-    print(f"Pruned parameters: {pruned_parameters}")
-    print(f"Unpruned parameters: {unpruned_parameters}")
-    print(f"Pruning Percentage: {pruning_percentage:.2f}%")
 
 
 def apply_pruning(epoch):
