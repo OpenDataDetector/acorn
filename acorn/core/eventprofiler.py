@@ -59,26 +59,26 @@ class EventProfiler(AdvancedProfiler):
 
                 self.forwardSum = addValue(o, self.forwardSum, self.forwardPerEvent)
 
-                o = s.getvalue().split("filename:lineno(function)\n")[1]
-                o = o.split("\n")
-                for e in o:
-                    if "built-in" not in e: continue
-                    t = e.split(" ")
-                    t = [k for k in t if k]
-                    if not t[0].isdigit(): continue
-                    t = float(t[1])
+                # o = s.getvalue().split("filename:lineno(function)\n")[1]
+                # o = o.split("\n")
+                # for e in o:
+                #     if "built-in" not in e: continue
+                #     t = e.split(" ")
+                #     t = [k for k in t if k]
+                #     if not t[0].isdigit(): continue
+                #     t = float(t[1])
 
-                    if "cat" in e:
-                        self.catSum = addValue(t, self.catSum, self.catPerEvent)
+                #     if "cat" in e:
+                #         self.catSum = addValue(t, self.catSum, self.catPerEvent)
 
-                    if "relu" in e:
-                        self.reluSum = addValue(t, self.reluSum, self.reluPerEvent)
+                #     if "relu" in e:
+                #         self.reluSum = addValue(t, self.reluSum, self.reluPerEvent)
 
-                    if "linear" in e:
-                        self.linearSum = addValue(t, self.linearSum, self.linearPerEvent)
+                #     if "linear" in e:
+                #         self.linearSum = addValue(t, self.linearSum, self.linearPerEvent)
 
-                    if "batch_norm" in e:
-                        self.batchSum = addValue(t, self.batchSum, self.batchPerEvent)
+                #     if "batch_norm" in e:
+                #         self.batchSum = addValue(t, self.batchSum, self.batchPerEvent)
 
 
     def teardown(self, stage: Optional[str]) -> None:
@@ -113,31 +113,31 @@ class EventProfiler(AdvancedProfiler):
                 o = o*1e3
                 print("FORWARD_TIME per event", "{0:0.2f}".format(o), "[μs]")
 
-                o = s.getvalue().split("filename:lineno(function)\n")[1]
-                o = o.split("\n")
-                for e in o:
-                    if "built-in" not in e: continue
-                    t = e.split(" ")
-                    t = [k for k in t if k]
-                    if not t[0].isdigit(): continue
+                # o = s.getvalue().split("filename:lineno(function)\n")[1]
+                # o = o.split("\n")
+                # for e in o:
+                #     if "built-in" not in e: continue
+                #     t = e.split(" ")
+                #     t = [k for k in t if k]
+                #     if not t[0].isdigit(): continue
 
-                    t1 = float(t[1])/self.niter*1e6
-                    t2 = float(t[1])/float(t[0])*1e6
-                    if "relu" in e:
-                        print("relu per event", "{0:0.2f}".format(t1), "[μs]")
-                        print("relu per call", "{0:0.2f}".format(t2), "[μs]")
+                #     t1 = float(t[1])/self.niter*1e6
+                #     t2 = float(t[1])/float(t[0])*1e6
+                #     if "relu" in e:
+                #         print("relu per event", "{0:0.2f}".format(t1), "[μs]")
+                #         print("relu per call", "{0:0.2f}".format(t2), "[μs]")
 
-                    if "linear" in e:
-                        print("linear per event", "{0:0.2f}".format(t1), "[μs]")
-                        print("linear per call", "{0:0.2f}".format(t2), "[μs]")
+                #     if "linear" in e:
+                #         print("linear per event", "{0:0.2f}".format(t1), "[μs]")
+                #         print("linear per call", "{0:0.2f}".format(t2), "[μs]")
 
-                    if "batch_norm" in e:
-                        print("batch_norm per event", "{0:0.2f}".format(t1), "[μs]")
-                        print("batch_norm per call", "{0:0.2f}".format(t2), "[μs]")
+                #     if "batch_norm" in e:
+                #         print("batch_norm per event", "{0:0.2f}".format(t1), "[μs]")
+                #         print("batch_norm per call", "{0:0.2f}".format(t2), "[μs]")
 
-                    if "cat" in e:
-                        print("cat per event", "{0:0.2f}".format(t1), "[μs]")
-                        print("cat per call", "{0:0.2f}".format(t2), "[μs]")
+                #     if "cat" in e:
+                #         print("cat per event", "{0:0.2f}".format(t1), "[μs]")
+                #         print("cat per call", "{0:0.2f}".format(t2), "[μs]")
 
         super().teardown(stage=stage)
 

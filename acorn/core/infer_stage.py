@@ -97,9 +97,9 @@ def lightning_infer(config, stage_module, checkpoint=None):
     stage_module = stage_module.load_from_checkpoint(
         checkpoint_path, map_location=torch.device("cpu"), hparams={**hparams, **config},
     )
-    print("after load called")
+    #print("after load called")
     stage_module._hparams = {**stage_module._hparams, **config}
-    print("after hparams")
+    #print("after hparams")
     if (not config.get("variable_with_prefix")) or config.get(
         "add_variable_name_prefix_in_ckpt"
     ):
