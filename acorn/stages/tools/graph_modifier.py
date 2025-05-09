@@ -57,33 +57,39 @@ class GraphModifier:
 
         self.trainset, self.valset, self.testset = None, None, None
 
-
         self.track_features = [
             "track_particle_eta", "track_redundant_split_edges", "track_particle_radius",
             "track_particle_nhits", "track_particle_primary", "track_particle_pt",
             "track_to_edge_map", "track_particle_pdgId", "track_particle_id", 
         ]
 
+        self.detector_subset = False
+        if "detector_subset" in self.hparams:
+            self.detector_subset = True
+            hparams = self.hparams["detector_subset"]
+        
+            self.selected_regions = hparams["selected_regions"] if "selected_regions" in hparams else None
+            if self.selected_regions is not None:
+                assert all([ r > 0 and r < 7 for r in self.selected_regions ])
 
-        self.selected_regions = hparams["selected_regions"] if "selected_regions" in hparams else None
-        if self.selected_regions is not None:
-            assert all([ r > 0 and r < 7 for r in self.selected_regions ])
+            self.r_box = hparams["r_box"] if "r_box" in hparams else None
+            self.z_box = hparams["z_box"] if "z_box" in hparams else None
 
-
-        self.r_box = hparams["r_box"] if "r_box" in hparams else None
-        self.z_box = hparams["z_box"] if "z_box" in hparams else None
-
-        self.r_radius = hparams["r_radius"] if "r_radius" in hparams else None
-        self.z_radius = hparams["z_radius"] if "z_radius" in hparams else None
+            self.r_radius = hparams["r_radius"] if "r_radius" in hparams else None
+            self.z_radius = hparams["z_radius"] if "z_radius" in hparams else None
         
         # cut_failed_tracks: float between 0 and 1. 
         # Remove a particle if more than cut_failed_tracks of the edges are classified as failed/fake after the edge cut.
-        self.cut_failed_tracks = hparams["cut_failed_tracks"] if "cut_failed_tracks" in hparams else None
+        self.cut_failed_tracks = self.hparams["cut_failed_tracks"] if "cut_failed_tracks" in self.hparams else None
 
-        self.debug_plot = hparams["debug_plot"] if "debug_plot" in hparams else False
+        # add_all_truth_edges: True or False.
+        # Add track_edges to the edge_index such that the edge efficiency is 1
+        self.add_all_truth_edges = self.hparams["add_all_truth_edges"] if "add_all_truth_edges" in self.hparams else False
+        assert self.add_all_truth_edges == False or self.add_all_truth_edges == True
 
-        self.max_workers = hparams["max_workers"] if "max_workers" in hparams else 1
+        self.debug_plot = self.hparams["debug_plot"] if "debug_plot" in self.hparams else False
 
+        self.max_workers = self.hparams["max_workers"] if "max_workers" in self.hparams else 1
 
     def setup(self):
         """
@@ -110,7 +116,6 @@ class GraphModifier:
             " events"
         )
 
-
     @classmethod
     def infer(cls, config):
         modifier = cls(config)
@@ -122,7 +127,6 @@ class GraphModifier:
                 modifier.modify_graphs(
                     dataset=getattr(modifier, data_name), data_name=data_name
                 )
-
 
     @classmethod
     def evaluate(cls, config, *args):
@@ -155,13 +159,11 @@ class GraphModifier:
             # Only do one event
             break
 
-        ax.set_title(f"Modification visualization")
+        ax.set_title("Modification visualization")
         ax.legend(loc='upper right')
         ax.set_xlabel('z')
         ax.set_ylabel('r')
         fig.savefig(os.path.join(modifier.hparams["stage_dir"], "graph_modifier.png"))
-
-
 
     def modify_graphs(self, dataset, data_name):
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
@@ -178,9 +180,6 @@ class GraphModifier:
         else:
             print("parallel")
             process_map(partial(loop_body, self, output_dir), dataset, max_workers=self.max_workers)
-
-
-
 
     def get_hit_mask(self, graph):
         # Take regions
@@ -208,8 +207,6 @@ class GraphModifier:
         mask = reg & box & (ell < 1)
         return mask
 
-
-
     def remove_edges_and_edge_features(self, graph, hit_idxs_to_keep, edge_key, edge_feature_keys):
         edges_to_keep = (
             torch.isin(graph[edge_key][0], hit_idxs_to_keep) &
@@ -221,9 +218,7 @@ class GraphModifier:
         for key in edge_feature_keys:
             graph[key] = graph[key][edges_to_keep]
 
-
         return edges_to_keep
-    
 
     def remove_tracks(self, graph, track_features):
         ids = torch.unique(graph.track_particle_id)
@@ -235,25 +230,29 @@ class GraphModifier:
             graph[key] = graph[key][~torch.isin(graph.track_particle_id,cut_ids)]
 
         return cut_ids
-        
-
-
-
 
     def modify_graph(self, graph):
-        
-        hit_mask = self.get_hit_mask(graph)
+        if self.detector_subset:
+            hit_mask = self.get_hit_mask(graph)
 
-        if self.debug_plot:
-            import matplotlib.pyplot as plt
-            plt.scatter(graph.hit_z[hit_mask], graph.hit_r[hit_mask])
-            plt.show()
+            if self.debug_plot:
+                import matplotlib.pyplot as plt
+                plt.scatter(graph.hit_z[hit_mask], graph.hit_r[hit_mask])
+                plt.show()
 
-        # Do not remove spacepoints, so no remapping is necessary
-        hit_idxs_to_keep = torch.arange(len(graph.hit_x))[hit_mask]
+            # Do not remove spacepoints, so no remapping is necessary
+            hit_idxs_to_keep = torch.arange(len(graph.hit_x))[hit_mask]
 
-        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "track_edges", self.track_features)
-        self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["edge_weights"])
+            self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "track_edges", self.track_features)
+            self.remove_edges_and_edge_features(graph, hit_idxs_to_keep, "edge_index", ["edge_weights"])
+
+        if self.add_all_truth_edges:
+            edge_index = torch.cat((graph.track_edges, graph.edge_index), dim=1)
+            assert edge_index.shape[0] == 2
+            assert edge_index.shape[1] >= graph.track_edges.shape[1] and edge_index.shape[1] >= graph.edge_index.shape[1]
+
+            graph.edge_index = torch.unique(edge_index, dim=1)
+            assert graph.edge_index.shape[1] >= graph.track_edges.shape[1] 
 
         # Re-Do truth building, to ensure that everything is well behaved
         graph.edge_y, graph.track_to_edge_map = graph_intersection(
@@ -262,7 +261,7 @@ class GraphModifier:
             return_y_pred=True,
             return_truth_to_pred=True,
         )
-        
+
         # Remove tracks that failed in earlier stages
         if self.cut_failed_tracks:
             self.remove_tracks(graph, self.track_features)
