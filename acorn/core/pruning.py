@@ -35,8 +35,8 @@ def prune_linear_batch_activation_linear(
     norm.num_features = linear1.weight.shape[0]
     norm.weight = nn.Parameter(cast(Tensor, norm.weight)[mask])
     norm.bias = nn.Parameter(cast(Tensor, norm.bias)[mask])
-    norm.running_mean = nn.Parameter(cast(Tensor, norm.running_mean)[mask])
-    norm.running_var = nn.Parameter(cast(Tensor, norm.running_var)[mask])
+    # norm.running_mean = nn.Parameter(cast(Tensor, norm.running_mean)[mask])
+    # norm.running_var = nn.Parameter(cast(Tensor, norm.running_var)[mask])
 
     if getattr(linear1, "prune_bias", False):
         _prune_module_bias(linear1, mask)
