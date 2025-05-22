@@ -565,9 +565,22 @@ class InteractionGNN2(EdgeClassifierStage):
             scatter_add if self.hparams.get("aggr", "sum") == "sum" else scatter_mean
         )
 
-    def forward(self, batch):
+        from acorn.core.eventprofiler import Timer
+        self.timer=Timer("forward_step.json")
 
-        with self.profiler.profile("forward_step") if self.profiler else nullcontext():
+    def forward(self, batch):
+        with torch.profiler.profile(
+            activities=[
+                torch.profiler.ProfilerActivity.CPU,
+                torch.profiler.ProfilerActivity.CUDA],
+            record_shapes=True,
+            with_stack=True,
+            profile_memory=True,
+            with_flops=True
+        ) as prof:
+
+        #self.timer.start()
+            
             x = torch.stack(
                 [batch[feature] for feature in self.hparams["node_features"]], dim=-1
             ).float()
@@ -641,7 +654,12 @@ class InteractionGNN2(EdgeClassifierStage):
                     else:
                         x, e, out = self.message_step(x, e, src, dst, i)
                 outputs.append(out)
-            return outputs[-1].squeeze(-1)
+
+            o = outputs[-1].squeeze(-1)
+
+        print(prof.key_averages().table(sort_by="self_cuda_time_total", row_limit=20))
+        #self.timer.stop()
+        return o
 
     def message_step(self, x, e, src, dst, i=None):
         edge_inputs = torch.cat([e, x[src], x[dst]], dim=-1)  # order dst src x ?

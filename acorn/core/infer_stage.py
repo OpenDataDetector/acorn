@@ -29,6 +29,9 @@ import click
 import logging
 import torch
 
+
+from torch.profiler import profile, record_function, ProfilerActivity
+
 from pytorch_lightning import Trainer
 from pytorch_lightning import LightningModule
 
@@ -36,7 +39,6 @@ from .core_utils import str_to_class, find_latest_checkpoint
 from acorn.utils.loading_utils import add_variable_name_prefix_in_config
 
 from pytorch_lightning.callbacks import Callback
-from .eventprofiler import EventProfiler
 
 @click.command()
 @click.argument("config_file")
@@ -107,14 +109,14 @@ def lightning_infer(config, stage_module, checkpoint=None):
             stage_module._hparams
         )
 
-    nEvents = config["data_split"][0] + config["data_split"][1] + config["data_split"][2]
-    profiler=EventProfiler(nEvents, False)
-    stage_module.profiler = profiler
+    # nEvents = config["data_split"][0] + config["data_split"][1] + config["data_split"][2]
+    # profiler=EventProfiler(nEvents, False)
+    # stage_module.profiler = profiler
 
-    # create a callback at the end of the batch (one event processing) to gather the status
-    class ProfilerPerEventCallback(Callback):
-        def on_predict_batch_end(trainer, pl_module, outputs, batch, batch_idx, sth, dataloader_idx=0):
-            pl_module.profiler.gatherEventStats(batch_idx["x"].size(dim=0))
+    # # create a callback at the end of the batch (one event processing) to gather the status
+    # class ProfilerPerEventCallback(Callback):
+    #     def on_predict_batch_end(trainer, pl_module, outputs, batch, batch_idx, sth, dataloader_idx=0):
+    #         pl_module.profiler.gatherEventStats(batch_idx["x"].size(dim=0))
 
     # setup stage
     stage_module.setup(stage="predict")
@@ -126,12 +128,29 @@ def lightning_infer(config, stage_module, checkpoint=None):
         accelerator=accelerator,
         devices=devices,
         num_nodes=config["nodes"],
-        profiler=profiler,
-        callbacks=[ProfilerPerEventCallback()]
+        #profiler=profiler,
+        #callbacks=[ProfilerPerEventCallback()]
     )
+
 
     with torch.inference_mode():
         trainer.predict(stage_module)
+
+    stage_module.timer.export()
+
+        # with torch.profiler.profile(
+        #     activities=[
+        #         torch.profiler.ProfilerActivity.CPU,
+        #         torch.profiler.ProfilerActivity.CUDA],
+        #     record_shapes=True,
+        #     with_stack=True,
+        #     profile_memory=True,
+        #     with_flops=True
+        # ) as prof:
+        #     trainer.predict(stage_module)
+
+        # #
+        # print(prof.key_averages().table(sort_by="self_cuda_time_total", row_limit=20))
 
     # import torch.nn as nn
     # for name, module in stage_module.named_modules():
