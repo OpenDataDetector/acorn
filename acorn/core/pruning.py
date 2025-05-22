@@ -63,15 +63,60 @@ def prune_linear_batch_activation_linear(
             linear2.in_features = linear2.weight.shape[1]
 
 
+
+
+
+# Function to prune linear-layernorm-activation-linear layers combination
+def prune_linear_norm_activation_linear(
+    linear1: nn.Linear,
+    layernorm: nn.LayerNorm,
+    activation: Optional[Callable[[Tensor], Tensor]],
+    linear2: nn.Linear,
+):
+    mask = _prune_linear_helper(linear1)
+
+    layernorm.normalized_shape = (linear1.out_features,)
+    if hasattr(layernorm, "weight") and layernorm.weight is not None:
+        layernorm.weight = nn.Parameter(layernorm.weight[mask])
+    if hasattr(layernorm, "bias") and layernorm.bias is not None:
+        layernorm.bias = nn.Parameter(layernorm.bias[mask])
+
+
+    if getattr(linear1, "prune_bias", False):
+        _prune_module_bias(linear1, mask)
+    else:
+        pruned_biases = _propagate_module_bias(linear1, mask)
+        if pruned_biases is not None:
+            if activation:
+                pruned_biases = activation(pruned_biases)
+            linear2.bias = _get_adjusted_next_layer_bias(linear2, pruned_biases, mask)
+
+    with torch.no_grad():
+        if parametrize.is_parametrized(linear2):
+            parametrization_dict = cast(nn.ModuleDict, linear2.parametrizations)
+            weight_parameterizations = cast(
+                ParametrizationList, parametrization_dict.weight
+            )
+
+            weight_parameterizations.original = nn.Parameter(
+                weight_parameterizations.original[:, mask]
+            )
+            linear2.in_features = weight_parameterizations.original.shape[1]
+        else:
+            linear2.weight = nn.Parameter(linear2.weight[:, mask])
+            linear2.in_features = linear2.weight.shape[1]
+
+
+
 # Extend a list of the network layer patterns that can be pruned
 def getPruningPatterns():
-    def prune_linear_batch_relu_linear(
-        c1: nn.Linear,
-        pool: nn.BatchNorm1d,
-        activation: Optional[Callable[[Tensor], Tensor]],
-        c2: nn.Linear,
-    ) -> None:
-        prune_linear_batch_activation_linear(c1, pool, activation, c2)
+    # def prune_linear_batch_relu_linear(
+    #     c1: nn.Linear,
+    #     pool: nn.BatchNorm1d,
+    #     activation: Optional[Callable[[Tensor], Tensor]],
+    #     c2: nn.Linear,
+    # ) -> None:
+    #     prune_linear_batch_activation_linear(c1, pool, activation, c2)
 
 
     def prune_linear_activation(
@@ -83,6 +128,7 @@ def getPruningPatterns():
 
     
     my_patterns = {
+        (nn.Linear, nn.LayerNorm, nn.ReLU, nn.Linear): prune_linear_norm_activation_linear,
         (nn.Linear, nn.BatchNorm1d, nn.ReLU, nn.Linear): prune_linear_batch_activation_linear,
         (nn.Linear, nn.ReLU): prune_linear_activation,
     }

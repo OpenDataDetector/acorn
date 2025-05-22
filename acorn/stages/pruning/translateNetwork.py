@@ -14,8 +14,23 @@ from torch.ao.pruning._experimental.pruner import SaliencyPruner
 
 # Use the Saliency Pruner to 
 def prune_linear(module):
-    def getSparisty(layer):
-        return(torch.count_nonzero(layer.weight)/torch.numel(layer.weight)).item()
+    def getSparisty(layer, doAlignment=False):
+
+        nonzero = torch.count_nonzero(layer.weight)
+
+        if doAlignment:
+            # size of the pruned layer
+            nonzero_rows = nonzero / layer.weight.size()[-1]
+
+            print(layer.weight.size(), nonzero, nonzero_rows)
+
+            if nonzero_rows % 4 != 0: # pytorch alignment
+                #
+                print(int(nonzero_rows % 4))
+                nonzero +=  int(4 - (nonzero_rows % 4)) * layer.weight.size()[-1]
+                print(nonzero, nonzero/layer.weight.size()[-1])
+                #lslsls
+        return(nonzero/torch.numel(layer.weight)).item()
 
     # Prepare list of parameters to prune
     pruning_config = []
@@ -25,7 +40,7 @@ def prune_linear(module):
         if not isinstance(layer, nn.Linear): continue
 
         # Calculate the pruning percentage equal to number of 0 parameters in the pruned matrix
-        sparsity = 1 - getSparisty(layer)
+        sparsity = 1 - getSparisty(layer, True)
 
         pruning_config.append(
             {"tensor_fqn": f"{i}.weight", "sparsity_level": sparsity},
@@ -61,6 +76,8 @@ def translate(config, verbose=None, checkpoint_path=None):
         checkpoint_path, map_location=torch.device("cpu")
     )
     stage_module._hparams = {**stage_module._hparams, **config}
+
+    print(count_parameters(stage_module))
 
     # Apply pruning steps - for InteractionGNN2
     prune_linear(stage_module.node_encoder)
@@ -105,7 +122,16 @@ def translate(config, verbose=None, checkpoint_path=None):
     # _verify_strategy_supports_compile(model, trainer.strategy)
     # trainer.save_checkpoint(name)
 
+    print(count_parameters(stage_module))
 
+
+def count_parameters(model):
+    total_params = sum(p.numel() for p in model.parameters())
+    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    return {
+        'Total Parameters': total_params,
+        'Trainable Parameters': trainable_params
+    }
 
 if __name__ == "__main__":
 
