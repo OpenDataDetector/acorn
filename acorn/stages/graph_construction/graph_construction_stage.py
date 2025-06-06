@@ -37,6 +37,8 @@ import pandas as pd
 from tqdm import tqdm
 import warnings
 
+from acorn.utils.loading_utils import add_variable_name_prefix_in_pyg, infer_num_nodes
+
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 from acorn.utils import (
@@ -80,6 +82,10 @@ class GraphConstructionStage:
         if stage in ["predict", "test"]:
             torch.set_float32_matmul_precision("highest")
 
+        self.event_prefix = self.hparams.get("event_prefix", "")
+        if self.event_prefix != "":
+            self.event_prefix += "_"
+
     def load_data(self, input_dir):
         """
         Load in the data for training, validation and testing.
@@ -107,16 +113,14 @@ class GraphConstructionStage:
         """
         Test the data to ensure it is of the right format and loaded correctly.
         """
-        required_features = ["x", "track_edges"]
+        required_features = ["hit_x", "track_edges"]
         optional_features = [
-            "pid",
-            "n_hits",
-            "primary",
-            "pdg_id",
-            "ghost",
-            "shared",
-            "module_id",
-            "region_id",
+            "track_particle_pid",
+            "track_particle_n_hits",
+            "track_particle_primary",
+            "track_particle_pdg_id",
+            "hit_module_id",
+            "hit_region_id",
             "hit_id",
         ]
 
@@ -187,7 +191,7 @@ class GraphConstructionStage:
         node_r, node_z, node_regions = [], [], []
 
         for event in tqdm(self.testset):
-            edge_truth.append(event.y)
+            edge_truth.append(event.edge_y)
             edge_regions.append(
                 event.x_region[event.edge_index[0]]
             )  # Assign region depending on first node in edge
@@ -220,15 +224,15 @@ class GraphConstructionStage:
         Apply the target conditions to the event. This is used for the evaluation stage.
         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
         """
-        passing_tracks = torch.ones(event.truth_map.shape[0], dtype=torch.bool).to(
-            self.device
-        )
+        passing_tracks = torch.ones(
+            event.track_to_edge_map.shape[0], dtype=torch.bool
+        ).to(self.device)
 
         for condition_key, condition_val in target_tracks.items():
             condition_lambda = get_condition_lambda(condition_key, condition_val)
             passing_tracks = passing_tracks * condition_lambda(event).to(self.device)
 
-        event.target_mask = passing_tracks
+        event.track_target_mask = passing_tracks
 
 
 class EventDataset(Dataset):
@@ -281,7 +285,7 @@ class EventDataset(Dataset):
             if os.path.exists(f"{event_path}-graph.pyg")
             else f"{event_path}.pyg"
         )
-        graph = torch.load(graph_path)
+        graph = torch.load(graph_path, weights_only=False)
         graph = self.preprocess_graph(graph)
 
         if not self.use_csv:
@@ -295,7 +299,11 @@ class EventDataset(Dataset):
 
     def preprocess_graph(self, graph):
         """Preprocess the PyG graph before returning it."""
-        self.cleaning_and_tests(graph)
+        if (not self.hparams.get("variable_with_prefix")) or self.hparams.get(
+            "add_variable_name_prefix_in_pyg"
+        ):
+            graph = add_variable_name_prefix_in_pyg(graph)
+        infer_num_nodes(graph)
         graph = self.apply_hard_cuts(graph)
         self.scale_features(graph)
         return graph
@@ -310,7 +318,8 @@ class EventDataset(Dataset):
         Returns a list of all event ids, which are the numbers in filenames that end in .csv and .pyg
         """
 
-        all_files = os.listdir(os.path.join(self.input_dir, self.data_name))
+        input_data_dir = os.path.join(self.input_dir, self.data_name)
+        all_files = os.listdir(input_data_dir) if os.path.isdir(input_data_dir) else []
         all_files = [f for f in all_files if f.endswith(".csv") or f.endswith(".pyg")]
         all_event_ids = sorted(
             list({re.findall("[0-9]+", file)[-1] for file in all_files})
@@ -374,15 +383,6 @@ class EventDataset(Dataset):
             )
 
         return event
-
-    def cleaning_and_tests(self, graph):
-        """
-        Ensure that data is clean and has the correct shape
-        """
-
-        if not hasattr(graph, "num_nodes"):
-            assert "x" in get_pyg_data_keys(graph), "No node features found in graph"
-            graph.num_nodes = graph.x.shape[0]
 
     def scale_features(self, graph):
         """

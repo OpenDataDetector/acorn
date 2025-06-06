@@ -3,7 +3,7 @@
 
 <img src="docs/media/acorn_logo_1.png" width="400px">
 
-[![Static Badge](https://img.shields.io/badge/documentation-blue)](https://atlas-gnn-tracking.docs.cern.ch/)  [![pipeline status](https://gitlab.cern.ch/gnn4itkteam/commonframework/badges/dev/pipeline.svg)](https://gitlab.cern.ch/gnn4itkteam/commonframework/-/commits/dev) [![coverage report](https://gitlab.cern.ch/gnn4itkteam/commonframework/badges/dev/coverage.svg)](https://gitlab.cern.ch/gnn4itkteam/commonframework/-/commits/dev)
+[![Static Badge](https://img.shields.io/badge/documentation-blue)](https://atlas-gnn-tracking.docs.cern.ch/)  [![pipeline status](https://gitlab.cern.ch/gnn4itkteam/commonframework/badges/dev/pipeline.svg)](https://gitlab.cern.ch/gnn4itkteam/commonframework/-/commits/dev) [![coverage report](https://gitlab.cern.ch/gnn4itkteam/commonframework/badges/dev/coverage.svg)](https://gitlab.cern.ch/gnn4itkteam/commonframework/-/commits/dev) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.14526454.svg)](https://doi.org/10.5281/zenodo.14526454)
 
 This repository contains the framework used for developing, testing and presenting the GNN-based ITk track reconstruction project GNN4ITk.
 
@@ -30,12 +30,16 @@ To install ACORN, assuming GPU capability with **cuda version >= 12.2**, run the
 
 ```bash
 git clone --recurse-submodules ssh://git@gitlab.cern.ch:7999/gnn4itkteam/acorn.git && cd acorn
-conda create --name acorn python=3.10 && conda activate acorn
-pip install torch==2.1.0 && pip install --no-cache-dir -r requirements.txt
-pip install -e .
+source create_conda_environment.sh
 ```
 
+If you have permissions issues, you can also clone with `git clone https://gitlab.cern.ch/gnn4itkteam/acorn.git`.
+
 ### Advanced Installation & Troubleshooting
+
+`xrootd` may be necessary for preparing a large dataset on the CERN grid. To create a conda environment for this purpose, use `scripts/create_conda_environment_with_xrootd.sh`, instead of `create_conda_environment.sh`
+
+-----
 
 To check if the installation is successful, run `python check_acorn.py`. If you see (approximately) the following output, you are good to go!
 ```text
@@ -65,7 +69,7 @@ For NERSC Perlmutter HPC users, the default `cudatoolkit` is 11.7 as of writing 
 
 -----
 
-It is optional to install `FRNN` for faster (~3x) GPU nearest neighbor search. To do so, run
+It is optional to install `FRNN` for faster (~3x) GPU nearest neighbor search. For NERSC Perlmutter HPC users. run `module load cmake/3.30.2` and `module load gcc/12.2.0` , then run the following commands.
 ```bash
 pip install git+https://github.com/asnaylor/prefix_sum.git
 pip install git+https://github.com/xju2/FRNN.git
@@ -155,13 +159,16 @@ archivePrefix = {arXiv},
 }
 ```
 
-If you use this code in your work, please cite the gnn4itk framework:
+If you use this code in your work, please cite the ACORN framework:
 
 ```
 @misc{YourReferenceHere,
-author = {Atkinson, Markus Julian and Caillou, Sylvain and Clafiura, Paolo and Collard, Christophe and Farrell, Steven Andrew and Huth, Benjamin and Ju, Xiangyang and Liu, Ryan and Minh Pham, Tuan and Murnane, Daniel (corresponding author) and Neubauer, Mark and Rougier, Charline and Stark, Jan and Torres, Heberth and Vallier, Alexis},
-title = {gnn4itk},
-url = {https://github.com/GNN4ITkTeam/CommonFramework}
+author = {Atkinson, Markus Julian and Burzynski, Jackson and Butti, Pierfrancesco and Burleson, Jared and Caillou, Sylvain and Calafiura, Paolo and Chan, Jay and Collard, Christophe and Dittmeier, Sebastian and Farrell, Steven Andrew and Huth, Benjamin and Ju, Xiangyang and Lazar, Alina and Liu, Ryan and Minh Pham, Tuan and Murnane, Daniel (corresponding author) and Neubauer, Mark and Poreba, Aleksandra and Rougier, Charline and Stark, Jan and Torres, Heberth and Vallier, Alexis},
+title = {ACORN - A Charged Object Reconstruction Network},
+url = {https://github.com/GNN4ITkTeam/CommonFramework},
+publisher = {Gitlab},
+howpublished = {\url{https://gitlab.cern.ch/gnn4itkteam/acorn/}},
+doi = {10.5281/zenodo.14526454}
 }
 ```
 

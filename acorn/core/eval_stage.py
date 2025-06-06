@@ -32,6 +32,7 @@ from pytorch_lightning import LightningModule
 import torch
 
 from .core_utils import str_to_class, find_latest_checkpoint
+from acorn.utils.loading_utils import add_variable_name_prefix_in_config
 
 
 @click.command()
@@ -84,9 +85,14 @@ def evaluate(config_file, verbose=None, checkpoint=None, dataset="valset"):
             sys.exit(1)
         print(f"Loading checkpoint: {checkpoint_path}")
         checkpoint_config = torch.load(
-            checkpoint_path, map_location=torch.device("cpu")
+            checkpoint_path, map_location=torch.device("cpu"), weights_only=False
         )["hyper_parameters"]
         config = {**checkpoint_config, **config}
+
+    if (not config.get("variable_with_prefix")) or config.get(
+        "add_variable_name_prefix_in_ckpt"
+    ):
+        config = add_variable_name_prefix_in_config(config)
 
     stage_module.evaluate(config)
 

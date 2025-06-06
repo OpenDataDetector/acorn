@@ -29,6 +29,7 @@ from acorn.stages.track_building.track_building_stage import (
     GraphDataset,
     TrackBuildingStage,
 )
+from acorn.utils.loading_utils import remove_variable_name_prefix_in_pyg
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -78,12 +79,12 @@ class ConnectedComponents(TrackBuildingStage):
         elif on_true_graph_edges:
             edges = graph.edge_index[:, graph.y]
         else:
-            edge_mask = graph.scores > score_cut
+            edge_mask = graph.edge_scores > score_cut
             edges = graph.edge_index[:, edge_mask]
 
         # Get number of nodes
-        if hasattr(graph, "x"):
-            num_nodes = graph.x.size(0)
+        if hasattr(graph, "hit_x"):
+            num_nodes = graph.hit_x.size(0)
         else:
             num_nodes = graph.edge_index.max().item() + 1
 
@@ -101,7 +102,7 @@ class ConnectedComponents(TrackBuildingStage):
         # get labels. isolated nodes get -1 as label
         labels = (torch.ones(num_nodes) * -1).long()
         labels[mask] = torch.from_numpy(candidate_labels).long()
-        graph.labels = labels
+        graph.hit_track_labels = labels
         graph.time_taken = process_time() - start_time
 
         return graph
@@ -124,32 +125,17 @@ class ConnectedComponents(TrackBuildingStage):
         # Make a dataframe from pyg graph
         d = utils.load_reconstruction_df(graph)
         # include distance from origin to sort hits
-        d["r2"] = (graph.r**2 + graph.z**2).cpu().numpy()
+        d["r2"] = (graph.hit_r**2 + graph.hit_z**2).cpu().numpy()
         # Keep only hit_id associtated to a tracks (label >= 0, not -1), sort by track_id and r2
         d = d[d.track_id >= 0].sort_values(["track_id", "r2"])
         # Make a dataframe of list of hits (one row = one list of hits, ie one track)
         tracks = d.groupby("track_id")["hit_id"].apply(list)
-        os.makedirs(
-            os.path.join(
-                self.hparams["stage_dir"], os.path.basename(output_dir) + "_tracks"
-            ),
-            exist_ok=True,
-        )
-        with open(
-            os.path.join(
-                self.hparams["stage_dir"],
-                os.path.basename(output_dir) + "_tracks",
-                f"event{graph.event_id[0]}.txt",
-            ),
-            "w",
-        ) as f:
-            f.write(
-                "\n".join(
-                    str(t).replace(",", "").replace("[", "").replace("]", "")
-                    for t in tracks.values
-                )
-            )
-        torch.save(graph, os.path.join(output_dir, f"event{graph.event_id[0]}.pyg"))
+
+        if self.hparams.get("save_tracks", True):
+            self.save_tracks(graph, tracks, output_dir)
+
+        if self.hparams.get("save_graph", True):
+            graph = self.save_graph(graph, output_dir)
 
     def build_tracks(self, dataset: GraphDataset, data_name: str):
         """

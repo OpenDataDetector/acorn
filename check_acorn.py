@@ -4,8 +4,10 @@ Requirement following key python packages:
 pytorch
 pytorch-lightning
 pyg
-frnn
+frnn/faiss
+numba
 cugraph
+cudf
 torch_scatter
 """
 
@@ -22,8 +24,9 @@ def check():
         print("torch: ", torch.__version__)
         print("torch cuda: ", torch.cuda.is_available())
         print("torch cuda device count: ", torch.cuda.device_count())
-        print("torch cuda device name: ", torch.cuda.get_device_name())
-        print("torch cuda device capability: ", torch.cuda.get_device_capability())
+        if torch.cuda.is_available():
+            print("torch cuda device name: ", torch.cuda.get_device_name())
+            print("torch cuda device capability: ", torch.cuda.get_device_capability())
         print("torch distributed     :", torch.distributed.is_available())
     except ImportError:
         print("torch not found")
@@ -56,6 +59,13 @@ def check():
         print("cugraph: ", cugraph.__version__)
     except ImportError:
         print("cugraph not found")
+
+    try:
+        import numba
+
+        print(f"numba: {numba.__version__}")
+    except ImportError:
+        print("numba not available, will not be able to run fast walkthrough")
 
     try:
         import cudf

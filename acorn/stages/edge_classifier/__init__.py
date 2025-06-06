@@ -23,6 +23,11 @@ from .models.interaction_gnn import (
     JitableInteractionGNN2Substep,
 )
 from .models.filter import Filter, GNNFilter, JitableFilter
+from .models.jittable_gnn import (
+    RecurrentInteractionGNN,
+    RecurrentInteractionGNN2,
+    ChainedInteractionGNN2,
+)
 
 __all__ = [
     "InteractionGNN",
@@ -36,4 +41,7 @@ __all__ = [
     "InteractionGNN2WithPyG",
     "JitableInteractionGNN2WithPyG",
     "GNNFilter",
+    "RecurrentInteractionGNN",
+    "RecurrentInteractionGNN2",
+    "ChainedInteractionGNN2",
 ]

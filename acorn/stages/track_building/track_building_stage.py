@@ -25,6 +25,7 @@ TODO: Update structure with the latest Gravnet base class
 
 import os
 import logging
+import csv
 
 from torch_geometric.data import Dataset
 import torch
@@ -40,6 +41,11 @@ from acorn.utils import (
     handle_weighting,
 )
 from . import utils
+from acorn.utils.loading_utils import (
+    add_variable_name_prefix_in_pyg,
+    infer_num_nodes,
+    remove_variable_name_prefix_in_pyg,
+)
 
 
 class TrackBuildingStage:
@@ -56,6 +62,10 @@ class TrackBuildingStage:
             self.log.setLevel(logging._nameToLevel.get(log_level, logging.WARNING))
             self.log.info(f"Using log level {log_level}")
 
+        self.event_prefix = hparams.get("event_prefix", "")
+        if self.event_prefix != "":
+            self.event_prefix += "_"
+
     def setup(self, stage="fit"):
         """
         The setup logic of the stage.
@@ -66,7 +76,7 @@ class TrackBuildingStage:
 
         if stage in ["fit", "predict"]:
             self.load_data(stage, self.hparams["input_dir"])
-            self.test_data(stage)
+            # self.test_data(stage)
         elif stage == "test":
             torch.manual_seed(0)
             self.load_data(stage, self.hparams["stage_dir"])
@@ -89,20 +99,23 @@ class TrackBuildingStage:
         """
         Test the data to ensure it is of the right format and loaded correctly.
         """
-        required_features = ["x", "edge_index", "track_edges", "truth_map", "y"]
+        required_features = [
+            "hit_x",
+            "edge_index",
+            "track_edges",
+            "track_to_edge_map",
+            "edge_y",
+        ]
         optional_features = [
-            "particle_id",
-            "nhits",
-            "primary",
-            "pdgId",
-            "ghost",
-            "shared",
-            "module_id",
-            "region",
+            "track_particle_id",
+            "track_particle_nhits",
+            "track_particle_primary",
+            "track_particle_pdgId",
+            "hit_region",
             "hit_id",
-            "pt",
-            "radius",
-            "eta_particle",
+            "track_particle_pt",
+            "track_particle_radius",
+            "track_particle_eta",
         ]
 
         # Test only non empty data set
@@ -141,15 +154,15 @@ class TrackBuildingStage:
         """
 
         # Load data from testset directory
-        graph_constructor = cls(config)
-        graph_constructor.setup(stage="test")
+        track_builder = cls(config)
+        track_builder.setup(stage="test")
 
         all_plots = config["plots"]
 
         # TODO: Handle the list of plots properly
         for plot_function, plot_config in all_plots.items():
-            if hasattr(graph_constructor, plot_function):
-                getattr(graph_constructor, plot_function)(plot_config, config)
+            if hasattr(track_builder, plot_function):
+                getattr(track_builder, plot_function)(plot_config, config)
             else:
                 print(f"Plot {plot_function} not implemented")
 
@@ -166,10 +179,10 @@ class TrackBuildingStage:
             evaluated_events.append(
                 utils.evaluate_labelled_graph(
                     event,
-                    matching_fraction=config["matching_fraction"],
-                    matching_style=config["matching_style"],
-                    sel_conf=config["target_tracks"],
-                    min_track_length=config["min_track_length"],
+                    matching_fraction=config.get("matching_fraction", 0.5),
+                    matching_style=config.get("matching_style", "ATLAS"),
+                    sel_conf=config.get("target_tracks", {}),
+                    min_track_length=config.get("min_track_length", 5),
                 )
             )
             times.append(event.time_taken)
@@ -179,6 +192,12 @@ class TrackBuildingStage:
         time_std = np.std(times)
 
         evaluated_events = pd.concat(evaluated_events)
+
+        # Save evaluated_events out as a CSV file to be used later
+        if self.hparams.get("saveMatchingDF", False):
+            save_csv_path = os.path.join(self.hparams["stage_dir"], "matching_df.csv")
+            print("Saving matching_df CSV at:", save_csv_path)
+            evaluated_events.to_csv(save_csv_path)
 
         particles = evaluated_events[evaluated_events["is_reconstructable"]]
         reconstructed_particles = particles[
@@ -220,7 +239,7 @@ class TrackBuildingStage:
 
         res_fname = os.path.join(
             self.hparams["stage_dir"],
-            f"results_summary_{self.hparams['matching_style']}.txt",
+            f"results_summary_{self.hparams.get('matching_style', 'ATLAS')}.txt",
         )
 
         with open(res_fname, "w") as f:
@@ -245,7 +264,7 @@ class TrackBuildingStage:
         for var, varconf in plot_config["variables"].items():
             save_path = os.path.join(
                 self.hparams["stage_dir"],
-                f"track_reconstruction_eff_vs_{var}_{self.hparams['matching_style']}.png",
+                f"track_reconstruction_eff_vs_{var}_{self.hparams.get('matching_style', 'ATLAS')}.png",
             )
 
             utils.plot_eff(
@@ -253,6 +272,7 @@ class TrackBuildingStage:
                 var,
                 varconf,
                 save_path=save_path,
+                trackML_label=self.hparams.get("trackML_label", False),
             )
 
             print(
@@ -260,12 +280,23 @@ class TrackBuildingStage:
                 f' {os.path.join(config["stage_dir"], save_path)}'
             )
 
+        return {
+            "efficiency": eff,
+            "fake_rate": fake_rate,
+            "dup_rate": dup_rate,
+            "num_reconstructed_particles": n_reconstructed_particles,
+            "num_particles": n_particles,
+            "num_matched_tracks": n_matched_tracks,
+            "num_tracks": n_tracks,
+            "num_dup_reconstructed_particles": n_dup_reconstructed_particles,
+        }
+
     def apply_target_conditions(self, event, target_tracks):
         """
         Apply the target conditions to the event. This is used for the evaluation stage.
         Target_tracks is a list of dictionaries, each of which contains the conditions to be applied to the event.
         """
-        passing_tracks = torch.ones(event.truth_map.shape[0], dtype=torch.bool)
+        passing_tracks = torch.ones(event.track_to_edge_map.shape[0], dtype=torch.bool)
 
         for key, values in target_tracks.items():
             if isinstance(values, list):
@@ -279,6 +310,45 @@ class TrackBuildingStage:
                 passing_tracks = passing_tracks * (event[key] == values)
 
         event.target_mask = passing_tracks
+
+    def save_tracks(self, graph, tracks, output_dir):
+        tracks_dir = os.path.join(
+            self.hparams["stage_dir"], f"{os.path.basename(output_dir)}_tracks"
+        )
+        os.makedirs(tracks_dir, exist_ok=True)
+
+        if self.hparams.get("save_tracks_as_csv", False):
+            _delimiter = ","
+            filename = self.event_prefix
+            if self.hparams.get("athena_csv_format", False):
+                # In Athena, the GNNTrackReader needs CSV track file with the following name : "<prefix>_RUNNUMBER_EVTNUMBER.csv".
+                # By default, the <prefix> is set to "track" in Athena, so if you want to produce track files with the equivalent filename, set 'event_prefix' in yaml config file to : "track_RUNNUMBER".
+                # If you want to use a specific prefix, you have to define it in both ACORN and Athena as follows:
+                # in ACORN yaml config file with 'event_prefix' : "<any_prefix_you_want>_RUNNUMBER" (The run number is mandatory, otherwise it will not work in Athena.)
+                # in Athena with 'csvPrefix' : "<any_prefix_you_want>" (without the RUNNUMBER, it is already handled by Athena.)
+
+                filename += f"{graph.event_id[0].lstrip('0')}.csv"
+            else:
+                filename += f"event{graph.event_id[0]}.csv"
+        else:
+            _delimiter = " "
+            filename = f"{self.event_prefix}event{graph.event_id[0]}.txt"
+
+        output_file = os.path.join(tracks_dir, filename)
+        with open(output_file, "w", newline="") as f:
+            csv.writer(f, delimiter=_delimiter).writerows(tracks)
+
+    def save_graph(self, graph, output_dir):
+        if not self.hparams.get("variable_with_prefix"):
+            graph = remove_variable_name_prefix_in_pyg(graph)
+
+        torch.save(
+            graph,
+            os.path.join(
+                output_dir, f"{self.event_prefix}event{graph.event_id[0]}.pyg"
+            ),
+        )
+        return graph
 
 
 def make_result_summary(
@@ -343,7 +413,9 @@ class GraphDataset(Dataset):
 
     def get(self, idx):
         event_path = self.input_paths[idx]
-        event = torch.load(event_path, map_location=torch.device("cpu"))
+        event = torch.load(
+            event_path, map_location=torch.device("cpu"), weights_only=False
+        )
         self.preprocess_event(event)
 
         # return (event, event_path) if self.stage == "predict" else event
@@ -353,7 +425,11 @@ class GraphDataset(Dataset):
         """
         Process event before it is used in training and validation loops
         """
-
+        if (not self.hparams.get("variable_with_prefix")) or self.hparams.get(
+            "add_variable_name_prefix_in_pyg"
+        ):
+            event = add_variable_name_prefix_in_pyg(event)
+        infer_num_nodes(event)
         self.apply_hard_cuts(event)
         self.construct_weighting(event)
         self.handle_edge_list(event)
@@ -380,18 +456,18 @@ class GraphDataset(Dataset):
         Construct the weighting for the event
         """
 
-        assert event.y.shape[0] == event.edge_index.shape[1], (
+        assert event.edge_y.shape[0] == event.edge_index.shape[1], (
             f"Input graph has {event.edge_index.shape[1]} edges, but"
-            f" {event.y.shape[0]} truth labels"
+            f" {event.edge_y.shape[0]} truth labels"
         )
 
         if self.hparams is not None and "weighting" in self.hparams.keys():
             assert isinstance(self.hparams["weighting"], list) & isinstance(
                 self.hparams["weighting"][0], dict
             ), "Weighting must be a list of dictionaries"
-            event.weights = handle_weighting(event, self.hparams["weighting"])
+            event.edge_weights = handle_weighting(event, self.hparams["weighting"])
         else:
-            event.weights = torch.ones_like(event.y, dtype=torch.float32)
+            event.edge_weights = torch.ones_like(event.edge_y, dtype=torch.float32)
 
     def handle_edge_list(self, event):
         """

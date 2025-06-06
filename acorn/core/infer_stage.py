@@ -33,6 +33,7 @@ from pytorch_lightning import Trainer
 from pytorch_lightning import LightningModule
 
 from .core_utils import str_to_class, find_latest_checkpoint
+from acorn.utils.loading_utils import add_variable_name_prefix_in_config
 
 
 @click.command()
@@ -58,6 +59,8 @@ def infer(config_file, verbose=None, checkpoint=None):
     # load config
     with open(config_file, "r") as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
+    if not config.get("variable_with_prefix"):
+        config = add_variable_name_prefix_in_config(config)
 
     # load stage
     stage = config["stage"]
@@ -88,6 +91,12 @@ def lightning_infer(config, stage_module, checkpoint=None):
         checkpoint_path, map_location=torch.device("cpu")
     )
     stage_module._hparams = {**stage_module._hparams, **config}
+    if (not config.get("variable_with_prefix")) or config.get(
+        "add_variable_name_prefix_in_ckpt"
+    ):
+        stage_module._hparams = add_variable_name_prefix_in_config(
+            stage_module._hparams
+        )
 
     # setup stage
     stage_module.setup(stage="predict")

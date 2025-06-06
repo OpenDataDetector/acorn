@@ -37,7 +37,6 @@ def checkpoint(f, *args, **kwargs):
     return f(*args, **kwargs)
 
 class InteractionGNN(EdgeClassifierStage):
-
     """
     An interaction network class
     """
@@ -190,7 +189,7 @@ class InteractionGNN(EdgeClassifierStage):
         scores = self.output_edge_classifier(classifier_inputs).squeeze(-1)
 
         if (
-            self.hparams.get("undirected")
+            self.hparams.get("undirected_message_passing", True)
             and self.hparams.get("dataset_class") != "HeteroGraphDataset"
         ):
             scores = torch.mean(scores.view(2, -1), dim=0)
@@ -202,7 +201,7 @@ class InteractionGNN(EdgeClassifierStage):
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
         ).float()
         start, end = batch.edge_index
-        if "undirected" in self.hparams and self.hparams["undirected"]:
+        if self.hparams.get("undirected_message_passing", True):
             start, end = torch.cat([start, end]), torch.cat([end, start])
 
         # Encode the graph features into the hidden space
@@ -318,7 +317,7 @@ class InteractionGNNWithPyG(EdgeClassifierStage):
             [hparams["hidden"]] * hparams["nb_edge_layer"] + [1],
             layer_norm=hparams["layernorm"],
             batch_norm=hparams["batchnorm"],
-            output_activation="Sigmoid",
+            output_activation=None,
             hidden_activation=hparams["hidden_activation"],
             track_running_stats=hparams["track_running_stats"],
         )
@@ -333,7 +332,7 @@ class InteractionGNNWithPyG(EdgeClassifierStage):
         edge_index = batch.edge_index
 
         # if undirected, extend the edge index to include the inverse graph
-        if "undirected" in self.hparams and self.hparams["undirected"]:
+        if self.hparams.get("undirected_message_passing", True):
             edge_index = torch.cat([edge_index, edge_index.flip(0)], dim=1)
 
         start, end = edge_index
@@ -365,7 +364,7 @@ class InteractionGNNWithPyG(EdgeClassifierStage):
         scores = self.output_edge_classifier(classifier_inputs).squeeze(-1)
 
         if (
-            self.hparams.get("undirected")
+            self.hparams.get("undirected_message_passing", True)
             and self.hparams.get("dataset_class") != "HeteroGraphDataset"
         ):
             scores = torch.mean(scores.view(2, -1), dim=0)
@@ -557,12 +556,6 @@ class InteractionGNN2(EdgeClassifierStage):
         x = torch.stack(
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
         ).float()
-
-        # Same features on the 3 channels in the STRIP ENDCAP TODO: Process it in previous stage
-        # Comment out because of comment of Sylvain
-        #mask = torch.logical_or(batch.region == 2, batch.region == 6).reshape(-1)
-        #x[mask] = torch.cat([x[mask, 0:4], x[mask, 0:4], x[mask, 0:4]], dim=1)
-        # print(x[:, 8:12])
 
         if "edge_features" in self.hparams and len(self.hparams) != 0:
             edge_attr = torch.stack(

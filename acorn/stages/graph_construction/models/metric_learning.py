@@ -27,6 +27,8 @@ from .utils import make_mlp, build_edges, graph_intersection
 from ..utils import build_signal_edges  # handle_weighting
 from acorn.utils import handle_weighting
 from acorn.utils.version_utils import get_pyg_data_keys
+from acorn.utils.loading_utils import remove_variable_name_prefix_in_pyg
+from acorn.stages.track_building.utils import rearrange_by_distance
 
 
 class MetricLearning(GraphConstructionStage, LightningModule):
@@ -178,13 +180,7 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         return e_spatial
 
     def append_signal_edges(self, batch, edges):
-        # Instantiate bidirectional truth (since KNN prediction will be bidirectional)
-        if "undirected" in self.hparams and self.hparams["undirected"]:
-            true_edges = torch.cat(
-                [batch.track_edges, batch.track_edges.flip(0)], dim=-1
-            )
-        else:
-            true_edges = batch.track_edges
+        true_edges = batch.track_edges
 
         # Append the signal edges
         signal_true_edges = build_signal_edges(
@@ -226,8 +222,13 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         batch.edge_index, embedding = self.get_training_edges(batch)
         self.apply_embedding(batch, embedding, batch.edge_index)
 
-        batch.edge_index, batch.y, batch.truth_map, true_edges = self.get_truth(
-            batch, batch.edge_index
+        (
+            batch.edge_index,
+            batch.edge_y,
+            batch.track_to_edge_map,
+            true_edges,
+        ) = self.get_truth(
+            batch, batch.edge_index, self.hparams.get("train_undirected", True)
         )
         weights = self.get_weights(batch)  # true_edges, truth_map)
 
@@ -265,14 +266,10 @@ class MetricLearning(GraphConstructionStage, LightningModule):
 
         return training_edges, embedding
 
-    def get_truth(self, batch, pred_edges):
+    def get_truth(self, batch, pred_edges, undirected):
         # Calculate truth from intersection between Prediction graph and Truth graph
-        if "undirected" in self.hparams and self.hparams["undirected"]:
-            true_edges = torch.cat(
-                [batch.track_edges, batch.track_edges.flip(0)], dim=-1
-            )
-        else:
-            true_edges = batch.track_edges
+        pred_edges = rearrange_by_distance(batch, pred_edges)
+        true_edges = batch.track_edges
 
         pred_edges, truth, truth_map = graph_intersection(
             pred_edges,
@@ -280,9 +277,10 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             return_y_pred=True,
             return_truth_to_pred=True,
             unique_pred=False,
+            undirected=undirected,
         )
 
-        return pred_edges, truth, truth_map, true_edges
+        return pred_edges, truth, truth_map, batch.track_edges
 
     def get_weights(self, batch):  # true_edges, truth_map):
         return handle_weighting(
@@ -308,8 +306,10 @@ class MetricLearning(GraphConstructionStage, LightningModule):
             pred_edges = batch.edge_index
 
         if truth is None:
-            assert "y" in get_pyg_data_keys(batch), "Must provide truth if not in batch"
-            truth = batch.y
+            assert "edge_y" in get_pyg_data_keys(
+                batch
+            ), "Must provide truth if not in batch"
+            truth = batch.edge_y
 
         if weights is None:
             weights = torch.ones_like(truth)
@@ -376,22 +376,27 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         )
 
         # Calculate truth from intersection between Prediction graph and Truth graph
-        batch.edge_index, batch.y, batch.truth_map, true_edges = self.get_truth(
-            batch, batch.edge_index
+        (
+            batch.edge_index,
+            batch.edge_y,
+            batch.track_to_edge_map,
+            true_edges,
+        ) = self.get_truth(
+            batch, batch.edge_index, self.hparams.get("undirected", False)
         )
 
         weights = self.get_weights(batch)
 
         d = self.get_distances(embedding, batch.edge_index)
 
-        loss = self.weighted_hinge_loss(batch.y, d, weights)
+        loss = self.weighted_hinge_loss(batch.edge_y, d, weights)
 
         if hasattr(self, "trainer") and self.trainer.state.stage in [
             "train",
             "validate",
         ]:
             self.log_metrics(
-                batch, loss, batch.edge_index, true_edges, batch.y, weights
+                batch, loss, batch.edge_index, true_edges, batch.edge_y, weights
             )
 
         return {
@@ -475,9 +480,6 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         )
         self.shared_evaluation(batch, self.hparams["r_infer"], knn_infer)
 
-        if self.hparams["undirected"]:
-            self.remove_duplicate_edges(batch)
-
         dataset = self.predict_dataloader()[dataloader_idx].dataset
         dataset.unscale_features(batch)
         datatype = dataset.data_name
@@ -492,31 +494,9 @@ class MetricLearning(GraphConstructionStage, LightningModule):
         event_id = (
             event.event_id[0] if isinstance(event.event_id, list) else event.event_id
         )
+        if not self.hparams.get("variable_with_prefix"):
+            event = remove_variable_name_prefix_in_pyg(event)
         torch.save(
             event.cpu(),
             os.path.join(self.hparams["stage_dir"], datatype, f"event{event_id}.pyg"),
         )
-
-    def remove_duplicate_edges(self, event):
-        """
-        Remove duplicate edges, since we only need an undirected graph. Randomly flip the remaining edges to remove
-        any training biases downstream
-        TODO: Make this more readable
-        """
-
-        event.edge_index[
-            :, event.edge_index[0] > event.edge_index[1]
-        ] = event.edge_index[:, event.edge_index[0] > event.edge_index[1]].flip(0)
-        event.edge_index, edge_inverse = event.edge_index.unique(
-            return_inverse=True, dim=-1
-        )
-        event.y = torch.zeros_like(event.edge_index[0], dtype=event.y.dtype).scatter(
-            0, edge_inverse, event.y
-        )
-        event.truth_map[event.truth_map >= 0] = edge_inverse[
-            event.truth_map[event.truth_map >= 0]
-        ]
-        event.truth_map = event.truth_map[: event.track_edges.shape[1]]
-
-        random_flip = torch.randint(2, (event.edge_index.shape[1],), dtype=torch.bool)
-        event.edge_index[:, random_flip] = event.edge_index[:, random_flip].flip(0)
