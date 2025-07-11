@@ -134,12 +134,12 @@ def lightning_infer(config, stage_module, checkpoint=None):
 
 
     with torch.inference_mode():
-        torch.cuda.memory._record_memory_history()
+        #torch.cuda.memory._record_memory_history()
         trainer.predict(stage_module)
 
-        def memToGb(m):
-            return round(m/1e9, 3)
-        print(memToGb(torch.cuda.max_memory_allocated()))
+        # def memToGb(m):
+        #     return round(m/1e9, 3)
+        # print(memToGb(torch.cuda.max_memory_allocated()))
 
     #stage_module.timer.export()
 
