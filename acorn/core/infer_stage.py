@@ -91,7 +91,7 @@ def lightning_infer(config, stage_module, checkpoint=None):
         sys.exit(1)
     print(f"Loading checkpoint: {checkpoint_path}")
 
-    hparams = torch.load(checkpoint_path, weights_only=False)["hyper_parameters"]
+    hparams = torch.load(checkpoint_path, weights_only=False,  map_location=torch.device("cpu"))["hyper_parameters"]
     if config.get("custom_hidden", False):
         from acorn.core.pruning import get_hidden_layers
         hparams["mlp_sizes"] = get_hidden_layers(checkpoint_path)
@@ -132,16 +132,19 @@ def lightning_infer(config, stage_module, checkpoint=None):
         #callbacks=[ProfilerPerEventCallback()]
     )
 
-
+    from .eventprofiler import Timer
+    stage_module.timer = Timer("output.csv")
     with torch.inference_mode():
         #torch.cuda.memory._record_memory_history()
         trainer.predict(stage_module)
+
+        #torch.cuda.memory._dump_snapshot("my_snapshot.pickle")
 
         # def memToGb(m):
         #     return round(m/1e9, 3)
         # print(memToGb(torch.cuda.max_memory_allocated()))
 
-    #stage_module.timer.export()
+    stage_module.timer.export()
 
         # with torch.profiler.profile(
         #     activities=[
