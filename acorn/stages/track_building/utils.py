@@ -13,10 +13,13 @@
 # limitations under the License.
 
 from typing import Dict
+import warnings
 import torch
 import pandas as pd
 import numpy as np
 from atlasify import atlasify
+import atlasify as atl
+
 
 import matplotlib.pyplot as plt
 
@@ -32,13 +35,18 @@ def load_reconstruction_df(graph):
         hit_id = graph.hit_id
     else:
         hit_id = torch.arange(graph.num_nodes)
-    pids = torch.zeros(hit_id.shape[0], dtype=torch.int64)
-    pids[graph.track_edges[0]] = graph.track_particle_id
-    pids[graph.track_edges[1]] = graph.track_particle_id
 
-    return pd.DataFrame(
-        {"hit_id": hit_id, "track_id": graph.edge_track_labels, "particle_id": pids}
-    )
+    reco_df = pd.DataFrame({"hit_id": hit_id, "track_id": graph.hit_track_labels})
+
+    node_id = graph.track_edges.reshape(-1)
+    pids = graph.track_particle_id.repeat(2)
+    pid_df = pd.DataFrame({"hit_id": node_id, "particle_id": pids})
+    pid_df.drop_duplicates(subset=["hit_id", "particle_id"], inplace=True)
+
+    # Merge the two dataframes
+    reco_df = reco_df.merge(pid_df, on="hit_id", how="outer")
+    reco_df.fillna({"track_id": -1, "particle_id": 0}, inplace=True)  # Fill NaN values
+    return reco_df
 
 
 def load_particles_df(graph, sel_conf: dict):
@@ -49,8 +57,9 @@ def load_particles_df(graph, sel_conf: dict):
     cols = {
         "particle_id": graph.track_particle_id,
         "pt": graph.track_particle_pt,
-        "eta": graph.track_particle_eta,
     }
+    if "track_particle_eta" in graph:
+        cols["eta"] = graph.track_particle_eta
 
     # Add more variable if needed for th fiducial selection
     for var in sel_conf:
@@ -101,21 +110,35 @@ def apply_fiducial_sel(df: pd.DataFrame, sel_conf: dict):
 def get_matching_df(reconstruction_df, particles_df, sel_conf, min_track_length=1):
     # Get track lengths
     candidate_lengths = (
-        reconstruction_df.track_id.value_counts(sort=False)
+        reconstruction_df.drop_duplicates(subset=["hit_id", "track_id"])
+        .track_id.value_counts(sort=False)
         .reset_index()
-        .rename(columns={"index": "track_id", "track_id": "n_reco_hits"})
+        .rename(
+            columns=(
+                {"count": "n_reco_hits"}
+                if int(pd.__version__.split(".")[0]) >= 2
+                else {"index": "track_id", "track_id": "n_reco_hits"}
+            )
+        )
     )
 
     # Get true track lengths
     particle_lengths = (
-        reconstruction_df.drop_duplicates(subset=["hit_id"])
+        reconstruction_df.drop_duplicates(subset=["hit_id", "particle_id"])
         .particle_id.value_counts(sort=False)
         .reset_index()
-        .rename(columns={"index": "particle_id", "particle_id": "n_true_hits"})
+        .rename(
+            columns=(
+                {"count": "n_true_hits"}
+                if int(pd.__version__.split(".")[0]) >= 2
+                else {"index": "particle_id", "particle_id": "n_true_hits"}
+            )
+        )
     )
 
     spacepoint_matching = (
-        reconstruction_df.groupby(["track_id", "particle_id"])
+        reconstruction_df.drop_duplicates(subset=["hit_id", "track_id", "particle_id"])
+        .groupby(["track_id", "particle_id"])
         .size()
         .reset_index()
         .rename(columns={0: "n_shared"})
@@ -219,7 +242,11 @@ default_eta_configs = {
 
 
 def plot_eff(
-    particles, var: str, varconf: Dict, save_path="track_reconstruction_eff_vs_XXX.png"
+    particles,
+    var: str,
+    varconf: Dict,
+    save_path="track_reconstruction_eff_vs_XXX.png",
+    trackML_label=False,
 ):
     if var not in ["pt", "eta"]:
         raise ValueError(f"Unsupported variable {var}, should be either `pt` or `eta`.")
@@ -275,29 +302,43 @@ def plot_eff(
     if "y_lim" in varconf:
         ax.set_ylim(ymin=varconf["y_lim"][0], ymax=varconf["y_lim"][1])
 
+    if trackML_label:
+        atl.ATLAS = "TrackML Dataset"
+
     atlasify(
-        "Internal",
-        r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries ($t"
-        r" \bar{t}$ and soft interactions) " + "\n"
+        atlas=True if trackML_label else "Internal",
+        subtext=(
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries ($t"
+            r" \bar{t}$ and soft interactions) "
+        )
+        + "\n"
         r"$p_T > 1$GeV, $|\eta| < 4$",
         enlarge=1,
     )
 
     # Save the plot
     fig.savefig(save_path)
+    print(f"Finish plotting. Find the plot at {save_path}")
 
 
 # ------------- MAPPING UTILS ----------------
 
 
 def rearrange_by_distance(event, edge_index):
-    assert "hit_r" in get_pyg_data_keys(event) and "hit_z" in get_pyg_data_keys(
-        event
-    ), "event must contain r and z"
-    distance = event.hit_r**2 + event.hit_z**2
+    if "hit_R" not in get_pyg_data_keys(event):
+        warnings.warn(
+            "hit_R not found in the event, calculating it from hit_r and hit_z"
+        )
+        assert "hit_r" in get_pyg_data_keys(event) and "hit_z" in get_pyg_data_keys(
+            event
+        ), "event must contain R or contain r and z"
+        event.hit_R = event.hit_r**2 + event.hit_z**2
 
     # flip edges that are pointing inward
-    edge_mask = distance[edge_index[0]] > distance[edge_index[1]]
+    edge_mask = (event.hit_R[edge_index[0]] > event.hit_R[edge_index[1]]) | (
+        (event.hit_R[edge_index[0]] == event.hit_R[edge_index[1]])
+        & (edge_index[0] > edge_index[1])
+    )
     edge_index[:, edge_mask] = edge_index[:, edge_mask].flip(0)
 
     return edge_index

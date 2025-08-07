@@ -82,6 +82,10 @@ class GraphConstructionStage:
         if stage in ["predict", "test"]:
             torch.set_float32_matmul_precision("highest")
 
+        self.event_prefix = self.hparams.get("event_prefix", "")
+        if self.event_prefix != "":
+            self.event_prefix += "_"
+
     def load_data(self, input_dir):
         """
         Load in the data for training, validation and testing.
@@ -281,7 +285,7 @@ class EventDataset(Dataset):
             if os.path.exists(f"{event_path}-graph.pyg")
             else f"{event_path}.pyg"
         )
-        graph = torch.load(graph_path)
+        graph = torch.load(graph_path, weights_only=False)
         graph = self.preprocess_graph(graph)
 
         if not self.use_csv:
@@ -314,7 +318,8 @@ class EventDataset(Dataset):
         Returns a list of all event ids, which are the numbers in filenames that end in .csv and .pyg
         """
 
-        all_files = os.listdir(os.path.join(self.input_dir, self.data_name))
+        input_data_dir = os.path.join(self.input_dir, self.data_name)
+        all_files = os.listdir(input_data_dir) if os.path.isdir(input_data_dir) else []
         all_files = [f for f in all_files if f.endswith(".csv") or f.endswith(".pyg")]
         all_event_ids = sorted(
             list({re.findall("[0-9]+", file)[-1] for file in all_files})

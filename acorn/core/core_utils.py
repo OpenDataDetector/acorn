@@ -63,9 +63,9 @@ def load_config_and_checkpoint(config_path, default_root_dir):
     if checkpoint:
         print(f"Loading checkpoint from {checkpoint}")
         return (
-            torch.load(checkpoint, map_location=torch.device("cpu"))[
-                "hyper_parameters"
-            ],
+            torch.load(
+                checkpoint, map_location=torch.device("cpu"), weights_only=False
+            )["hyper_parameters"],
             checkpoint,
         )
     else:
@@ -201,10 +201,11 @@ def get_stage_module(
     return stage_module, config, default_root_dir, checkpoint_path
 
 
-from pytorch_lightning.core.saving import load_hparams_from_yaml
-def load_module(checkpoint_path, stage_module_class, hparams_file=None):
-    checkpoint = torch.load(checkpoint_path, map_location=torch.device("cpu"))
-    config = load_hparams_from_yaml(hparams_file)
+def load_module(checkpoint_path, stage_module_class):
+    checkpoint = torch.load(
+        checkpoint_path, map_location=torch.device("cpu"), weights_only=False
+    )
+    config = checkpoint["hyper_parameters"]
     hparams = checkpoint["hyper_parameters"]
 
     if config.get("custom_hidden", False):

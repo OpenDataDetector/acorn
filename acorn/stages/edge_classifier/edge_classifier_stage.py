@@ -25,7 +25,6 @@ from sklearn.metrics import roc_auc_score
 import torch
 from class_resolver import ClassResolver
 
-from acorn.stages.track_building.utils import rearrange_by_distance
 from acorn.utils import eval_utils
 from acorn.utils.version_utils import get_pyg_data_keys
 from acorn.utils.loading_utils import (
@@ -109,7 +108,7 @@ class EdgeClassifierStage(LightningModule):
         Load in the data for training, validation and testing.
         """
         transform = None
-        if self.hparams.get("transform") is not None:
+        if self.hparams.get("transform") is not None and stage != "test":
             t_list = []
             for t in self.hparams["transform"]:
                 # dynamically initiate transformations from pyg. The 'transform' configuration should be a list of elements like
@@ -288,19 +287,22 @@ class EdgeClassifierStage(LightningModule):
         )
 
         if balance == "proportional":
-            n = positive_mask.sum() + negative_mask.sum()
+            sow = batch.edge_weights.abs().sum()
             return (
-                (positive_loss + negative_loss) / n,
-                positive_loss.detach() / n,
-                negative_loss.detach() / n,
+                (positive_loss + negative_loss) / sow,
+                positive_loss.detach() / sow,
+                negative_loss.detach() / sow,
             )
         else:
             n_pos, n_neg = positive_mask.sum(), negative_mask.sum()
-            n = n_pos + n_neg
+            sow = (
+                batch.edge_weights[positive_mask].abs().sum() / n_pos
+                + batch.edge_weights[negative_mask].abs().sum() / n_neg
+            )
             return (
-                positive_loss / n_pos + negative_loss / n_neg,
-                positive_loss.detach() / n,
-                negative_loss.detach() / n,
+                (positive_loss / n_pos + negative_loss / n_neg) / sow,
+                positive_loss.detach() / n_pos / sow,
+                negative_loss.detach() / n_neg / sow,
             )
 
     def shared_evaluation(self, batch, batch_idx):
@@ -371,10 +373,17 @@ class EdgeClassifierStage(LightningModule):
         target_true_positive = (target_truth.bool() & preds).sum().float()
         all_true_positive = (all_truth.bool() & preds).sum().float()
 
-        # add torch.sigmoid(output).float() to convert to float in case training is done with 16-bit precision
-        target_auc = roc_auc_score(
-            target_truth.bool().cpu().detach(),
+        total_auc = roc_auc_score(
+            all_truth.cpu().detach(),
             scores.float().cpu().detach(),
+        )
+
+        truth_without_nontarget = all_truth[(target_truth) | (~all_truth)]
+        scores_without_nontarget = scores[(target_truth) | (~all_truth)]
+        # add torch.sigmoid(output).float() to convert to float in case training is done with 16-bit precision
+        auc = roc_auc_score(
+            truth_without_nontarget.cpu().detach(),
+            scores_without_nontarget.float().cpu().detach(),
         )
         true_and_fake_positive = (
             edge_positive - (preds & (~target_truth) & all_truth).sum().float()
@@ -393,7 +402,8 @@ class EdgeClassifierStage(LightningModule):
                 "target_pur": target_pur,
                 "total_pur": total_pur,
                 "pur": purity,
-                "auc": target_auc,
+                "auc": auc,
+                "total_auc": total_auc,
             },  # type: ignore
             sync_dist=True,
             batch_size=1,
@@ -475,6 +485,7 @@ class EdgeClassifierStage(LightningModule):
             return_y_pred=False,
             return_y_truth=False,
             return_truth_to_pred=True,
+            undirected=self.hparams.get("undirected", False),
         )
 
         datatype = dataset.data_name
@@ -496,22 +507,20 @@ class EdgeClassifierStage(LightningModule):
         """
 
         # Load data from testset directory
-        graph_constructor = cls(config).to(device)
+        edge_classifier = cls(config).to(device)
         if checkpoint is not None:
             print(f"Restoring model from {checkpoint}")
-            graph_constructor = cls.load_from_checkpoint(checkpoint, hparams=config).to(
+            edge_classifier = cls.load_from_checkpoint(checkpoint, hparams=config).to(
                 device
             )
-        graph_constructor.setup(stage="test")
+        edge_classifier.setup(stage="test")
 
         all_plots = config["plots"]
 
         # TODO: Handle the list of plots properly
         for plot_function, plot_config in all_plots.items():
             if hasattr(eval_utils, plot_function):
-                getattr(eval_utils, plot_function)(
-                    graph_constructor, plot_config, config
-                )
+                getattr(eval_utils, plot_function)(edge_classifier, plot_config, config)
             else:
                 print(f"Plot {plot_function} not implemented")
 
@@ -519,26 +528,14 @@ class EdgeClassifierStage(LightningModule):
         """
         Apply a score cut to the event. This is used for the evaluation stage.
         """
-        passing_edges_mask = event.edge_scores >= score_cut
+        event.edge_pred = event.edge_scores >= score_cut
 
-        # flip edge direction if points inward
-        event.edge_index = rearrange_by_distance(event, event.edge_index)
-        event.track_edges = rearrange_by_distance(event, event.track_edges)
-
-        event.track_to_edge_map = graph_intersection(
-            event.edge_index,
-            event.track_edges,
-            return_y_pred=False,
-            return_y_truth=False,
-            return_truth_to_pred=True,
-        )
-        event.track_to_passing_edge_map = graph_intersection(
-            event.edge_index[:, passing_edges_mask],
-            event.track_edges,
-            return_y_pred=False,
-            return_truth_to_pred=True,
-        )
-        event.edge_pred = passing_edges_mask
+        event.track_to_passing_edge_map = torch.ones_like(event.track_to_edge_map) * -1
+        event.track_to_passing_edge_map[
+            (event.track_to_edge_map > -1) & (event.edge_pred[event.track_to_edge_map])
+        ] = event.track_to_edge_map[
+            (event.track_to_edge_map > -1) & (event.edge_pred[event.track_to_edge_map])
+        ]
 
     def apply_target_conditions(self, event, target_tracks):
         """
@@ -595,9 +592,12 @@ class GraphDataset(Dataset):
 
     def get(self, idx):
         event_path = self.input_paths[idx]
-        event = torch.load(event_path, map_location=torch.device("cpu"), weights_only=False)
+        event = torch.load(
+            event_path, map_location=torch.device("cpu"), weights_only=False
+        )
         # convert DataBatch to Data instance because some transformations don't work on DataBatch
-        event = Data(**event.to_dict())
+        if (self.transform is not None) and (self.stage != "test"):
+            event = Data(**event.to_dict())
         if (not self.hparams.get("variable_with_prefix")) or self.hparams.get(
             "add_variable_name_prefix_in_pyg"
         ):
@@ -606,7 +606,7 @@ class GraphDataset(Dataset):
             return event
         event = self.preprocess_event(event)
         # do pyg transformation if a torch_geometric.transforms instance is given
-        if self.transform is not None:
+        if (self.transform is not None) and (self.stage != "test"):
             event = self.transform(event)
 
         # return (event, event_path) if self.stage == "predict" else event

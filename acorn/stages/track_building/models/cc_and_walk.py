@@ -40,6 +40,7 @@ class CCandWalk(TrackBuildingStage):
         self.hparams = hparams
         self.gpu_available = torch.cuda.is_available()
         self.cc_only = self.hparams.get("cc_only", False)
+        self.score_guided_walk = self.hparams.get("score_guided_walk", False)
 
     def build_tracks(self, dataset, data_name):
         """
@@ -85,7 +86,6 @@ class CCandWalk(TrackBuildingStage):
             threshold = self.hparams["score_cut_cc"]
 
         # Remove cycles by pointing all edges outwards (necessary for topo-sort)
-        R = graph.hit_r**2 + graph.hit_z**2
         graph = cc_and_walk_utils.remove_cycles(graph)
 
         # remove low-scoring edges
@@ -98,12 +98,21 @@ class CCandWalk(TrackBuildingStage):
 
         # Walkthrough on remaining non simple paths (ie with branching)
         if not self.cc_only:
-            all_trks["walk"] = cc_and_walk_utils.walk_through(
-                G,
-                score_name,
-                self.hparams["score_cut_walk"]["min"],
-                self.hparams["score_cut_walk"]["add"],
-            )
+            if self.score_guided_walk:
+                all_trks["walk"] = cc_and_walk_utils.walk_through_score_guided(
+                    G,
+                    score_name,
+                    self.hparams["score_cut_walk"]["min"],
+                    self.hparams["score_cut_walk"]["add"],
+                    self.hparams["guidance_mode_walk"],
+                )
+            else:
+                all_trks["walk"] = cc_and_walk_utils.walk_through(
+                    G,
+                    score_name,
+                    self.hparams["score_cut_walk"]["min"],
+                    self.hparams["score_cut_walk"]["add"],
+                )
 
         # Add tracks labels to the graph
         cc_and_walk_utils.add_track_labels(graph, all_trks)
@@ -115,27 +124,9 @@ class CCandWalk(TrackBuildingStage):
         # Make a dataframe of list of hits (one row = one list of hits, ie one track)
         tracks = d.groupby("track_id")["hit_id"].apply(list)
         graph.time_taken = process_time() - start_time
-        os.makedirs(
-            os.path.join(
-                self.hparams["stage_dir"], os.path.basename(output_dir) + "_tracks"
-            ),
-            exist_ok=True,
-        )
-        with open(
-            os.path.join(
-                self.hparams["stage_dir"],
-                os.path.basename(output_dir) + "_tracks",
-                f"event{graph.event_id[0]}.txt",
-            ),
-            "w",
-        ) as f:
-            f.write(
-                "\n".join(
-                    str(t).replace(",", "").replace("[", "").replace("]", "")
-                    for t in tracks.values
-                )
-            )
 
-        if not self.hparams.get("variable_with_prefix"):
-            graph = remove_variable_name_prefix_in_pyg(graph)
-        torch.save(graph, os.path.join(output_dir, f"event{graph.event_id[0]}.pyg"))
+        if self.hparams.get("save_tracks", True):
+            self.save_tracks(graph, tracks, output_dir)
+
+        if self.hparams.get("save_graph", True):
+            graph = self.save_graph(graph, output_dir)

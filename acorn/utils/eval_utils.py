@@ -1,15 +1,14 @@
 from atlasify import atlasify
+import atlasify as atl
 import os
 from matplotlib import pyplot as plt
 import numpy as np
 import pandas as pd
-from pytorch_lightning import LightningModule
 from sklearn.metrics import auc, roc_curve
 import torch
 from tqdm import tqdm
 import yaml
 
-from acorn.stages.track_building.utils import rearrange_by_distance
 from acorn.utils.plotting_utils import (
     get_ratio,
     plot_1d_histogram,
@@ -19,31 +18,44 @@ from acorn.utils.plotting_utils import (
     plot_efficiency_2D,
 )
 from acorn.utils.version_utils import get_pyg_data_keys
-from acorn.stages.graph_construction.models.utils import graph_intersection
 
 
 def dump_edges(event, config):
     src, dst = event.track_edges
     df = pd.DataFrame()
-    df["track_to_edge_map_bool"] = event.track_to_edge_map[event.track_target_mask] >= 0
-    df["track_radius"] = event.track_radius[event.track_target_mask]
-    df["track_pt"] = event.track_pt[event.track_target_mask]
-    df["track_particle_eta"] = event.track_particle_eta[event.track_target_mask]
-    df["track_pdgId"] = event.track_pdgId[event.track_target_mask]
-    df["track_primary"] = event.track_primary[event.track_target_mask]
-    df["track_particle_id"] = event.track_particle_id[event.track_target_mask]
-    df["hit_id_src"] = event.hit_id[src[event.track_target_mask]]
-    df["hit_id_dst"] = event.hit_id[dst[event.track_target_mask]]
+    df["track_to_edge_map_bool"] = (
+        event.track_to_edge_map[event.track_target_mask].cpu() >= 0
+    ).numpy()
+    df["track_particle_radius"] = (
+        event.track_particle_radius[event.track_target_mask].cpu().numpy()
+    )
+    df["track_particle_pt"] = (
+        event.track_particle_pt[event.track_target_mask].cpu().numpy()
+    )
+    df["track_particle_eta"] = (
+        event.track_particle_eta[event.track_target_mask].cpu().numpy()
+    )
+    df["track_particle_pdgId"] = (
+        event.track_particle_pdgId[event.track_target_mask].cpu().numpy()
+    )
+    df["track_particle_primary"] = (
+        event.track_particle_primary[event.track_target_mask].cpu().numpy()
+    )
+    df["track_particle_id"] = (
+        event.track_particle_id[event.track_target_mask].cpu().numpy()
+    )
+    df["hit_id_src"] = event.hit_id[src[event.track_target_mask]].cpu().numpy()
+    df["hit_id_dst"] = event.hit_id[dst[event.track_target_mask]].cpu().numpy()
 
     delta_eta = (
-        event.hit_eta[src[event.track_target_mask]]
-        - event.hit_eta[dst[event.track_target_mask]]
+        event.hit_eta[src[event.track_target_mask]].cpu().numpy()
+        - event.hit_eta[dst[event.track_target_mask]].cpu().numpy()
     )
     df["deta"] = delta_eta
 
     delta_phi = (
-        event.hit_phi[dst[event.track_target_mask]]
-        - event.hit_phi[src[event.track_target_mask]]
+        event.hit_phi[dst[event.track_target_mask]].cpu().numpy()
+        - event.hit_phi[src[event.track_target_mask]].cpu().numpy()
     )
     # Reset angles
     delta_phi[delta_phi > np.pi] = delta_phi[delta_phi > np.pi] - 2 * np.pi
@@ -51,15 +63,15 @@ def dump_edges(event, config):
     df["dphi"] = delta_phi
 
     delta_z = (
-        event.hit_z[dst[event.track_target_mask]]
-        - event.hit_z[src[event.track_target_mask]]
+        event.hit_z[dst[event.track_target_mask]].cpu().numpy()
+        - event.hit_z[src[event.track_target_mask]].cpu().numpy()
     )
     delta_r = (
-        event.hit_r[dst[event.track_target_mask]]
-        - event.hit_r[src[event.track_target_mask]]
+        event.hit_r[dst[event.track_target_mask]].cpu().numpy()
+        - event.hit_r[src[event.track_target_mask]].cpu().numpy()
     )
-    z0 = event.hit_z[src[event.track_target_mask]] - (
-        event.hit_r[src[event.track_target_mask]] * delta_z / delta_r
+    z0 = event.hit_z[src[event.track_target_mask]].cpu().numpy() - (
+        event.hit_r[src[event.track_target_mask]].cpu().numpy() * delta_z / delta_r
     )
     z0[delta_r == 0] = 0
     df["z0"] = z0
@@ -85,24 +97,18 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
     dataset = getattr(lightning_module, dataset_name)
 
     for event in tqdm(dataset):
-        if isinstance(lightning_module, LightningModule):
-            event = event.to(lightning_module.device)
+        event = event.to(lightning_module.device)
         if "target_tracks" in config:
             lightning_module.apply_target_conditions(event, config["target_tracks"])
         else:
             event.track_target_mask = torch.ones(
                 event.track_to_edge_map.shape[0], dtype=torch.bool
-            )
+            ).to(lightning_module.device)
 
-        event = event.cpu()
-        all_y_truth.append(
-            (event.track_to_edge_map[event.track_target_mask] >= 0).cpu()
-        )
-        all_pt.append((event.track_particle_pt[event.track_target_mask].cpu()))
+        all_y_truth.append(event.track_to_edge_map[event.track_target_mask] >= 0)
+        all_pt.append(event.track_particle_pt[event.track_target_mask])
 
-        all_eta.append(
-            (event.hit_eta[event.track_edges[:, event.track_target_mask][0]].cpu())
-        )
+        all_eta.append(event.hit_eta[event.track_edges[:, event.track_target_mask][0]])
         graph_size.append(event.edge_index.size(1))
 
         if plot_config.get("dump_edges", False):
@@ -119,7 +125,11 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
     if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
         pt_min, pt_max = pt_min * 1000, pt_max * 1000
     pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
-    eta_bins = np.linspace(-4, 4)
+    if "eta_lim" in plot_config:
+        eta_min, eta_max = plot_config["eta_lim"]
+    else:
+        eta_min, eta_max = [-4, 4]
+    eta_bins = np.linspace(eta_min, eta_max)
 
     true_pt_hist, _ = np.histogram(all_pt, bins=pt_bins)
     true_pos_pt_hist, _ = np.histogram(all_pt[all_y_truth], bins=pt_bins)
@@ -129,13 +139,17 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
 
     pt_units = "GeV" if "pt_units" not in plot_config else plot_config["pt_units"]
 
-    for true_pos_hist, true_hist, bins, xlabel, logx, filename in zip(
+    for true_pos_hist, true_hist, bins, xlabel, xlim, logx, filename in zip(
         [true_pos_pt_hist, true_pos_eta_hist],
         [true_pt_hist, true_eta_hist],
         [pt_bins, eta_bins],
         [f"$p_T [{pt_units}]$", r"$\eta$"],
+        [[pt_min, pt_max], [eta_min, eta_max]],
         [True, False],
-        ["edgewise_efficiency_pt.png", "edgewise_efficiency_eta.png"],
+        [
+            "graph_construction_edgewise_efficiency_pt.png",
+            "graph_construction_edgewise_efficiency_eta.png",
+        ],
     ):
         hist, err = get_ratio(true_pos_hist, true_hist)
         if plot_config.get("filename_template") is not None:
@@ -147,14 +161,18 @@ def graph_construction_efficiency(lightning_module, plot_config, config):
             err,
             xlabel,
             plot_config["title"],
-            plot_config.get("ylim", [0.9, 1.04]),
+            plot_config.get("ylim", [0.8, 1.06]),
+            xlim,
             "Efficiency",
             logx=logx,
         )
 
+        if config.get("trackML_label"):
+            atl.ATLAS = "TrackML Dataset"
+
         # Save the plot
         atlasify(
-            atlas="Internal",
+            atlas=True if config.get("trackML_label") else "Internal",
             subtext=(
                 r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries"
                 r" $t \bar{t}$ and soft interactions) "
@@ -199,8 +217,8 @@ def graph_construction_efficiency_2D(lightning_module, plot_config: dict, config
 
     target = dict()
     for x, y in vars:
-        target[x] = torch.empty(0)
-        target[y] = torch.empty(0)
+        target[x] = torch.empty(0).to(lightning_module.device)
+        target[y] = torch.empty(0).to(lightning_module.device)
     all_target = target.copy()
     graph_size, n_graphs = (0, 0)
 
@@ -215,32 +233,19 @@ def graph_construction_efficiency_2D(lightning_module, plot_config: dict, config
         else:
             event.track_target_mask = torch.ones(
                 event.track_to_edge_map.shape[0], dtype=torch.bool
-            )
+            ).to(lightning_module.device)
 
         # mm -> m scaling
-        for v in ["hit_x", "hit_z", "hit_r"]:
-            if v in target:
+        for v in target:
+            if v in event.keys():
                 event[v] /= 1000
 
         if "hit_y" in target and "hit_y" not in event.keys():
             # DEPRECATED : linked to old naming scheme, y of SP is missing because it is overwritting by the true/fake boolean
-            event.hit_y = event.hit_r * np.sin(event.hit_phi)
+            event.hit_y = event.hit_r * torch.sin(event.hit_phi)
 
-        # flip edges that point inward if not undirected, since if undirected is True, lightning_module.apply_score_cut takes care of this
-        event.edge_index = rearrange_by_distance(event, event.edge_index)
-        event.track_edges = rearrange_by_distance(event, event.track_edges)
-        event = event.cpu()
-
-        # indices of all target edges present in the input graph
-        graph_truth_map = graph_intersection(
-            event.edge_index,
-            event.track_edges,
-            return_y_pred=False,
-            return_y_truth=False,
-            return_truth_to_pred=True,
-        )
         target_edges = event.track_edges[
-            :, event.track_target_mask & (graph_truth_map > -1)
+            :, event.track_target_mask & (event.track_to_edge_map > -1)
         ]
 
         # indices of all target edges (may or may not be present in the input graph)
@@ -257,14 +262,26 @@ def graph_construction_efficiency_2D(lightning_module, plot_config: dict, config
 
     for x, y in vars:
         fig, ax = plot_efficiency_2D(
-            all_target[x], all_target[y], target[x], target[y], plot_config, x, y
+            all_target[x].cpu(),
+            all_target[y].cpu(),
+            target[x].cpu(),
+            target[y].cpu(),
+            plot_config,
+            x,
+            y,
         )
+
+        if config.get("trackML_label"):
+            atl.ATLAS = "TrackML Dataset"
 
         # Save the plot
         atlasify(
-            "Internal",
-            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-            r" \bar{t}$ and soft interactions " + "\n"
+            atlas=True if config.get("trackML_label") else "Internal",
+            subtext=(
+                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+                r" \bar{t}$ and soft interactions "
+            )
+            + "\n"
             r"$p_T > 1$ GeV, $ | \eta | < 4$ " + "\n"
             "Graph Construction Efficiency:"
             f" {(target[x].shape[0] / all_target[x].shape[0]):.4f}, "
@@ -312,26 +329,28 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
         else:
             event.track_target_mask = torch.ones(
                 event.track_to_passing_edge_map.shape[0], dtype=torch.bool
-            )
+            ).to(lightning_module.device)
 
         # get all target true positives
         true_positive.append(
-            (event.track_to_passing_edge_map[event.track_target_mask] > -1).cpu()
+            (event.track_to_passing_edge_map[event.track_target_mask] > -1).to(
+                lightning_module.device
+            )
         )
 
         # get all target pt. Length = number of target true. This includes ALL truth edges in the event,
         # even those not included in the input graph. We MUST filter them out to isolate the inefficiency from model.
         # Otherwise, we are plotting cumilative edge efficiency.
-        target_pt.append(event.track_particle_pt[event.track_target_mask].cpu())
+        target_pt.append(event.track_particle_pt[event.track_target_mask])
 
         # similarly for target eta
         target_eta.append(event.hit_eta[event.track_edges[0, event.track_target_mask]])
 
         # get all edges passing edge cut
         if "edge_scores" in get_pyg_data_keys(event):
-            pred.append((event.edge_scores >= config["score_cut"]).cpu())
+            pred.append(event.edge_scores >= config["score_cut"])
         else:
-            pred.append(event.edge_y.cpu())
+            pred.append(event.edge_y)
         # get a boolean array answer the question is this target edge in input graph
         graph_truth.append((event.track_to_edge_map[event.track_target_mask] > -1))
 
@@ -368,8 +387,11 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
     if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
         pt_min, pt_max = pt_min * 1000, pt_max * 1000
     pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
-
-    eta_bins = np.linspace(-4, 4)
+    if "eta_lim" in plot_config:
+        eta_min, eta_max = plot_config["eta_lim"]
+    else:
+        eta_min, eta_max = [-4, 4]
+    eta_bins = np.linspace(eta_min, eta_max)
 
     true_pt_hist, true_pt_bins = np.histogram(target_pt[graph_truth], bins=pt_bins)
     true_pos_pt_hist, _ = np.histogram(target_pt[true_positive], bins=pt_bins)
@@ -381,11 +403,12 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
 
     filename = plot_config.get("filename", "edgewise_efficiency")
 
-    for true_pos_hist, true_hist, bins, xlabel, logx, filename in zip(
+    for true_pos_hist, true_hist, bins, xlabel, xlim, logx, filename in zip(
         [true_pos_pt_hist, true_pos_eta_hist],
         [true_pt_hist, true_eta_hist],
         [true_pt_bins, true_eta_bins],
         [f"$p_T [{pt_units}]$", r"$\eta$"],
+        [[pt_min, pt_max], [eta_min, eta_max]],
         [True, False],
         [f"{filename}_pt.png", f"{filename}_eta.png"],
     ):
@@ -399,15 +422,22 @@ def graph_scoring_efficiency(lightning_module, plot_config, config):
             xlabel,
             plot_config["title"],
             plot_config.get("ylim", [0.9, 1.04]),
+            xlim,
             "Efficiency",
             logx=logx,
         )
 
+        if config.get("trackML_label"):
+            atl.ATLAS = "TrackML Dataset"
+
         # Save the plot
         atlasify(
-            "Internal",
-            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-            r" \bar{t}$ and soft interactions) " + "\n"
+            atlas=True if config.get("trackML_label") else "Internal",
+            subtext=(
+                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+                r" \bar{t}$ and soft interactions) "
+            )
+            + "\n"
             r"$p_T > 1$ GeV, $ | \eta | < 4$" + "\n"
             r"Edge score cut: " + str(config["score_cut"]) + "\n"
             f"Input graph size: {pred.shape[0]/n_graphs:.2e}, Graph Construction"
@@ -504,23 +534,31 @@ def graph_roc_curve(lightning_module, plot_config, config):
     ax.set_ylabel("True Positive Rate", ha="right", y=0.95, fontsize=14)
     ax.set_xscale("log")
     ax.set_yscale("log")
+    ax.set_xlim(plot_config.get("xlim", [1e-7, 1]))
+    ax.set_ylim(plot_config.get("ylim", [5e-1, 1]))
     ax.legend(loc="lower right", fontsize=14)
     ax.text(
         0.95,
         0.20,
-        f"Full AUC: {full_auc_score:.3f}, Masked AUC: {masked_auc_score: .3f}",
+        f"Full AUC: {full_auc_score:.6f}, Masked AUC: {masked_auc_score: .6f}",
         ha="right",
         va="bottom",
         transform=ax.transAxes,
         fontsize=14,
     )
 
+    if config.get("trackML_label"):
+        atl.ATLAS = "TrackML Dataset"
+
     # Save the plot
     atlasify(
-        "Internal",
-        f"{plot_config['title']} \n"
-        r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-        r" \bar{t}$ and soft interactions) " + "\n"
+        atlas=True if config.get("trackML_label") else "Internal",
+        subtext=(
+            f"{plot_config['title']} \n"
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+            r" \bar{t}$ and soft interactions) "
+        )
+        + "\n"
         r"$p_T > 1$GeV, $|\eta| < 4$"
         + "\n"
         + f"Evaluated on {dataset.len()} events in {dataset_name}",
@@ -546,8 +584,8 @@ def graph_roc_curve(lightning_module, plot_config, config):
     ax.set_xlabel("Edge score", ha="right", x=0.95, fontsize=14)
     ax.set_ylabel("Count/event", ha="right", y=0.95, fontsize=14)
     atlasify(
-        "Internal",
-        "Score Distribution \n"
+        atlas=True if config.get("trackML_label") else "Internal",
+        subtext=("Score Distribution") + "\n"
         r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
         r" \bar{t}$ and soft interactions) " + "\n"
         r"$p_T > 1$GeV, $|\eta| < 4$"
@@ -633,7 +671,10 @@ def gnn_efficiency_rz(lightning_module, plot_config: dict, config: dict):
     else:
         print("No track selection criteria found, accepting all tracks.")
 
-    target = {"hit_z": torch.empty(0), "hit_r": torch.empty(0)}
+    target = {
+        "hit_z": torch.empty(0).to(lightning_module.device),
+        "hit_r": torch.empty(0).to(lightning_module.device),
+    }
     all_target = target.copy()
     true_positive = target.copy()
     input_graph_size, graph_size, n_graphs = (0, 0, 0)
@@ -652,16 +693,11 @@ def gnn_efficiency_rz(lightning_module, plot_config: dict, config: dict):
         else:
             event.track_target_mask = torch.ones(
                 event.track_to_passing_edge_map.shape[0], dtype=torch.bool
-            )
+            ).to(lightning_module.device)
 
         # scale r and z
         event.hit_r /= 1000
         event.hit_z /= 1000
-
-        # flip edges that point inward if not undirected, since if undirected is True, lightning_module.apply_score_cut takes care of this
-        event.edge_index = rearrange_by_distance(event, event.edge_index)
-        event.track_edges = rearrange_by_distance(event, event.track_edges)
-        event = event.cpu()
 
         # indices of all target edges present in the input graph
         target_edges = event.track_edges[
@@ -687,21 +723,28 @@ def gnn_efficiency_rz(lightning_module, plot_config: dict, config: dict):
             )
 
         input_graph_size += event.edge_index.size(1)
-        graph_size += event.edge_pred.sum().numpy()
+        graph_size += event.edge_pred.sum().cpu().numpy()
         n_graphs += 1
 
     fig, ax = plot_efficiency_rz(
-        target["hit_z"],
-        target["hit_r"],
-        true_positive["hit_z"],
-        true_positive["hit_r"],
+        target["hit_z"].cpu(),
+        target["hit_r"].cpu(),
+        true_positive["hit_z"].cpu(),
+        true_positive["hit_r"].cpu(),
         plot_config,
     )
+
+    if config.get("trackML_label"):
+        atl.ATLAS = "TrackML Dataset"
+
     # Save the plot
     atlasify(
-        "Internal",
-        r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-        r" \bar{t}$ and soft interactions) " + "\n"
+        atlas=True if config.get("trackML_label") else "Internal",
+        subtext=(
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+            r" \bar{t}$ and soft interactions) "
+        )
+        + "\n"
         r"$p_T > 1$ GeV, $ | \eta | < 4$ " + "\n"
         "Graph Construction Efficiency:"
         f" {(target['hit_z'].shape[0] / all_target['hit_z'].shape[0]):.4f}, Input graph size:"
@@ -726,17 +769,24 @@ def gnn_efficiency_rz(lightning_module, plot_config: dict, config: dict):
     plt.close()
 
     fig, ax = plot_efficiency_rz(
-        all_target["hit_z"],
-        all_target["hit_r"],
-        true_positive["hit_z"],
-        true_positive["hit_r"],
+        all_target["hit_z"].cpu(),
+        all_target["hit_r"].cpu(),
+        true_positive["hit_z"].cpu(),
+        true_positive["hit_r"].cpu(),
         plot_config,
     )
+
+    if config.get("trackML_label"):
+        atl.ATLAS = "TrackML Dataset"
+
     # Save the plot
     atlasify(
-        "Internal",
-        r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-        r" \bar{t}$ and soft interactions) " + "\n"
+        atlas=True if config.get("trackML_label") else "Internal",
+        subtext=(
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+            r" \bar{t}$ and soft interactions) "
+        )
+        + "\n"
         r"$p_T > 1$ GeV, $ | \eta | < 4$ " + "\n"
         "Graph Construction Efficiency:"
         f" {(target['hit_z'].shape[0] / all_target['hit_z'].shape[0]):.4f}, Input graph size:"
@@ -801,16 +851,11 @@ def gnn_purity_rz(lightning_module, plot_config: dict, config: dict):
         else:
             event.track_target_mask = torch.ones(
                 event.track_to_edge_map.shape[0], dtype=torch.bool
-            )
+            ).to(lightning_module.device)
 
         # scale r and z
         event.hit_r /= 1000
         event.hit_z /= 1000
-
-        # flip edges that point inward if not undirected, since if undirected is True, lightning_module.apply_score_cut takes care of this
-        event.edge_index = rearrange_by_distance(event, event.edge_index)
-        event.track_edges = rearrange_by_distance(event, event.track_edges)
-        # event = event.cpu()
 
         # target true positive edge indices, used as numerator of target purity and purity
         target_true_positive_edges = event.track_edges[
@@ -874,11 +919,18 @@ def gnn_purity_rz(lightning_module, plot_config: dict, config: dict):
             numerator["hit_r"].cpu(),
             plot_config,
         )
+
+        if config.get("trackML_label"):
+            atl.ATLAS = "TrackML Dataset"
+
         # Save the plot
         atlasify(
-            "Internal",
-            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-            r" \bar{t}$ and soft interactions) " + "\n"
+            atlas=True if config.get("trackML_label") else "Internal",
+            subtext=(
+                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+                r" \bar{t}$ and soft interactions) "
+            )
+            + "\n"
             r"$p_T > 1$ GeV, $ | \eta | < 4$" + "\n"
             r"Edge score cut: "
             + str(config["score_cut"])
@@ -906,7 +958,10 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
     print("Plotting efficiency against pT and eta")
     print("Plotting efficiency and purity against r/z")
     true_positive, target_pt, target_eta, pred, graph_truth = [], [], [], [], []
-    target_rz = {"z": torch.empty(0), "r": torch.empty(0)}
+    target_rz = {
+        "z": torch.empty(0).to(lightning_module.device),
+        "r": torch.empty(0).to(lightning_module.device),
+    }
     all_target_rz = target_rz.copy()
     true_positive_rz = target_rz.copy()
     target_true_positive_rz = target_rz.copy()
@@ -936,37 +991,30 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
         else:
             event.track_target_mask = torch.ones(
                 event.track_to_edge_map.shape[0], dtype=torch.bool
-            )
+            ).to(lightning_module.device)
 
         event = event.to(lightning_module.device)
 
         # get all target true positives
-        true_positive.append(
-            (event.track_to_edge_map[event.track_target_mask] > -1).cpu()
-        )
+        true_positive.append(event.track_to_edge_map[event.track_target_mask] > -1)
 
         # get all target pt. Length = number of target true. This includes ALL truth edges in the event,
         # even those not included in the input graph. We MUST filter them out to isolate the inefficiency from model.
         # Otherwise, we are plotting cumilative edge efficiency.
-        target_pt.append(event.track_pt[event.track_target_mask].cpu())
+        target_pt.append(event.track_particle_pt[event.track_target_mask])
         target_eta.append(event.hit_eta[event.track_edges[0, event.track_target_mask]])
 
         # get all edges passing edge cut
         if "scores" in event.keys:
-            pred.append((event.scores >= config["score_cut"]).cpu())
+            pred.append(event.edge_scores >= config["score_cut"])
         else:
-            pred.append(event.edge_y.cpu())
+            pred.append(event.edge_y)
         # get a boolean array answer the question is this target edge in input graph
-        graph_truth.append((event.graph_truth_map[event.track_target_mask] > -1))
+        graph_truth.append(event.graph_truth_map[event.track_target_mask] > -1)
 
         # scale r and z
         event.hit_r /= 1000
         event.hit_z /= 1000
-
-        # flip edges that point inward if not undirected, since if undirected is True, lightning_module.apply_score_cut takes care of this
-        event.edge_index = rearrange_by_distance(event, event.edge_index)
-        event.track_edges = rearrange_by_distance(event, event.track_edges)
-        event = event.cpu()
 
         # indices of all target edges present in the input graph
         target_edges = event.track_edges[
@@ -990,7 +1038,7 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
         ]
 
         # true positive edge indices, used as numerator of total purity
-        true_positive_edges_rz = event.track_edges[:, (event.track_to_edge_map > -1)]
+        true_positive_edges_rz = event.track_edges[:, event.track_to_edge_map > -1]
 
         # all positive edges, used as denominator of total and target purity
         positive_edges_rz = event.edge_index[:, event.pred]
@@ -1056,7 +1104,11 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
     if "pt_units" in plot_config and plot_config["pt_units"] == "MeV":
         pt_min, pt_max = pt_min * 1000, pt_max * 1000
     pt_bins = np.logspace(np.log10(pt_min), np.log10(pt_max), 10)
-    eta_bins = np.linspace(-4, 4)
+    if "eta_lim" in plot_config:
+        eta_min, eta_max = plot_config["eta_lim"]
+    else:
+        eta_min, eta_max = [-4, 4]
+    eta_bins = np.linspace(eta_min, eta_max)
 
     true_pt_hist, true_pt_bins = np.histogram(target_pt[graph_truth], bins=pt_bins)
     true_pos_pt_hist, _ = np.histogram(target_pt[true_positive], bins=pt_bins)
@@ -1068,11 +1120,12 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
 
     filename = plot_config.get("filename", "gnn_edgewise_efficiency")
 
-    for true_pos_hist, true_hist, bins, xlabel, logx, filename in zip(
+    for true_pos_hist, true_hist, bins, xlabel, xlim, logx, filename in zip(
         [true_pos_pt_hist, true_pos_eta_hist],
         [true_pt_hist, true_eta_hist],
         [true_pt_bins, true_eta_bins],
         [f"$p_T [{pt_units}]$", r"$\eta$"],
+        [[pt_min, pt_max], [eta_min, eta_max]],
         [True, False],
         [f"{filename}_pt", f"{filename}_eta"],
     ):
@@ -1085,16 +1138,23 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
             err,
             xlabel,
             plot_config["title"],
-            "Efficiency",
             plot_config.get("ylim", [0.8, 1.06]),
+            xlim,
+            "Efficiency",
             logx=logx,
         )
 
+        if config.get("trackML_label"):
+            atl.ATLAS = "TrackML Dataset"
+
         # Save the plot
         atlasify(
-            "Internal",
-            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-            r" \bar{t}$ and soft interactions) " + "\n"
+            atlas=True if config.get("trackML_label") else "Internal",
+            subtext=(
+                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+                r" \bar{t}$ and soft interactions) "
+            )
+            + "\n"
             r"$p_T > 1$ GeV, $ | \eta | < 4$" + "\n"
             r"Edge score cut: " + str(config["score_cut"]) + "\n"
             f"Input graph size: {pred.shape[0]/n_graphs:.2e}, Graph Construction"
@@ -1120,11 +1180,13 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
     )
     # Save the plot
     atlasify(
-        "Internal",
-        r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-        r" \bar{t}$ and soft interactions) "
-        r"\n$p_T > 1$ GeV, $ | \eta | < 4$ "
-        "\nGraph Construction Efficiency:"
+        atlas=True if config.get("trackML_label") else "Internal",
+        subtext=(
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+            r" \bar{t}$ and soft interactions) "
+            r"\n$p_T > 1$ GeV, $ | \eta | < 4$ "
+        )
+        + "\nGraph Construction Efficiency:"
         f" {graph_construction_efficiency:.4f}, Input graph size: {pred.shape[0]/n_graphs: .2e} \n"
         r"Edge score cut: "
         + str(config["score_cut"])
@@ -1151,11 +1213,13 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
     )
     # Save the plot
     atlasify(
-        "Internal",
-        r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-        r" \bar{t}$ and soft interactions) "
-        r"\n$p_T > 1$ GeV, $ | \eta | < 4$ "
-        "\nGraph Construction Efficiency:"
+        atlas=True if config.get("trackML_label") else "Internal",
+        subtext=(
+            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+            r" \bar{t}$ and soft interactions) "
+            r"\n$p_T > 1$ GeV, $ | \eta | < 4$ "
+        )
+        + "\nGraph Construction Efficiency:"
         f" {graph_construction_efficiency:.4f}, Input graph size: {pred.shape[0]/n_graphs: .2e} \n"
         r"Edge score cut: "
         + str(config["score_cut"])
@@ -1192,9 +1256,12 @@ def graph_scoring_efficiency_purity(lightning_module, plot_config, config):
         )
         # Save the plot
         atlasify(
-            "Internal",
-            r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
-            r" \bar{t}$ and soft interactions) " + "\n"
+            atlas=True if config.get("trackML_label") else "Internal",
+            subtext=(
+                r"$\sqrt{s}=14$TeV, $t \bar{t}$, $\langle \mu \rangle = 200$, primaries $t"
+                r" \bar{t}$ and soft interactions) "
+            )
+            + "\n"
             r"$p_T > 1$ GeV, $ | \eta | < 4$" + "\n"
             r"Edge score cut: "
             + str(config["score_cut"])
