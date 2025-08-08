@@ -220,20 +220,20 @@ def get_tracks_score_guided(G, th_min, th_add, score_name, guidance_mode):
                 explore_alternatives=True,
                 score_name=score_name,
             )
-            if len(road) > 1:
-                match guidance_mode:
-                    case 0:
-                        a_road = choose_longest_road(road)
-                    case 1:
-                        a_road = choose_longest_most_likely_road(G, score_name, road)
-                    case 2:
-                        a_road = choose_longest_most_likely_road_local(
-                            G, score_name, road
-                        )
-                    case _:
-                        sys.exit("Undefined guidance mode")
-            else:
-                a_road = road[0]
+            # if len(road) > 1:
+            #     match guidance_mode:
+            #         case 0:
+            #             a_road = choose_longest_road(road)
+            #         case 1:
+            #             a_road = choose_longest_most_likely_road(G, score_name, road)
+            #         case 2:
+            #             a_road = choose_longest_most_likely_road_local(
+            #                 G, score_name, road
+            #             )
+            #         case _:
+            #             sys.exit("Undefined guidance mode")
+            # else:
+            #     a_road = road[0]
 
             # Case where there is only one hit: a_road = (<node>,None)
             if len(a_road) < 3:

@@ -575,7 +575,8 @@ class InteractionGNN2(EdgeClassifierStage):
         #     with_flops=True
         # ) as prof:
 
-        self.timer.start()
+        #self.timer.start()
+        #with self.profiler.profile("forward_step"):
             
         x = torch.stack(
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
@@ -647,7 +648,7 @@ class InteractionGNN2(EdgeClassifierStage):
         o = outputs[-1].squeeze(-1)
 
         #print(prof.key_averages().table(sort_by="self_cuda_time_total", row_limit=20))
-        self.timer.stop()
+        #self.timer.stop()
         return o
 
     def message_step(self, x, e, src, dst, i=None):
