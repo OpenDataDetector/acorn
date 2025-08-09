@@ -126,12 +126,16 @@ def lightning_infer(config, stage_module, checkpoint=None):
     accelerator = config.get("accelerator")
     devices = config.get("devices")
 
+
+    #from .memory_profiler import MemoryConsumptionCallback
+
     trainer = Trainer(
         accelerator=accelerator,
         devices=devices,
         num_nodes=config["nodes"],
         # profiler=profiler,
         # callbacks=[ProfilerPerEventCallback()]
+        #callbacks=[MemoryConsumptionCallback()]
     )
 
     #from .eventprofiler import Timer
