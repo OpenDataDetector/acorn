@@ -60,11 +60,7 @@ class EventReader:
 
         # Logging config
         self.log = logging.getLogger("EventReader")
-        log_level = (
-            self.config["log_level"].upper()
-            if "log_level" in self.config
-            else "WARNING"
-        )
+        log_level = self.config["log_level"].upper() if "log_level" in self.config else "WARNING"
 
         if log_level == "WARNING":
             self.log.setLevel(logging.WARNING)
@@ -75,11 +71,7 @@ class EventReader:
         else:
             raise ValueError(f"Unknown logging level {log_level}")
 
-        self.log.info(
-            "Using log level {}".format(
-                logging.getLevelName(self.log.getEffectiveLevel())
-            )
-        )
+        self.log.info("Using log level {}".format(logging.getLevelName(self.log.getEffectiveLevel())))
 
     @classmethod
     def infer(cls, config):
@@ -155,9 +147,7 @@ class EventReader:
 
         event_id = event["event_id"]
 
-        if os.path.exists(
-            os.path.join(output_dir, f"{self.event_prefix}event{event_id}-graph.pyg")
-        ):
+        if os.path.exists(os.path.join(output_dir, f"{self.event_prefix}event{event_id}-graph.pyg")):
             print(f"Graph {event_id} already exists, skipping...")
             return
 
@@ -181,15 +171,11 @@ class EventReader:
 
     def _build_all_pyg(self, dataset_name):
         stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
-        csv_events = self.get_file_names(
-            stage_dir, filename_terms=["particles", "truth"]
-        )
+        csv_events = self.get_file_names(stage_dir, filename_terms=["particles", "truth"])
         if len(csv_events) == 0:
             warnings.warn(f"No event found in {stage_dir}")
             return
-        max_workers = (
-            self.config["max_workers"] if "max_workers" in self.config else None
-        )
+        max_workers = self.config["max_workers"] if "max_workers" in self.config else None
 
         if max_workers != 1:
             process_map(
@@ -211,9 +197,7 @@ class EventReader:
         doRegion = self.config.get("doRegion", False)
         doModuleRegion = self.config.get("doModuleRegion", False)
         if doRegion and doModuleRegion:
-            raise ValueError(
-                "Multiple regionalization selections. Please select only one regionalization."
-            )
+            raise ValueError("Multiple regionalization selections. Please select only one regionalization.")
 
         # If both doRegion and doModuleRegion are False (or not specified in the config file)
         # Then the default approach is to build_graph with ALL hits - no regions
@@ -250,16 +234,10 @@ class EventReader:
                 z = hits["hit_z"][idx] / 1000.0  # convert to m
                 phi = hits["hit_phi"][idx]
 
-                z_low = z0_low + 2.0 * rho_low * 1.0 / np.tan(
-                    theta_region_low
-                ) * np.arcsin(r / (2.0 * rho_low))
-                z_high = z0_high + 2.0 * rho_high * 1.0 / np.tan(
-                    theta_region_high
-                ) * np.arcsin(r / (2.0 * rho_high))
+                z_low = z0_low + 2.0 * rho_low * 1.0 / np.tan(theta_region_low) * np.arcsin(r / (2.0 * rho_low))
+                z_high = z0_high + 2.0 * rho_high * 1.0 / np.tan(theta_region_high) * np.arcsin(r / (2.0 * rho_high))
                 phi_low = phi_region_low + np.arcsin(r / (2.0 * rho_low)) + d0_low / r
-                phi_high = (
-                    phi_region_high + np.arcsin(r / (2.0 * rho_high)) + d0_high / r
-                )
+                phi_high = phi_region_high + np.arcsin(r / (2.0 * rho_high)) + d0_high / r
 
                 # If the node is inside the new r/phi region, record the node index to use for subgraph construction
                 if (z >= z_low) & (z < z_high) & (phi >= phi_low) & (phi < phi_high):
@@ -287,15 +265,11 @@ class EventReader:
             tracks = self.remap_track_edges(tracks, hits)
 
         graph = Data()
-        for feature in set(self.config["feature_sets"]["hit_features"]).intersection(
-            set(hits.columns)
-        ):
+        for feature in set(self.config["feature_sets"]["hit_features"]).intersection(set(hits.columns)):
             graph[feature] = torch.from_numpy(hits[feature].values)
 
         graph.track_edges = torch.from_numpy(tracks)
-        for feature in set(self.config["feature_sets"]["track_features"]).intersection(
-            set(track_features.keys())
-        ):
+        for feature in set(self.config["feature_sets"]["track_features"]).intersection(set(track_features.keys())):
             graph[feature] = torch.from_numpy(track_features[feature])
 
         # Add config dictionary to the graph object, so every data has a record of how it was built
@@ -327,18 +301,13 @@ class EventReader:
         """
 
         if "particle_barcode" in particles.columns:
-            particles = particles.assign(
-                particle_primary=(particles.particle_barcode < 200000).astype(int)
-            )
+            particles = particles.assign(particle_primary=(particles.particle_barcode < 200000).astype(int))
 
         if "particle_nhits" not in particles.columns:
-            hits["particle_nhits"] = hits.groupby("hit_particle_id")[
-                "hit_particle_id"
-            ].transform("count")
+            hits["particle_nhits"] = hits.groupby("hit_particle_id")["hit_particle_id"].transform("count")
 
         assert all(
-            vertex in particles.columns
-            for vertex in ["particle_vx", "particle_vy", "particle_vz"]
+            vertex in particles.columns for vertex in ["particle_vx", "particle_vy", "particle_vz"]
         ), "Particles must have vertex information!"
         track_features = self.config["feature_sets"]["track_features"] + [
             "particle_vx",
@@ -346,9 +315,7 @@ class EventReader:
             "particle_vz",
         ]
         # Get intersection of particle features and the columns in particles
-        track_features = [
-            track_feature.replace("track_", "") for track_feature in track_features
-        ]
+        track_features = [track_feature.replace("track_", "") for track_feature in track_features]
         track_features = set(track_features).intersection(set(particles.columns))
         particle_features = list(track_features)
 
@@ -370,11 +337,7 @@ class EventReader:
 
     @staticmethod
     def _add_column_name_prefix(df, prefix):
-        rename_map = {
-            column: f"{prefix}_{column}"
-            for column in df.columns
-            if not column.startswith(prefix + "_")
-        }
+        rename_map = {column: f"{prefix}_{column}" for column in df.columns if not column.startswith(prefix + "_")}
         df = df.rename(columns=rename_map)
         return df
 
@@ -388,9 +351,7 @@ class EventReader:
         noise_hits = hits[hits.hit_particle_id == 0].drop_duplicates(subset="hit_id")
         signal_hits = hits[hits.hit_particle_id != 0]
 
-        non_duplicate_noise_hits = noise_hits[
-            ~noise_hits.hit_id.isin(signal_hits.hit_id)
-        ]
+        non_duplicate_noise_hits = noise_hits[~noise_hits.hit_id.isin(signal_hits.hit_id)]
         hits = pd.concat([signal_hits, non_duplicate_noise_hits], ignore_index=True)
         # Sort hits by hit_id for ease of processing
         hits = hits.sort_values("hit_id").reset_index(drop=True)
@@ -408,34 +369,24 @@ class EventReader:
         # Ensure basic geometric features are calculated if configured
         if "hit_r" in requested_features:
             if not all(col in hits.columns for col in ["hit_x", "hit_y"]):
-                raise ValueError(
-                    "Missing coordinates for calculating 'hit_r'. Required: 'hit_x', 'hit_y'."
-                )
+                raise ValueError("Missing coordinates for calculating 'hit_r'. Required: 'hit_x', 'hit_y'.")
             hits["hit_r"] = np.sqrt(hits["hit_x"] ** 2 + hits["hit_y"] ** 2)
         if "hit_phi" in requested_features:
             if not all(col in hits.columns for col in ["hit_x", "hit_y"]):
-                raise ValueError(
-                    "Missing coordinates for calculating 'phi'. Required: 'hit_x', 'hit_y'."
-                )
+                raise ValueError("Missing coordinates for calculating 'phi'. Required: 'hit_x', 'hit_y'.")
             hits["hit_phi"] = np.arctan2(hits["hit_y"], hits["hit_x"])
         if "hit_eta" in requested_features:
             if not all(col in hits.columns for col in ["hit_x", "hit_y", "hit_z"]):
-                raise ValueError(
-                    "Missing coordinates for calculating 'eta'. Required: 'hit_x', 'hit_y', 'hit_z'."
-                )
+                raise ValueError("Missing coordinates for calculating 'eta'. Required: 'hit_x', 'hit_y', 'hit_z'.")
             hits["hit_eta"] = self.calc_eta(hits["hit_r"], hits["hit_z"])
 
         # Calculate cluster features if the respective coordinates are available
         for i in [1, 2]:  # For each cluster
             for feature in ["r", "phi", "eta"]:
                 if f"hit_cluster_{feature}_{i}" in requested_features:
-                    required_coords = (
-                        ["x", "y"] if feature != "eta" else ["x", "y", "z"]
-                    )
+                    required_coords = ["x", "y"] if feature != "eta" else ["x", "y", "z"]
                     available_coords = [
-                        coord
-                        for coord in required_coords
-                        if f"hit_cluster_{coord}_{i}" in hits.columns
+                        coord for coord in required_coords if f"hit_cluster_{coord}_{i}" in hits.columns
                     ]
                     if len(available_coords) != len(required_coords):
                         raise ValueError(
@@ -445,8 +396,7 @@ class EventReader:
                     # Calculate 'r' and 'phi' if both 'x' and 'y' are available
                     if feature in ["r", "phi"]:
                         hits[f"hit_cluster_r_{i}"] = np.sqrt(
-                            hits[f"hit_cluster_x_{i}"] ** 2
-                            + hits[f"hit_cluster_y_{i}"] ** 2
+                            hits[f"hit_cluster_x_{i}"] ** 2 + hits[f"hit_cluster_y_{i}"] ** 2
                         )
                         hits[f"hit_cluster_phi_{i}"] = np.arctan2(
                             hits[f"hit_cluster_y_{i}"],
@@ -461,16 +411,12 @@ class EventReader:
                         )
 
         # Apply pixel region adjustments if applicable
-        pixel_regions_idx = self.get_pixel_regions_index(hits)
-        for feature in ["r", "phi", "eta"]:
-            for i in [1, 2]:
-                if (
-                    f"hit_cluster_{feature}_{i}" in hits.columns
-                    and feature in hits.columns
-                ):
-                    hits.loc[
-                        pixel_regions_idx, f"hit_cluster_{feature}_{i}"
-                    ] = hits.loc[pixel_regions_idx, feature]
+        if "hit_hardware" in hits.columns:
+            pixel_regions_idx = self.get_pixel_regions_index(hits)
+            for feature in ["r", "phi", "eta"]:
+                for i in [1, 2]:
+                    if f"hit_cluster_{feature}_{i}" in hits.columns and feature in hits.columns:
+                        hits.loc[pixel_regions_idx, f"hit_cluster_{feature}_{i}"] = hits.loc[pixel_regions_idx, feature]
 
         return hits
 
@@ -503,6 +449,10 @@ class EventReader:
 
         signal = hits[(hits.hit_particle_id != 0)]
         signal = signal.sort_values("R").reset_index(drop=False)
+
+        # Sort by increasing time
+        # signal = hits[(hits.hit_particle_id != 0)]
+        # signal = signal.sort_values("hit_time").reset_index(drop=False)
 
         # Group by particle ID
         if "module_columns" not in self.config or self.config["module_columns"] is None:
@@ -552,9 +502,7 @@ class EventReader:
         track_features = self._get_track_features(hits, track_index_edges, track_edges)
 
         # Remap
-        track_edges, track_features, hits = self.remap_edges(
-            track_edges, track_features, hits
-        )
+        track_edges, track_features, hits = self.remap_edges(track_edges, track_features, hits)
 
         return track_edges, track_features, hits
 
@@ -562,25 +510,17 @@ class EventReader:
         track_features = {}
         # There may be track_features in the config that are not in the hits dataframe, so loop over the intersection of the two
         track_feature_names = self.config["feature_sets"]["track_features"]
-        track_feature_names = [
-            track_feature.replace("track_", "") for track_feature in track_feature_names
-        ]
+        track_feature_names = [track_feature.replace("track_", "") for track_feature in track_feature_names]
         for track_feature in set(track_feature_names).intersection(set(hits.columns)):
             assert (
-                hits[track_feature].values[track_index_edges][0]
-                == hits[track_feature].values[track_index_edges][1]
+                hits[track_feature].values[track_index_edges][0] == hits[track_feature].values[track_index_edges][1]
             ).all(), f"Track features must be the same for each side of edge: {track_feature}"
-            track_features["track_" + track_feature] = hits[track_feature].values[
-                track_index_edges[0]
-            ]
+            track_features["track_" + track_feature] = hits[track_feature].values[track_index_edges[0]]
 
-        if (
-            "track_redundant_split_edges"
-            in self.config["feature_sets"]["track_features"]
-        ):
-            track_features[
-                "track_redundant_split_edges"
-            ] = self._get_redundant_split_edges(track_edges, hits, track_features)
+        if "track_redundant_split_edges" in self.config["feature_sets"]["track_features"]:
+            track_features["track_redundant_split_edges"] = self._get_redundant_split_edges(
+                track_edges, hits, track_features
+            )
 
         return track_features
 
@@ -597,9 +537,7 @@ class EventReader:
             ],
             axis=1,
         )
-        hits_unique = hits.drop_duplicates(subset="hit_id")[
-            ["hit_id", "hit_module_id", "R"]
-        ]
+        hits_unique = hits.drop_duplicates(subset="hit_id")[["hit_id", "hit_module_id", "R"]]
         truth_track_df = (
             truth_track_df[["hit_id_0", "hit_id_1", "track_particle_id"]]
             .merge(hits_unique, left_on="hit_id_0", right_on="hit_id", how="left")
@@ -607,9 +545,9 @@ class EventReader:
             .merge(hits_unique, left_on="hit_id_1", right_on="hit_id", how="left")
             .drop(columns=["hit_id"])
         )
-        primary_cluster_df = truth_track_df.sort_values(
-            by=["hit_module_id_y", "R_x", "R_y"]
-        ).drop_duplicates(subset=["hit_module_id_y", "track_particle_id"], keep="first")
+        primary_cluster_df = truth_track_df.sort_values(by=["hit_module_id_y", "R_x", "R_y"]).drop_duplicates(
+            subset=["hit_module_id_y", "track_particle_id"], keep="first"
+        )
         secondary_clusters = ~truth_track_df.index.isin(primary_cluster_df.index)
 
         return secondary_clusters
@@ -627,19 +565,13 @@ class EventReader:
         hid_mapping[unique_hid] = np.arange(len(unique_hid))
 
         hits = hits.drop_duplicates(subset="hit_id").sort_values("hit_id")
-        assert (
-            hits.hit_id == unique_hid
-        ).all(), "If hit IDs are not sequential, this will mess up graph structure!"
+        assert (hits.hit_id == unique_hid).all(), "If hit IDs are not sequential, this will mess up graph structure!"
 
         track_edges = hid_mapping[track_edges]
 
         # Remove duplicate edges
-        unique_track_edges, unique_track_edge_indices = np.unique(
-            track_edges, axis=1, return_index=True
-        )
-        track_features = {
-            k: v[unique_track_edge_indices] for k, v in track_features.items()
-        }
+        unique_track_edges, unique_track_edge_indices = np.unique(track_edges, axis=1, return_index=True)
+        track_features = {k: v[unique_track_edge_indices] for k, v in track_features.items()}
 
         # This test imposes a limit to how we simplify the graph: We don't allow shared EDGES (i.e. two different particles can share a hit, but not an edge between the same two hits). We want to ensure these are in a tiny minority
         n_shared_edges = track_edges.shape[1] - unique_track_edges.shape[1]
@@ -841,9 +773,7 @@ class EventReader:
                 raise ValueError(
                     "Region provided was not in the list of accepted regions in the region lookup file. Please correct config file."
                 )
-        elif set(
-            ["eta_region_low", "eta_region_high", "phi_region_low", "phi_region_high"]
-        ).issubset(self.config):
+        elif set(["eta_region_low", "eta_region_high", "phi_region_low", "phi_region_high"]).issubset(self.config):
             eta_region_low = self.config["eta_region_low"]
             eta_region_high = self.config["eta_region_high"]
             phi_region_low = self.config["phi_region_low"]
@@ -869,11 +799,7 @@ class EventReader:
                 list_modules = list(
                     map(
                         int,
-                        region["module_id_list"]
-                        .values[0]
-                        .replace("[", "")
-                        .replace("]", "")
-                        .split(", "),
+                        region["module_id_list"].values[0].replace("[", "").replace("]", "").split(", "),
                     )
                 )
             else:
@@ -900,11 +826,7 @@ class EventReader:
                 list_modules = list(
                     map(
                         int,
-                        region["module_id_list"]
-                        .values[0]
-                        .replace("[", "")
-                        .replace("]", "")
-                        .split(", "),
+                        region["module_id_list"].values[0].replace("[", "").replace("]", "").split(", "),
                     )
                 )
             else:

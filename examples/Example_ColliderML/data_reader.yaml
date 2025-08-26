@@ -1,0 +1,16 @@
+# CommonFramework configuration
+stage: data_reading
+model: ColliderMLReader
+input_dir: /pscratch/sd/d/danieltm/ColliderML/simulation/full_pileup_mini_pilot/ttbar/v4
+stage_dir: /global/cfs/cdirs/m4958/projects/ColliderML/GNNTracking/feature_store
+max_workers: 8
+
+# Feature Configurations
+feature_sets:
+    hit_features: [hit_id, x, y, z, r, phi, eta]
+    track_features: [particle_id, particle_pt, particle_eta, particle_d0, particle_z0, particle_nhits]
+
+module_columns: [hit_volume_id, hit_layer_id]
+
+log_level: INFO
+random_seed: 42

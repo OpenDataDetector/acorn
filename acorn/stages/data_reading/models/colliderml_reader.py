@@ -5,11 +5,15 @@ import numpy as np
 import h5py
 import re
 import glob
+from functools import partial
+from tqdm import tqdm
+from tqdm.contrib.concurrent import process_map
 from torch.utils.data import random_split
 from typing import Dict, List, Tuple
+import torch
+import random
 
 from ..data_reading_stage import EventReader
-from . import trackml_utils
 
 
 class ColliderMLReader(EventReader):
@@ -19,8 +23,13 @@ class ColliderMLReader(EventReader):
         Initialize ColliderMLReader for HDF5 files containing tracker hits and particles data.
         """
 
-        if self.config.get("skip_csv_conversion"):
-            return
+        # Set random seed if provided in config
+        if "random_seed" in self.config:
+            seed = self.config["random_seed"]
+            torch.manual_seed(seed)
+            np.random.seed(seed)
+            random.seed(seed)
+            logging.info(f"Set random seed to {seed}")
 
         # Discover HDF5 files and build event mapping
         input_dir = self.config["input_dir"]
@@ -34,13 +43,11 @@ class ColliderMLReader(EventReader):
         # Split events into train/val/test
         if "data_split" in self.config:
             assert isinstance(self.config["data_split"], list)
-        assert len(self.config["data_split"]) == 3
-
-        num_events = sum(self.config["data_split"])
-        if num_events > len(self.raw_events):
-            logging.warning(f"Requested {num_events} events but only {len(self.raw_events)} available")
-            num_events = len(self.raw_events)
-
+            assert len(self.config["data_split"]) == 3
+            num_events = sum(self.config["data_split"])
+            if num_events > len(self.raw_events):
+                logging.warning(f"Requested {num_events} events but only {len(self.raw_events)} available")
+                num_events = len(self.raw_events)
             self.trainset, self.valset, self.testset = random_split(
                 self.raw_events[:num_events], self.config["data_split"]
             )
@@ -55,17 +62,146 @@ class ColliderMLReader(EventReader):
                 ],
             )
 
-        # Load detector information if available
-        if "detector_path" in self.config:
-            self.detector, self.detector_dims = trackml_utils.load_detector(self.config["detector_path"])
+        # Simplify truth-track construction: by default group only by particle id
+        # (user can override with specific module columns in config)
+        if "module_columns" not in self.config:
+            self.config["module_columns"] = []
+
+    def _build_all_pyg(self, dataset_name):
+        """
+        Build PyG graphs directly from HDF5 without CSVs.
+
+        This overrides the base implementation to iterate over event IDs and
+        construct graphs one event at a time.
+        """
+        stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
+        os.makedirs(stage_dir, exist_ok=True)
+
+        if dataset_name == "trainset":
+            dataset = self.trainset
+        elif dataset_name == "valset":
+            dataset = self.valset
+        elif dataset_name == "testset":
+            dataset = self.testset
         else:
-            self.detector = None
-            self.detector_dims = None
-            logging.warning("No detector configuration provided - geometry info will be limited")
+            logging.warning(f"Unknown dataset name {dataset_name}")
+            return
+
+        if dataset is None:
+            logging.warning(f"No dataset available for {dataset_name}")
+            return
+
+        events = list(dataset)
+
+        max_workers = self.config.get("max_workers", 1)
+        if max_workers != 1:
+            process_map(
+                partial(self._build_single_pyg_event_hdf5, output_dir=stage_dir),
+                events,
+                max_workers=max_workers,
+                chunksize=1,
+                desc=f"Building {dataset_name} graphs (HDF5)",
+            )
+        else:
+            for event in tqdm(events, desc=f"Building {dataset_name} graphs (HDF5)"):
+                self._build_single_pyg_event_hdf5(event, output_dir=stage_dir)
+
+    def _build_single_pyg_event_hdf5(self, event, output_dir=None):
+        """
+        Load a single event from HDF5 and construct a PyG graph.
+
+        NOTE: Physics-specific feature selection/engineering should be added by the user.
+        This scaffolding loads hits and particles, applies minimal transformations,
+        and leverages the existing graph-building utilities from the base class.
+        """
+        # Ensure separate CPU affinity for multiprocessing
+        os.sched_setaffinity(0, range(1000))
+
+        event_id = int(event["event_id"]) if isinstance(event, dict) else int(event)
+
+        graph_path = os.path.join(output_dir, f"{self.event_prefix}event{event_id}-graph.pyg")
+        if os.path.exists(graph_path):
+            logging.info(f"Graph {event_id} already exists, skipping...")
+            return
+
+        # Load per-event hits and particles from HDF5
+        file_info = self.event_to_file_map.get(event_id)
+        if file_info is None:
+            logging.warning(f"No HDF5 files mapped for event {event_id}")
+            return
+
+        hits_df = self._read_hdf5_measurements(file_info["tracker_hits"], event_id)
+        particles_df = self._read_hdf5_particles(file_info["particles"], event_id)
+
+        if hits_df is None or len(hits_df) == 0:
+            logging.warning(f"Empty hits for event {event_id}, skipping")
+            return
+        if particles_df is None or len(particles_df) == 0:
+            logging.warning(f"Empty particles for event {event_id}, skipping")
+            return
+
+        # Minimal normalization for hits: ensure a sequential hit_id exists
+        hits_df = hits_df.copy()
+        if "hit_id" not in hits_df.columns:
+            hits_df["hit_id"] = np.arange(len(hits_df), dtype=np.int64)
+
+        # User-defined feature selection hook
+        hits_df = self._select_hit_features(hits_df)
+        particles_df = self._select_particle_features(particles_df)
+
+        # Prefix columns to align with downstream expectations
+        particles = self._add_column_name_prefix(particles_df, "particle")
+        hits = self._add_column_name_prefix(hits_df, "hit")
+
+        # Merge particles into hits (adds particle-based features to hits)
+        hits, particles = self._merge_particles_to_hits(hits, particles)
+
+        # Add hand-engineered features as configured (r, phi, eta, clusters, ...)
+        hits = self._add_handengineered_features(hits)
+
+        # Clean duplicates/noise according to base policy
+        hits = self._clean_noise_duplicates(hits)
+
+        # Build truth tracks (edges + per-edge features)
+        tracks, track_features, hits = self._build_true_tracks(hits)
+        if tracks.size == 0 or track_features == 0 or hits.size == 0:
+            self.log.warning("Found issue in building true tracks... skipping event")
+            return
+
+        # Custom processing hook (user can override in config/subclass)
+        hits, particles, tracks = self._custom_processing(hits, particles, tracks)
+
+        # Assemble PyG graph and save
+        graph = self._build_graph(hits, tracks, track_features, event_id)
+        self._save_pyg_data(graph, output_dir, event_id)
+
+    def _select_hit_features(self, hits_df: pd.DataFrame) -> pd.DataFrame:
+        """
+        Select hit features from the hits dataframe.
+        """
+        return hits_df
+
+    def _select_particle_features(self, particles_df: pd.DataFrame) -> pd.DataFrame:
+        """
+        Select particle features from the particles dataframe.
+        """
+
+        # Add pt to particles
+        particles_df["pt"] = np.sqrt(particles_df["px"] ** 2 + particles_df["py"] ** 2)
+
+        # Add eta to particles
+        particles_df["eta"] = np.arctanh(
+            particles_df["pz"] / np.sqrt(particles_df["pt"] ** 2 + particles_df["pz"] ** 2)
+        )
+
+        particles_df["d0"] = np.sqrt(particles_df["vx"] ** 2 + particles_df["vy"] ** 2)
+        particles_df["z0"] = particles_df["vz"]
+
+        return particles_df
 
     def _discover_hdf5_files(self, input_dir: str) -> Dict[str, List[str]]:
         """
-        Discover HDF5 files in the input directory.
+        Discover HDF5 files in the input directory and subdirectories.
 
         Expected naming patterns:
         - *.tracker_hits.events{start}-{end}.h5
@@ -76,22 +212,22 @@ class ColliderMLReader(EventReader):
         """
         hdf5_files = {"tracker_hits": [], "particles": []}
 
-        # Look for tracker hits files
-        tracker_pattern = os.path.join(input_dir, "*tracker_hits*.h5")
-        tracker_files = glob.glob(tracker_pattern)
+        # Look for tracker hits files recursively
+        tracker_pattern = os.path.join(input_dir, "**", "*tracker_hits*.h5")
+        tracker_files = glob.glob(tracker_pattern, recursive=True)
         hdf5_files["tracker_hits"] = sorted(tracker_files)
 
-        # Look for particles files
-        particles_pattern = os.path.join(input_dir, "*particles*.h5")
-        particles_files = glob.glob(particles_pattern)
+        # Look for particles files recursively
+        particles_pattern = os.path.join(input_dir, "**", "*particles*.h5")
+        particles_files = glob.glob(particles_pattern, recursive=True)
         hdf5_files["particles"] = sorted(particles_files)
 
         logging.info(f"Found {len(tracker_files)} tracker hits files and {len(particles_files)} particles files")
 
         if not tracker_files:
-            raise ValueError(f"No tracker hits HDF5 files found in {input_dir}")
+            raise ValueError(f"No tracker hits HDF5 files found in {input_dir} or subdirectories")
         if not particles_files:
-            raise ValueError(f"No particles HDF5 files found in {input_dir}")
+            raise ValueError(f"No particles HDF5 files found in {input_dir} or subdirectories")
 
         return hdf5_files
 
@@ -251,166 +387,3 @@ class ColliderMLReader(EventReader):
         except Exception as e:
             logging.error(f"Error reading particles for event {event_id} from {filepath}: {e}")
             return None
-
-    def _process_measurements_to_truth(self, measurements: pd.DataFrame) -> pd.DataFrame:
-        """
-        Process measurements DataFrame to truth CSV format.
-
-        Args:
-            measurements: Raw measurements DataFrame from HDF5
-
-        Returns:
-            Processed DataFrame in truth CSV format
-        """
-        truth = measurements.copy()
-
-        # Add hit_id (sequential within event)
-        truth["hit_id"] = range(len(truth))
-
-        # Column mapping from HDF5 to CSV format:
-        # Most columns are already in correct format, just ensure naming consistency
-
-        # Ensure required columns exist
-        required_cols = ["x", "y", "z", "particle_id"]
-        missing_cols = [col for col in required_cols if col not in truth.columns]
-        if missing_cols:
-            raise ValueError(f"Missing required columns in measurements: {missing_cols}")
-
-        # Add detector information and derived geometric features
-        truth = self._add_detector_info(truth)
-
-        # Add module ID information
-        truth = self._add_module_id(truth)
-
-        return truth
-
-    def _process_particles_to_csv(self, particles: pd.DataFrame) -> pd.DataFrame:
-        """
-        Process particles DataFrame to particles CSV format.
-
-        Args:
-            particles: Raw particles DataFrame from HDF5
-
-        Returns:
-            Processed DataFrame in particles CSV format
-        """
-        particles_csv = particles.copy()
-
-        # Column mapping from HDF5 to CSV format
-        column_mapping = {
-            "particle_id": "id",  # Standard naming for particles CSV
-            "num_tracker_hits": "nhits",  # Standard naming
-        }
-
-        particles_csv = particles_csv.rename(columns=column_mapping)
-
-        # Calculate derived features if not present
-        if "pt" not in particles_csv.columns and all(col in particles_csv.columns for col in ["px", "py"]):
-            particles_csv["pt"] = np.sqrt(particles_csv["px"] ** 2 + particles_csv["py"] ** 2)
-
-        if "radius" not in particles_csv.columns and all(col in particles_csv.columns for col in ["vx", "vy"]):
-            particles_csv["radius"] = np.sqrt(particles_csv["vx"] ** 2 + particles_csv["vy"] ** 2)
-
-        # Calculate eta if not present
-        if "eta" not in particles_csv.columns and all(col in particles_csv.columns for col in ["px", "py", "pz"]):
-            pt = np.sqrt(particles_csv["px"] ** 2 + particles_csv["py"] ** 2)
-            particles_csv["eta"] = np.arctanh(particles_csv["pz"] / np.sqrt(pt**2 + particles_csv["pz"] ** 2))
-
-        return particles_csv
-
-    def _add_detector_info(self, truth: pd.DataFrame) -> pd.DataFrame:
-        """
-        Add detector information and geometry features if missing.
-
-        Args:
-            truth: Truth DataFrame with measurements data
-
-        Returns:
-            Enhanced DataFrame with detector information
-        """
-        truth = truth.copy()
-
-        # Add detector type mapping (reverse of convert_digihits.py mapping)
-        if "detector" in truth.columns and "hardware" not in truth.columns:
-            detector_type_mapping = {
-                0: "PIXEL",  # PixelBarrelReadout
-                1: "PIXEL",  # PixelEndcapReadout
-                2: "STRIP",  # ShortStripBarrelReadout
-                3: "STRIP",  # ShortStripEndcapReadout
-                4: "STRIP",  # LongStripBarrelReadout
-                5: "STRIP",  # LongStripEndcapReadout
-            }
-            truth["hardware"] = truth["detector"].map(detector_type_mapping)
-
-        # Add barrel/endcap information if missing
-        if "detector" in truth.columns and "barrel_endcap" not in truth.columns:
-            barrel_endcap_mapping = {
-                0: "barrel",  # PixelBarrelReadout
-                1: "endcap",  # PixelEndcapReadout
-                2: "barrel",  # ShortStripBarrelReadout
-                3: "endcap",  # ShortStripEndcapReadout
-                4: "barrel",  # LongStripBarrelReadout
-                5: "endcap",  # LongStripEndcapReadout
-            }
-            truth["barrel_endcap"] = truth["detector"].map(barrel_endcap_mapping)
-
-        # Add layer information based on detector type if missing
-        if "detector" in truth.columns and "layer_disk" not in truth.columns:
-            # This is a simple heuristic - in practice would need detector configuration
-            layer_mapping = {
-                0: 0,  # Pixel barrel layer 0
-                1: 0,  # Pixel endcap disk 0
-                2: 1,  # Strip barrel layer 1
-                3: 1,  # Strip endcap disk 1
-                4: 2,  # Strip barrel layer 2
-                5: 2,  # Strip endcap disk 2
-            }
-            truth["layer_disk"] = truth["detector"].map(layer_mapping)
-
-        # Calculate derived geometric features if coordinates exist
-        if all(col in truth.columns for col in ["x", "y"]) and "r" not in truth.columns:
-            truth["r"] = np.sqrt(truth["x"] ** 2 + truth["y"] ** 2)
-
-        if all(col in truth.columns for col in ["x", "y"]) and "phi" not in truth.columns:
-            truth["phi"] = np.arctan2(truth["y"], truth["x"])
-
-        if all(col in truth.columns for col in ["x", "y", "z"]) and "eta" not in truth.columns:
-            r = np.sqrt(truth["x"] ** 2 + truth["y"] ** 2)
-            theta = np.arctan2(r, truth["z"])
-            truth["eta"] = -np.log(np.tan(theta / 2.0))
-
-        return truth
-
-    def _add_module_id(self, truth: pd.DataFrame) -> pd.DataFrame:
-        """
-        Add module ID information if detector configuration is available.
-
-        Args:
-            truth: Truth DataFrame
-
-        Returns:
-            DataFrame with module information added
-        """
-        if self.detector is None:
-            # Create a simple module ID based on detector type and spatial binning
-            if "detector" in truth.columns and "phi" in truth.columns and "eta" in truth.columns:
-                # Simple spatial binning for module ID
-                phi_bins = pd.cut(truth["phi"], bins=20, labels=False)
-                eta_bins = pd.cut(truth["eta"], bins=10, labels=False)
-                truth["module_id"] = truth["detector"] * 1000 + phi_bins * 10 + eta_bins
-            return truth
-
-        # If detector configuration is available, use more sophisticated mapping
-        # This would require implementing detector geometry lookup
-        # For now, use the simple approach above
-        return self._add_module_id_simple(truth)
-
-    def _add_module_id_simple(self, truth: pd.DataFrame) -> pd.DataFrame:
-        """Simple module ID assignment based on spatial binning."""
-        if all(col in truth.columns for col in ["detector", "phi", "eta"]):
-            phi_bins = pd.cut(truth["phi"], bins=20, labels=False, include_lowest=True)
-            eta_bins = pd.cut(truth["eta"], bins=10, labels=False, include_lowest=True)
-            truth["module_id"] = (
-                truth["detector"] * 1000 + phi_bins.fillna(0).astype(int) * 10 + eta_bins.fillna(0).astype(int)
-            )
-        return truth
