@@ -8,9 +8,10 @@ max_workers: 8
 # Feature Configurations
 feature_sets:
     hit_features: [hit_id, x, y, z, r, phi, eta]
-    track_features: [particle_id, particle_pt, particle_eta, particle_d0, particle_z0, particle_nhits]
+    track_features: [particle_id, particle_pt, particle_eta, particle_d0, particle_z0, particle_nhits, particle_pdg_id]
 
 module_columns: [hit_volume_id, hit_layer_id]
 
+skip_csv_conversion: True
 log_level: INFO
 random_seed: 42
