@@ -48,12 +48,12 @@ If the graphs constructed from the metric learning stage are too large (they mig
 
 **4.** 
 ```bash
-acorn train filter_train.yaml
+acorn train gfilter_train.yaml
 ```
 
 **5.** Then, we apply the `Filter` in inference:
 ```bash
-acorn infer filter_infer.yaml
+acorn infer gfilter_infer.yaml
 ```
 ---
 
