@@ -1,0 +1,43 @@
+stage: edge_classifier
+model: InteractionGNN2
+checkpoint: "[path to the checkpoint to traslate]"
+stage_dir: ""
+accelerator: gpu
+devices: 1
+nodes: 1
+
+dataset_class: GraphDataset
+undirected: False
+
+
+# Model parameters
+# edge_cut: 0.5
+# node_features: [r, phi, z, eta]  #, cluster_r_1, cluster_phi_1, cluster_z_1, cluster_eta_1, cluster_r_2, cluster_phi_2, cluster_z_2, cluster_eta_2]
+# node_scales: [1000., 3.14159265359, 1000., 1., 1000., 3.14159265359, 1000., 1., 1000., 3.14159265359, 1000., 1.]
+# edge_features: [dr, dphi, dz, deta, phislope, rphislope]
+# #edge_features: None
+# #hidden: 128 #128
+# #hidden-pruned: 116 #128
+# n_graph_iters: 8
+# n_node_encoder_layers: 3
+# n_edge_encoder_layers: 3
+# n_node_net_layers: 3
+# n_edge_net_layers: 3
+# n_node_decoder_layers: 3
+# n_edge_decoder_layers: 3
+# layernorm: False
+# output_layer_norm: False
+# edge_output_transform_final_layer_norm: False
+# batchnorm: True
+# output_batch_norm: False
+# edge_output_transform_final_batch_norm: False
+# bn_track_running_stats: False
+# hidden_activation: ReLU
+# output_activation: ReLU
+# edge_output_transform_final_activation: null
+# concat: True
+# node_net_recurrent: False
+# edge_net_recurrent: False
+# in_out_diff_agg: True
+# checkpointing: False
+# max_epochs: 1

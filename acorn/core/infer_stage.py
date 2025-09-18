@@ -29,12 +29,16 @@ import click
 import logging
 import torch
 
+
+from torch.profiler import profile, record_function, ProfilerActivity
+
 from pytorch_lightning import Trainer
 from pytorch_lightning import LightningModule
 
 from .core_utils import str_to_class, find_latest_checkpoint
 from acorn.utils.loading_utils import add_variable_name_prefix_in_config
 
+from pytorch_lightning.callbacks import Callback
 
 @click.command()
 @click.argument("config_file")
@@ -87,10 +91,17 @@ def lightning_infer(config, stage_module, checkpoint=None):
         sys.exit(1)
     print(f"Loading checkpoint: {checkpoint_path}")
 
+    hparams = torch.load(checkpoint_path, weights_only=False,  map_location=torch.device("cpu"))["hyper_parameters"]
+    if config.get("custom_hidden", False):
+        from acorn.core.pruning import get_hidden_layers
+        hparams["mlp_sizes"] = get_hidden_layers(checkpoint_path)
+
     stage_module = stage_module.load_from_checkpoint(
-        checkpoint_path, map_location=torch.device("cpu")
+        checkpoint_path, map_location=torch.device("cpu"), hparams={**hparams, **config},
     )
+    #print("after load called")
     stage_module._hparams = {**stage_module._hparams, **config}
+    #print("after hparams")
     if (not config.get("variable_with_prefix")) or config.get(
         "add_variable_name_prefix_in_ckpt"
     ):
@@ -98,20 +109,48 @@ def lightning_infer(config, stage_module, checkpoint=None):
             stage_module._hparams
         )
 
+    # from .eventprofiler import EventProfiler
+    # nEvents = config["data_split"][0] + config["data_split"][1] + config["data_split"][2]
+    # profiler=EventProfiler(nEvents, False)
+    # stage_module.profiler = profiler
+
+    # # create a callback at the end of the batch (one event processing) to gather the status
+    # class ProfilerPerEventCallback(Callback):
+    #     def on_predict_batch_end(trainer, pl_module, outputs, batch, batch_idx, sth, dataloader_idx=0):
+    #         #print(batch_idx)
+    #         pl_module.profiler.gatherEventStats(0)
+
     # setup stage
     stage_module.setup(stage="predict")
 
     accelerator = config.get("accelerator")
     devices = config.get("devices")
 
+
+    #from .memory_profiler import MemoryConsumptionCallback
+
     trainer = Trainer(
         accelerator=accelerator,
         devices=devices,
         num_nodes=config["nodes"],
+        # profiler=profiler,
+        # callbacks=[ProfilerPerEventCallback()]
+        #callbacks=[MemoryConsumptionCallback()]
     )
 
+    #from .eventprofiler import Timer
+    #stage_module.timer = Timer("output.csv")
     with torch.inference_mode():
+        #torch.cuda.memory._record_memory_history()
         trainer.predict(stage_module)
+
+        #torch.cuda.memory._dump_snapshot("my_snapshot.pickle")
+
+        # def memToGb(m):
+        #     return round(m/1e9, 3)
+        # print(memToGb(torch.cuda.max_memory_allocated()))
+
+    #stage_module.timer.export()
 
 
 if __name__ == "__main__":

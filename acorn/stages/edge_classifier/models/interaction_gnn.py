@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from contextlib import nullcontext
 from functools import partial
 import warnings
 import torch
@@ -396,6 +397,8 @@ class InteractionGNN2(EdgeClassifierStage):
     def __init__(self, hparams):
         super().__init__(hparams)
 
+        self.profiler=None
+
         hparams["batchnorm"] = (
             False if "batchnorm" not in hparams else hparams["batchnorm"]
         )
@@ -428,10 +431,22 @@ class InteractionGNN2(EdgeClassifierStage):
             else:
                 in_node_net = hparams["hidden"] * 2
             in_edge_net = hparams["hidden"] * 3
+
+
+        prunedSize = hparams["hidden_pruned"] if "hidden_pruned" in hparams else hparams["hidden"]
+        node_layers_sizes=[prunedSize] * hparams["n_node_net_layers"]
+        node_layers_sizes[-1] = hparams["hidden"]
+
+        edge_layers_sizes=[prunedSize] * hparams["n_edge_net_layers"]
+        edge_layers_sizes[-1] = hparams["hidden"]
+
+        edge_decoder_layers_sizes=[prunedSize] * hparams["n_edge_decoder_layers"]
+        edge_decoder_layers_sizes[-1] = hparams["hidden"]
+
         # node encoder
         self.node_encoder = make_mlp(
             input_size=len(hparams["node_features"]),
-            sizes=[hparams["hidden"]] * hparams["n_node_net_layers"],
+            sizes=hparams["mlp_sizes"]["node_encoder"] if "mlp_sizes" in hparams else [hparams["hidden"]] * hparams["n_node_net_layers"],
             output_activation=hparams["output_activation"],
             hidden_activation=hparams["hidden_activation"],
             layer_norm=hparams["layernorm"],
@@ -443,7 +458,7 @@ class InteractionGNN2(EdgeClassifierStage):
         if "edge_features" in hparams and len(hparams["edge_features"]) != 0:
             self.edge_encoder = make_mlp(
                 input_size=len(hparams["edge_features"]),
-                sizes=[hparams["hidden"]] * hparams["n_edge_net_layers"],
+                sizes=hparams["mlp_sizes"]["edge_encoder"] if "mlp_sizes" in hparams else [hparams["hidden"]] * hparams["n_edge_net_layers"],
                 output_activation=hparams["output_activation"],
                 hidden_activation=hparams["hidden_activation"],
                 layer_norm=hparams["layernorm"],
@@ -454,7 +469,7 @@ class InteractionGNN2(EdgeClassifierStage):
         else:
             self.edge_encoder = make_mlp(
                 input_size=2 * hparams["hidden"],
-                sizes=[hparams["hidden"]] * hparams["n_edge_net_layers"],
+                sizes=edge_layers_sizes,
                 output_activation=hparams["output_activation"],
                 hidden_activation=hparams["hidden_activation"],
                 layer_norm=hparams["layernorm"],
@@ -467,7 +482,7 @@ class InteractionGNN2(EdgeClassifierStage):
         if hparams["edge_net_recurrent"]:
             self.edge_network = make_mlp(
                 input_size=in_edge_net,
-                sizes=[hparams["hidden"]] * hparams["n_edge_net_layers"],
+                sizes=edge_layers_sizes,
                 output_activation=hparams["output_activation"],
                 hidden_activation=hparams["hidden_activation"],
                 layer_norm=hparams["layernorm"],
@@ -480,7 +495,7 @@ class InteractionGNN2(EdgeClassifierStage):
                 [
                     make_mlp(
                         input_size=in_edge_net,
-                        sizes=[hparams["hidden"]] * hparams["n_edge_net_layers"],
+                        sizes=hparams["mlp_sizes"][f"edge_network.{i}"] if "mlp_sizes" in hparams else [hparams["hidden"]] * hparams["n_edge_net_layers"],
                         output_activation=hparams["output_activation"],
                         hidden_activation=hparams["hidden_activation"],
                         layer_norm=hparams["layernorm"],
@@ -495,7 +510,7 @@ class InteractionGNN2(EdgeClassifierStage):
         if hparams["node_net_recurrent"]:
             self.node_network = make_mlp(
                 input_size=in_node_net,
-                sizes=[hparams["hidden"]] * hparams["n_node_net_layers"],
+                sizes=node_layers_sizes,
                 output_activation=hparams["output_activation"],
                 hidden_activation=hparams["hidden_activation"],
                 layer_norm=hparams["layernorm"],
@@ -508,7 +523,7 @@ class InteractionGNN2(EdgeClassifierStage):
                 [
                     make_mlp(
                         input_size=in_node_net,
-                        sizes=[hparams["hidden"]] * hparams["n_node_net_layers"],
+                        sizes=hparams["mlp_sizes"][f"node_network.{i}"] if "mlp_sizes" in hparams else [hparams["hidden"]] * hparams["n_node_net_layers"],
                         output_activation=hparams["output_activation"],
                         hidden_activation=hparams["hidden_activation"],
                         layer_norm=hparams["layernorm"],
@@ -523,7 +538,7 @@ class InteractionGNN2(EdgeClassifierStage):
         # edge decoder
         self.edge_decoder = make_mlp(
             input_size=hparams["hidden"],
-            sizes=[hparams["hidden"]] * hparams["n_edge_decoder_layers"],
+            sizes=hparams["mlp_sizes"]["edge_decoder"] if "mlp_sizes" in hparams else [hparams["hidden"]] * hparams["n_edge_net_layers"],
             output_activation=hparams["output_activation"],
             hidden_activation=hparams["hidden_activation"],
             layer_norm=hparams["layernorm"],
@@ -534,7 +549,7 @@ class InteractionGNN2(EdgeClassifierStage):
         # edge output transform layer
         self.edge_output_transform = make_mlp(
             input_size=hparams["hidden"],
-            sizes=[hparams["hidden"], 1],
+            sizes=hparams["mlp_sizes"]["edge_output_transform"] if "mlp_sizes" in hparams else [hparams["hidden"], 1],
             output_activation=hparams["edge_output_transform_final_activation"],
             hidden_activation=hparams["hidden_activation"],
             layer_norm=hparams["layernorm"],
@@ -553,6 +568,19 @@ class InteractionGNN2(EdgeClassifierStage):
         )
 
     def forward(self, batch):
+        # with torch.profiler.profile(
+        #     activities=[
+        #         torch.profiler.ProfilerActivity.CPU,
+        #         torch.profiler.ProfilerActivity.CUDA],
+        #     record_shapes=True,
+        #     with_stack=True,
+        #     profile_memory=True,
+        #     with_flops=True
+        # ) as prof:
+
+        #self.timer.start()
+        #with self.profiler.profile("forward_step"):
+            
         x = torch.stack(
             [batch[feature] for feature in self.hparams["node_features"]], dim=-1
         ).float()
@@ -624,7 +652,12 @@ class InteractionGNN2(EdgeClassifierStage):
                 else:
                     x, e, out = self.message_step(x, e, src, dst, i)
             outputs.append(out)
-        return outputs[-1].squeeze(-1)
+
+        o = outputs[-1].squeeze(-1)
+
+        #print(prof.key_averages().table(sort_by="self_cuda_time_total", row_limit=20))
+        #self.timer.stop()
+        return o
 
 
     def message_step(self, x, e, src, dst, i=None):
