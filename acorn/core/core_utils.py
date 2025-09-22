@@ -208,13 +208,14 @@ def load_module(checkpoint_path, stage_module_class):
     config = checkpoint["hyper_parameters"]
     hparams = checkpoint["hyper_parameters"]
 
-    if config.get("custom_hidden", False):
+    if True: #config.get("custom_hidden", False):
         from acorn.core.pruning import get_hidden_layers
+        print("INFO:   unconditionally try to load pruned layer information")
         hparams["mlp_sizes"] = get_hidden_layers(checkpoint_path)
 
     stage_module = stage_module_class.load_from_checkpoint(
         checkpoint_path=checkpoint_path,
         hparams={**hparams, **config},
-        strict = False
+        #strict = False
     )
     return stage_module, config
