@@ -1,26 +1,31 @@
-import os
-import logging
-import pandas as pd
-import numpy as np
-import h5py
-import re
 import glob
+import logging
+import os
+import random
+import re
 from functools import partial
+from itertools import chain
+from multiprocessing import get_context
+from typing import Dict, List, Tuple, Union
+
+import numpy as np
+import pandas as pd
+import polars as pl
+import torch
+import yaml
+from torch.utils.data import random_split
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
-from torch.utils.data import random_split
-from typing import Dict, List, Tuple
-import torch
-import random
 
 from ..data_reading_stage import EventReader
+from .colliderml_utils import load_all_digihits_parquet, load_all_particles_parquet
 
 
 class ColliderMLReader(EventReader):
     def __init__(self, config):
         super().__init__(config)
         """
-        Initialize ColliderMLReader for HDF5 files containing tracker hits and particles data.
+        Initialize ColliderMLReader for parquet files containing tracker hits and particles data.
         """
 
         # Set random seed if provided in config
@@ -31,10 +36,28 @@ class ColliderMLReader(EventReader):
             random.seed(seed)
             logging.info(f"Set random seed to {seed}")
 
-        # Discover HDF5 files and build event mapping
+        # skip CSV conversion
+        self.config["skip_csv_conversion"] = True
+
+        do_discovery = True
+        if self.config.get("event_mapping"):
+            self.log.info("Event mapping provided. Looking for event map ...")
+            if os.path.isfile(self.config["event_mapping"]):
+                with open(self.config["event_mapping"]) as f:
+                    self.event_to_file_map = yaml.full_load(f)
+                    self.log.info(f"Found {len(self.event_to_file_map)} events")
+                    do_discovery = False
+            else:
+                self.log.info(
+                    "Event mapping provided but not found. Will save event mapping after file discovery ..."
+                )
+
+        # Discover parquet files and build event mapping
         input_dir = self.config["input_dir"]
-        self.hdf5_files = self._discover_hdf5_files(input_dir)
-        self.event_to_file_map = self._build_event_file_mapping(self.hdf5_files)
+
+        if do_discovery:
+            self.files = self._discover_parquet_files(input_dir)
+            self.event_to_file_map = self._build_event_file_mapping(self.files)
 
         # Build raw events list from available event IDs
         all_event_ids = sorted(self.event_to_file_map.keys())
@@ -42,14 +65,29 @@ class ColliderMLReader(EventReader):
 
         # Split events into train/val/test
         if "data_split" in self.config:
-            assert isinstance(self.config["data_split"], list)
-            assert len(self.config["data_split"]) == 3
-            num_events = sum(self.config["data_split"])
+            data_split = self.config["data_split"]
+            assert isinstance(data_split, list)
+            assert len(data_split) == 3
+            # allow to provide data split as ratios of the total number of events
+            num_events = sum(data_split)
+            if all([((0 < split) & (split < 1)) for split in data_split]):
+                assert (
+                    sum(data_split) == 1
+                ), f"If ratios are given as data_split, they must sum to 1. Got {sum(data_split)}"
+                num_events = len(self.raw_events)
+                data_split = np.floor(
+                    np.array([(ratio * num_events) for ratio in data_split])
+                ).astype(np.int64)
+                num_events = np.sum(data_split)
+                self.log.info(
+                    f"Requested {data_split[0]} train events, {data_split[1]} val events, and {data_split[2]} test events. Totalling {num_events} events"
+                )
+
             if num_events > len(self.raw_events):
                 logging.warning(f"Requested {num_events} events but only {len(self.raw_events)} available")
                 num_events = len(self.raw_events)
             self.trainset, self.valset, self.testset = random_split(
-                self.raw_events[:num_events], self.config["data_split"]
+                self.raw_events[:num_events], data_split
             )
         else:
             # Default split 80/10/10
@@ -67,9 +105,51 @@ class ColliderMLReader(EventReader):
         if "module_columns" not in self.config:
             self.config["module_columns"] = []
 
+    def get_file_names(self, inputdir, filename_terms: Union[str, list] = None):
+        """
+        Takes a list of filename terms and searches for all files containing those terms AND a number. Returns the files and numbers.
+        For the list of numbers, search for each of the matching terms and files containing that number AND ONLY THAT NUMBER.
+        """
+        self.log.info("Getting input file names")
+        if isinstance(filename_terms, str):
+            filename_terms = [filename_terms]
+        elif filename_terms is None:
+            filename_terms = ["*"]
+
+        all_files_in_template = [
+            glob.glob(os.path.join(inputdir, f"*{template}*"))
+            for template in filename_terms
+        ]
+        all_files_in_template = list(chain.from_iterable(all_files_in_template))
+        all_event_ids = sorted(
+            list({re.findall("[0-9]+", file)[-1] for file in all_files_in_template})
+        )
+
+        self.log.debug("Loop on all events ids")
+        all_events = []
+        for event_id in all_event_ids:
+            event = {"event_id": event_id}
+            for term in filename_terms:
+                if template_file := [
+                    file
+                    for file in all_files_in_template
+                    if term in os.path.basename(file)
+                    and re.findall("[0-9]+", file)[-1] == event_id
+                ]:
+                    event[term] = template_file[0]
+                else:
+                    print(
+                        f"Could not find file for term {term} and event id {event_id}"
+                    )
+                    break
+            else:
+                all_events.append(event)
+
+        return all_events
+
     def _build_all_pyg(self, dataset_name):
         """
-        Build PyG graphs directly from HDF5 without CSVs.
+        Build PyG graphs directly from parquet without CSVs.
 
         This overrides the base implementation to iterate over event IDs and
         construct graphs one event at a time.
@@ -95,20 +175,26 @@ class ColliderMLReader(EventReader):
 
         max_workers = self.config.get("max_workers", 1)
         if max_workers != 1:
-            process_map(
-                partial(self._build_single_pyg_event_hdf5, output_dir=stage_dir),
-                events,
-                max_workers=max_workers,
-                chunksize=1,
-                desc=f"Building {dataset_name} graphs (HDF5)",
-            )
+            # process_map(
+            #     partial(self._build_single_pyg_event, output_dir=stage_dir),
+            #     events,
+            #     max_workers=max_workers,
+            #     chunksize=1,
+            #     desc=f"Building {dataset_name} graphs (parquet)",
+            # )
+            with get_context("spawn").Pool(max_workers) as pool:
+                pool.map(
+                    partial(self._build_single_pyg_event, output_dir=stage_dir),
+                    tqdm(events, desc=f"Building {dataset_name} graphs (parquet)"),
+                    chunksize=1,
+                )
         else:
-            for event in tqdm(events, desc=f"Building {dataset_name} graphs (HDF5)"):
-                self._build_single_pyg_event_hdf5(event, output_dir=stage_dir)
+            for event in tqdm(events, desc=f"Building {dataset_name} graphs (parquet)"):
+                self._build_single_pyg_event(event, output_dir=stage_dir)
 
-    def _build_single_pyg_event_hdf5(self, event, output_dir=None):
+    def _build_single_pyg_event(self, event, output_dir=None):
         """
-        Load a single event from HDF5 and construct a PyG graph.
+        Load a single event from parquet and construct a PyG graph.
 
         NOTE: Physics-specific feature selection/engineering should be added by the user.
         This scaffolding loads hits and particles, applies minimal transformations,
@@ -121,17 +207,21 @@ class ColliderMLReader(EventReader):
 
         graph_path = os.path.join(output_dir, f"{self.event_prefix}event{event_id}-graph.pyg")
         if os.path.exists(graph_path):
-            logging.info(f"Graph {event_id} already exists, skipping...")
-            return
+            if not self.config.get("overwrite"):
+                logging.info(f"Graph {event_id} already exists, skipping...")
+                return
+            else:
+                logging.info(f"Graph {event_id} already exists, overwriting...")
 
-        # Load per-event hits and particles from HDF5
+        # Load per-event hits and particles from files
         file_info = self.event_to_file_map.get(event_id)
         if file_info is None:
-            logging.warning(f"No HDF5 files mapped for event {event_id}")
+            logging.warning(f"No files mapped for event {event_id}")
             return
 
-        hits_df = self._read_hdf5_measurements(file_info["tracker_hits"], event_id)
-        particles_df = self._read_hdf5_particles(file_info["particles"], event_id)
+        # use parquet instead
+        hits_df = load_all_digihits_parquet(file_info["tracker_hits"], event_id)
+        particles_df = load_all_particles_parquet(file_info["particles"], event_id)
 
         if hits_df is None or len(hits_df) == 0:
             logging.warning(f"Empty hits for event {event_id}, skipping")
@@ -188,6 +278,12 @@ class ColliderMLReader(EventReader):
 
         # Add pt to particles
         particles_df["pt"] = np.sqrt(particles_df["px"] ** 2 + particles_df["py"] ** 2)
+        epsilon = 1e-4
+        particles_df["pt"] = np.where(
+            particles_df["pt"] > epsilon,
+            particles_df["pt"],
+            np.ones_like(particles_df["pt"]) * epsilon,
+        )
 
         # Add eta to particles
         particles_df["eta"] = np.arctanh(
@@ -199,82 +295,90 @@ class ColliderMLReader(EventReader):
 
         return particles_df
 
-    def _discover_hdf5_files(self, input_dir: str) -> Dict[str, List[str]]:
+    def _discover_parquet_files(self, input_dir: str) -> Dict[str, List[str]]:
         """
-        Discover HDF5 files in the input directory and subdirectories.
+        Discover parquet files in the input directory and subdirectories.
 
         Expected naming patterns:
-        - *.tracker_hits.events{start}-{end}.h5
-        - *.particles.events{start}-{end}.h5
+        - *.tracker_hits.events{start}-{end}.parquet
+        - *.particles.events{start}-{end}.parquet
 
         Returns:
             Dictionary with 'tracker_hits' and 'particles' keys containing file lists
         """
-        hdf5_files = {"tracker_hits": [], "particles": []}
+        files = {"tracker_hits": [], "particles": []}
 
         # Look for tracker hits files recursively
-        tracker_pattern = os.path.join(input_dir, "**", "*tracker_hits*.h5")
+        tracker_pattern = os.path.join(input_dir, "**", "*tracker_hits*.parquet")
         tracker_files = glob.glob(tracker_pattern, recursive=True)
-        hdf5_files["tracker_hits"] = sorted(tracker_files)
+        files["tracker_hits"] = sorted(tracker_files)
 
         # Look for particles files recursively
-        particles_pattern = os.path.join(input_dir, "**", "*particles*.h5")
+        particles_pattern = os.path.join(input_dir, "**", "*truth.particles*.parquet")
         particles_files = glob.glob(particles_pattern, recursive=True)
-        hdf5_files["particles"] = sorted(particles_files)
+        files["particles"] = sorted(particles_files)
 
-        logging.info(f"Found {len(tracker_files)} tracker hits files and {len(particles_files)} particles files")
+        logging.info(
+            f"Found {len(tracker_files)} tracker hits files and {len(particles_files)} particles files"
+        )
 
         if not tracker_files:
-            raise ValueError(f"No tracker hits HDF5 files found in {input_dir} or subdirectories")
+            raise ValueError(
+                f"No tracker hits parquet files found in {input_dir} or subdirectories"
+            )
         if not particles_files:
-            raise ValueError(f"No particles HDF5 files found in {input_dir} or subdirectories")
+            raise ValueError(
+                f"No particles parquet files found in {input_dir} or subdirectories"
+            )
 
-        return hdf5_files
+        return files
 
-    def _parse_event_range(self, filename: str) -> Tuple[int, int]:
+    def _parse_event_range(self, filename: str, extension="parquet") -> List[int]:
         """
         Parse event range from filename.
 
-        Expected format: *.events{start}-{end}.h5
+        Expected format: *.events{start}-{end}.parquet
 
         Args:
-            filename: HDF5 filename
+            filename: parquet filename
 
         Returns:
             Tuple of (start_event, end_event)
         """
-        match = re.search(r"events(\d+)-(\d+)\.h5", filename)
-        if match:
-            start_event = int(match.group(1))
-            end_event = int(match.group(2))
-            return start_event, end_event
-        else:
-            raise ValueError(f"Could not parse event range from filename: {filename}")
+        event_ids = (
+            pl.read_parquet(filename, columns=["event_id"])
+            .to_numpy()
+            .flatten()
+            .tolist()
+        )
+        return event_ids
 
-    def _build_event_file_mapping(self, hdf5_files: Dict[str, List[str]]) -> Dict[int, Dict[str, str]]:
+    def _build_event_file_mapping(
+        self, files: Dict[str, List[str]]
+    ) -> Dict[int, Dict[str, str]]:
         """
-        Build mapping from event ID to containing HDF5 files.
+        Build mapping from event ID to containing parquet files.
 
         Args:
-            hdf5_files: Dictionary of HDF5 file lists
+            files: Dictionary of parquet file lists
 
         Returns:
             Dictionary mapping event_id -> {'tracker_hits': filepath, 'particles': filepath}
         """
         event_map = {}
 
+        self.log.info("Building event map...")
+
         # Map tracker hits files
-        for tracker_file in hdf5_files["tracker_hits"]:
-            start_event, end_event = self._parse_event_range(tracker_file)
-            for event_id in range(start_event, end_event + 1):
+        for tracker_file in tqdm(files["tracker_hits"]):
+            for event_id in self._parse_event_range(tracker_file):
                 if event_id not in event_map:
                     event_map[event_id] = {}
                 event_map[event_id]["tracker_hits"] = tracker_file
 
         # Map particles files
-        for particles_file in hdf5_files["particles"]:
-            start_event, end_event = self._parse_event_range(particles_file)
-            for event_id in range(start_event, end_event + 1):
+        for particles_file in tqdm(files["particles"]):
+            for event_id in self._parse_event_range(particles_file):
                 if event_id not in event_map:
                     event_map[event_id] = {}
                 event_map[event_id]["particles"] = particles_file
@@ -284,106 +388,11 @@ class ColliderMLReader(EventReader):
             event_id: files for event_id, files in event_map.items() if "tracker_hits" in files and "particles" in files
         }
 
+        if self.config.get("event_mapping"):
+            os.makedirs(os.path.dirname(self.config["event_mapping"]), exist_ok=True)
+            with open(self.config["event_mapping"], "w") as f:
+                yaml.dump(complete_events, f)
+            self.log.info(f"Saved event mapping to {self.config['event_mapping']}")
+
         logging.info(f"Found {len(complete_events)} events with both tracker hits and particles data")
         return complete_events
-
-    def _build_single_csv(self, event, output_dir=None):
-        """
-        Read HDF5 data for a single event and convert to CSV format.
-        """
-        event_id = int(event["event_id"])
-
-        # Check if files already exist
-        particles_csv = os.path.join(output_dir, f"event{event_id:09d}-particles.csv")
-        truth_csv = os.path.join(output_dir, f"event{event_id:09d}-truth.csv")
-
-        if os.path.exists(particles_csv) and os.path.exists(truth_csv):
-            logging.info(f"Event {event_id} CSV files already exist, skipping...")
-            return
-
-        # Get HDF5 file paths for this event
-        file_info = self.event_to_file_map[event_id]
-        tracker_hits_file = file_info["tracker_hits"]
-        particles_file = file_info["particles"]
-
-        # Read measurements data from HDF5
-        measurements = self._read_hdf5_measurements(tracker_hits_file, event_id)
-        if measurements is None or len(measurements) == 0:
-            logging.warning(f"No measurements found for event {event_id}")
-            return
-
-        # Read particles data from HDF5
-        particles = self._read_hdf5_particles(particles_file, event_id)
-        if particles is None or len(particles) == 0:
-            logging.warning(f"No particles found for event {event_id}")
-            return
-
-        # Process measurements to truth format
-        truth = self._process_measurements_to_truth(measurements)
-
-        # Process particles to standard format
-        particles = self._process_particles_to_csv(particles)
-
-        # Add geometry/detector information if available
-        if self.detector is not None and "region_labels" in self.config:
-            truth = trackml_utils.add_region_labels(truth, self.config["region_labels"])
-
-        # Save to CSV
-        truth.to_csv(truth_csv, index=False)
-        particles.to_csv(particles_csv, index=False)
-
-        logging.debug(f"Saved event {event_id}: {len(truth)} hits, {len(particles)} particles")
-
-    def _read_hdf5_measurements(self, filepath: str, event_id: int) -> pd.DataFrame:
-        """
-        Read measurements data for a specific event from HDF5 file.
-
-        Args:
-            filepath: Path to HDF5 file containing tracker hits
-            event_id: Event ID to read
-
-        Returns:
-            DataFrame with measurements data
-        """
-        try:
-            with h5py.File(filepath, "r") as f:
-                event_group = f[f"events/event_{event_id}"]
-                measurements_data = event_group["measurements"][:]
-
-                # Convert structured array to DataFrame
-                measurements_df = pd.DataFrame(measurements_data)
-                return measurements_df
-
-        except KeyError:
-            logging.warning(f"Event {event_id} not found in {filepath}")
-            return None
-        except Exception as e:
-            logging.error(f"Error reading measurements for event {event_id} from {filepath}: {e}")
-            return None
-
-    def _read_hdf5_particles(self, filepath: str, event_id: int) -> pd.DataFrame:
-        """
-        Read particles data for a specific event from HDF5 file.
-
-        Args:
-            filepath: Path to HDF5 file containing particles
-            event_id: Event ID to read
-
-        Returns:
-            DataFrame with particles data
-        """
-        try:
-            with h5py.File(filepath, "r") as f:
-                event_group = f[f"events/event_{event_id}"]
-                particles_data = event_group["particles"][:]
-
-                # Convert structured array to DataFrame
-                particles_df = pd.DataFrame(particles_data)
-                return particles_df
-
-        except KeyError:
-            logging.warning(f"Event {event_id} not found in {filepath}")
-            return None
-        except Exception as e:
-            logging.error(f"Error reading particles for event {event_id} from {filepath}: {e}")
-            return None
