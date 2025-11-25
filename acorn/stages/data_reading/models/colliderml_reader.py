@@ -42,11 +42,13 @@ class ColliderMLReader(EventReader):
         do_discovery = True
         if self.config.get("event_mapping"):
             self.log.info("Event mapping provided. Looking for event map ...")
-            if os.path.isfile(self.config["event_mapping"]):
-                with open(self.config["event_mapping"]) as f:
-                    self.event_to_file_map = yaml.full_load(f)
-                    self.log.info(f"Found {len(self.event_to_file_map)} events")
-                    do_discovery = False
+            event_map_file = os.path.join(
+                self.config["stage_dir"], self.config["event_mapping"]
+            )
+            if os.path.isfile(event_map_file):
+                self.event_to_file_map = pd.read_csv(event_map_file)
+                self.log.info(f"Found {len(self.event_to_file_map)} events")
+                do_discovery = False
             else:
                 self.log.info(
                     "Event mapping provided but not found. Will save event mapping after file discovery ..."
@@ -60,11 +62,25 @@ class ColliderMLReader(EventReader):
             self.event_to_file_map = self._build_event_file_mapping(self.files)
 
         # Build raw events list from available event IDs
-        all_event_ids = sorted(self.event_to_file_map.keys())
-        self.raw_events = [{"event_id": str(event_id)} for event_id in all_event_ids]
+        all_event_ids = sorted(self.event_to_file_map["event_id"].values)
 
         # Split events into train/val/test
-        if "data_split" in self.config:
+        if self.config.get("use_data_split_file") and self.config.get(
+            "data_split_file"
+        ):
+            data_split_file = os.path.join(
+                self.config["stage_dir"], self.config["data_split_file"]
+            )
+            if not os.path.isfile(data_split_file):
+                raise FileNotFoundError(
+                    f"Requested to use data split file {data_split_file} but it is not found."
+                )
+            data_split_df = pd.read_csv(data_split_file)
+            self.trainset, self.valset, self.testset = [
+                data_split_df[data_split_df["dataset"] == ds]["event_id"].values
+                for ds in ["trainset", "valset", "testset"]
+            ]
+        elif "data_split" in self.config:
             data_split = self.config["data_split"]
             assert isinstance(data_split, list)
             assert len(data_split) == 3
@@ -74,7 +90,7 @@ class ColliderMLReader(EventReader):
                 assert (
                     sum(data_split) == 1
                 ), f"If ratios are given as data_split, they must sum to 1. Got {sum(data_split)}"
-                num_events = len(self.raw_events)
+                num_events = len(all_event_ids)
                 data_split = np.floor(
                     np.array([(ratio * num_events) for ratio in data_split])
                 ).astype(np.int64)
@@ -83,22 +99,39 @@ class ColliderMLReader(EventReader):
                     f"Requested {data_split[0]} train events, {data_split[1]} val events, and {data_split[2]} test events. Totalling {num_events} events"
                 )
 
-            if num_events > len(self.raw_events):
-                logging.warning(f"Requested {num_events} events but only {len(self.raw_events)} available")
-                num_events = len(self.raw_events)
+            if num_events > len(all_event_ids):
+                logging.warning(
+                    f"Requested {num_events} events but only {len(all_event_ids)} available"
+                )
+                num_events = len(all_event_ids)
             self.trainset, self.valset, self.testset = random_split(
-                self.raw_events[:num_events], data_split
+                all_event_ids[:num_events], data_split
             )
         else:
             # Default split 80/10/10
             self.trainset, self.valset, self.testset = random_split(
-                self.raw_events,
+                all_event_ids,
                 [
-                    int(len(self.raw_events) * 0.8),
-                    int(len(self.raw_events) * 0.1),
-                    len(self.raw_events) - int(len(self.raw_events) * 0.8) - int(len(self.raw_events) * 0.1),
+                    int(len(all_event_ids) * 0.8),
+                    int(len(all_event_ids) * 0.1),
+                    len(all_event_ids)
+                    - int(len(all_event_ids) * 0.8)
+                    - int(len(all_event_ids) * 0.1),
                 ],
             )
+
+        # create and save a map of event ids and dataset for reference
+        data_split = {
+            "event_id": list(self.trainset) + list(self.valset) + list(self.testset),
+            "dataset": ["trainset"] * len(self.trainset)
+            + ["valset"] * len(self.valset)
+            + ["testset"] * len(self.testset),
+        }
+
+        data_split = pd.DataFrame(data_split).sort_values(["event_id"])
+        data_split.to_csv(
+            os.path.join(self.config["stage_dir"], "dataset_split.csv"), index=False
+        )
 
         # Simplify truth-track construction: by default group only by particle id
         # (user can override with specific module columns in config)
@@ -171,28 +204,23 @@ class ColliderMLReader(EventReader):
             logging.warning(f"No dataset available for {dataset_name}")
             return
 
-        events = list(dataset)
+        # events = list(dataset)
 
         max_workers = self.config.get("max_workers", 1)
         if max_workers != 1:
-            # process_map(
-            #     partial(self._build_single_pyg_event, output_dir=stage_dir),
-            #     events,
-            #     max_workers=max_workers,
-            #     chunksize=1,
-            #     desc=f"Building {dataset_name} graphs (parquet)",
-            # )
             with get_context("spawn").Pool(max_workers) as pool:
                 pool.map(
                     partial(self._build_single_pyg_event, output_dir=stage_dir),
-                    tqdm(events, desc=f"Building {dataset_name} graphs (parquet)"),
+                    tqdm(dataset, desc=f"Building {dataset_name} graphs (parquet)"),
                     chunksize=1,
                 )
         else:
-            for event in tqdm(events, desc=f"Building {dataset_name} graphs (parquet)"):
+            for event in tqdm(
+                dataset, desc=f"Building {dataset_name} graphs (parquet)"
+            ):
                 self._build_single_pyg_event(event, output_dir=stage_dir)
 
-    def _build_single_pyg_event(self, event, output_dir=None):
+    def _build_single_pyg_event(self, event_id, output_dir=None):
         """
         Load a single event from parquet and construct a PyG graph.
 
@@ -203,10 +231,8 @@ class ColliderMLReader(EventReader):
         # Ensure separate CPU affinity for multiprocessing
         os.sched_setaffinity(0, range(1000))
 
-        event_id = int(event["event_id"]) if isinstance(event, dict) else int(event)
-
         graph_path = os.path.join(output_dir, f"{self.event_prefix}event{event_id}-graph.pyg")
-        if os.path.exists(graph_path):
+        if os.path.isfile(graph_path):
             if not self.config.get("overwrite"):
                 logging.info(f"Graph {event_id} already exists, skipping...")
                 return
@@ -214,14 +240,18 @@ class ColliderMLReader(EventReader):
                 logging.info(f"Graph {event_id} already exists, overwriting...")
 
         # Load per-event hits and particles from files
-        file_info = self.event_to_file_map.get(event_id)
+        file_info = self.event_to_file_map.query(f"event_id=={event_id}")
         if file_info is None:
             logging.warning(f"No files mapped for event {event_id}")
             return
 
         # use parquet instead
-        hits_df = load_all_digihits_parquet(file_info["tracker_hits"], event_id)
-        particles_df = load_all_particles_parquet(file_info["particles"], event_id)
+        hits_df = load_all_digihits_parquet(
+            file_info["tracker_hits"].values[0], event_id
+        )
+        particles_df = load_all_particles_parquet(
+            file_info["particles"].values[0], event_id
+        )
 
         if hits_df is None or len(hits_df) == 0:
             logging.warning(f"Empty hits for event {event_id}, skipping")
@@ -278,6 +308,8 @@ class ColliderMLReader(EventReader):
 
         # Add pt to particles
         particles_df["pt"] = np.sqrt(particles_df["px"] ** 2 + particles_df["py"] ** 2)
+
+        # in case pt is really small, can cause eta to blow up. Add a small component to pT to make it numerically non-zero
         epsilon = 1e-4
         particles_df["pt"] = np.where(
             particles_df["pt"] > epsilon,
@@ -353,9 +385,7 @@ class ColliderMLReader(EventReader):
         )
         return event_ids
 
-    def _build_event_file_mapping(
-        self, files: Dict[str, List[str]]
-    ) -> Dict[int, Dict[str, str]]:
+    def _build_event_file_mapping(self, files: Dict[str, List[str]]) -> pd.DataFrame:
         """
         Build mapping from event ID to containing parquet files.
 
@@ -388,11 +418,18 @@ class ColliderMLReader(EventReader):
             event_id: files for event_id, files in event_map.items() if "tracker_hits" in files and "particles" in files
         }
 
+        complete_events = [
+            {"event_id": key, **files} for key, files in complete_events.items()
+        ]
+
+        complete_events = pd.DataFrame(complete_events)
+
         if self.config.get("event_mapping"):
-            os.makedirs(os.path.dirname(self.config["event_mapping"]), exist_ok=True)
-            with open(self.config["event_mapping"], "w") as f:
-                yaml.dump(complete_events, f)
-            self.log.info(f"Saved event mapping to {self.config['event_mapping']}")
+            stage_dir = self.config["stage_dir"]
+            os.makedirs(stage_dir)
+            event_map_file = os.path.join(stage_dir, self.config["event_mapping"])
+            complete_events.to_csv(event_map_file, index=False)
+            self.log.info(f"Saved event mapping to {event_map_file}")
 
         logging.info(f"Found {len(complete_events)} events with both tracker hits and particles data")
         return complete_events

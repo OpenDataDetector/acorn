@@ -12,22 +12,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import glob
+import logging
 import os
+import re
+import warnings
+from functools import partial
+from itertools import combinations, product
+from typing import Union
 
 import numpy as np
 import pandas as pd
+import torch
 import yaml
-from typing import Union
-import glob
+from torch_geometric.data import Data
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
-from functools import partial
-import re
-from itertools import product, combinations
-from torch_geometric.data import Data
-import torch
-import warnings
-import logging
 
 from acorn.utils.loading_utils import (
     remove_variable_name_prefix_in_pyg,
@@ -322,6 +322,13 @@ class EventReader:
         assert (
             "hit_particle_id" in hits.columns and "particle_id" in particles.columns
         ), "Hits and particles must have a particle_id column!"
+
+        # require all hit_particle_id to be in particle_id, the particle id of those that aren't will be set to 0
+        # in ColliderML, it can happen that some particles in the hit record are not present in the particle record
+        # this leads to assertion error in the construction of true tracks, since hits with non-zero particle id are 
+        # used to build tracks
+        hits.loc[ ~ hits.hit_particle_id.isin(particles['particle_id']), "hit_particle_id"] = 0
+
         hits = hits.merge(
             particles[particle_features],
             left_on="hit_particle_id",
