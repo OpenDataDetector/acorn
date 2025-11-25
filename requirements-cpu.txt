@@ -19,4 +19,5 @@ MonkeyType
 wandb
 scikit-learn
 numba
+polars
 black==22.8.0
