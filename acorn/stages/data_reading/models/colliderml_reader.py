@@ -332,8 +332,8 @@ class ColliderMLReader(EventReader):
         Discover parquet files in the input directory and subdirectories.
 
         Expected naming patterns:
-        - *tracker_hits*/*{start}-{end}.parquet
-        - *particles*/*{start}-{end}.parquet
+        - *.tracker_hits.events{start}-{end}.parquet
+        - *.particles.events{start}-{end}.parquet
 
         Returns:
             Dictionary with 'tracker_hits' and 'particles' keys containing file lists
@@ -341,12 +341,12 @@ class ColliderMLReader(EventReader):
         files = {"tracker_hits": [], "particles": []}
 
         # Look for tracker hits files recursively
-        tracker_pattern = os.path.join(input_dir, "**", "*tracker_hits*", "**", "*.parquet")
+        tracker_pattern = os.path.join(input_dir, "**", "*tracker_hits*.parquet")
         tracker_files = glob.glob(tracker_pattern, recursive=True)
         files["tracker_hits"] = sorted(tracker_files)
 
         # Look for particles files recursively
-        particles_pattern = os.path.join(input_dir, "**", "*particles*", "**", "*.parquet")
+        particles_pattern = os.path.join(input_dir, "**", "*truth.particles*.parquet")
         particles_files = glob.glob(particles_pattern, recursive=True)
         files["particles"] = sorted(particles_files)
 
