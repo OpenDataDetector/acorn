@@ -1,8 +1,8 @@
 # CommonFramework configuration
 stage: data_reading
 model: ColliderMLReader
-input_dir: /global/cfs/cdirs/m4958/data/ColliderML/public/hard_scatter/ttbar/v1/parquet
-stage_dir: /pscratch/sd/p/pmtuan/ColliderML/GNNTracking/feature_store
+input_dir: /mnt/data2/data/collider_ml/CERN__ColliderML-Release-1/
+stage_dir: /mnt/data2/gfazzino/collider_ml
 max_workers: 1
 
 # can pass data split as ratios of the total number of events now, must sum to 1
@@ -10,7 +10,7 @@ data_split: [0.95, 0.025, 0.025]
 # save a copy of the event map for next time in stage_dir.
 # if a program runs a second time and use_data_split_file=true, it will look for this file in stage_dir
 event_mapping: event_map.csv
-use_data_split_file: true
+use_data_split_file: false
 data_split_file: dataset_split.csv
 
 # Feature Configurations
