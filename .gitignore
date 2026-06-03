@@ -21,4 +21,3 @@ run/
 **.ipynb_checkpoints**
 build/
 notebooks/
-experiments/
