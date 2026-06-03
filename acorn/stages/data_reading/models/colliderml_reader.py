@@ -65,22 +65,7 @@ class ColliderMLReader(EventReader):
         all_event_ids = sorted(self.event_to_file_map["event_id"].values)
 
         # Split events into train/val/test
-        if self.config.get("use_data_split_file") and self.config.get(
-            "data_split_file"
-        ):
-            data_split_file = os.path.join(
-                self.config["stage_dir"], self.config["data_split_file"]
-            )
-            if not os.path.isfile(data_split_file):
-                raise FileNotFoundError(
-                    f"Requested to use data split file {data_split_file} but it is not found."
-                )
-            data_split_df = pd.read_csv(data_split_file)
-            self.trainset, self.valset, self.testset = [
-                data_split_df[data_split_df["dataset"] == ds]["event_id"].values
-                for ds in ["trainset", "valset", "testset"]
-            ]
-        elif "data_split" in self.config:
+        if "data_split" in self.config:
             data_split = self.config["data_split"]
             assert isinstance(data_split, list)
             assert len(data_split) == 3

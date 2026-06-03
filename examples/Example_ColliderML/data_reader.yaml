@@ -1,6 +1,6 @@
 # CommonFramework configuration
 #
-# Expected input_dir layout (HuggingFace parquet download of ColliderML Release 1):
+# Expected input_dir layout:
 #
 #   <input_dir>/
 #   ├── ttbar_pu200_tracker_hits/
@@ -13,31 +13,39 @@
 #           └── ttbar_pu200_particles/
 #               ├── train-00000-of-01000.parquet
 #               └── ...
-#
-# Download with:
-#   huggingface-cli download CERN/ColliderML-Release-1 --repo-type dataset --local-dir <input_dir>
 
+# Pipeline stage name; selects the data-reading orchestration logic
 stage: data_reading
+# Reader class to instantiate for this stage
 model: ColliderMLReader
+# Root directory of the ColliderML dataset (Hugging Face layout, see directory tree above)
 input_dir: /path/to/CERN__ColliderML-Release-1
+# Output directory where processed .pyg event files are written
 stage_dir: /path/to/feature_store
+# Number of parallel worker processes for event processing
 max_workers: 1
 
-# can pass data split as ratios of the total number of events now, must sum to 1
+# Train / val / test fractions — must sum to 1.
+# The split is randomised via random_seed to ensure reproducibility.
 data_split: [0.95, 0.025, 0.025]
-# save a copy of the event map for next time in stage_dir.
-# if a program runs a second time and use_data_split_file=true, it will look for this file in stage_dir
-event_mapping: event_map.csv
-use_data_split_file: true
-data_split_file: dataset_split.csv
 
-# Feature Configurations
+# Save a copy of the event-id → parquet-file mapping to stage_dir after the first discovery scan.
+# On subsequent runs the reader loads this file instead of re-scanning all parquet shards.
+event_mapping: event_map.csv
+
+# Per-hit detector features to extract from the hits parquet and store in the .pyg file
+# Per-particle truth features to extract from the particles parquet and store in the .pyg file
 feature_sets:
     hit_features: [hit_id, hit_x, hit_y, hit_z, hit_r, hit_phi, hit_eta]
     track_features: [track_particle_id, track_particle_pt, track_particle_eta, track_particle_d0, track_particle_z0, track_particle_nhits, track_particle_pdg_id]
 
+# Hit columns used to identify which detector module a hit belongs to (used in module-map graph construction)
 module_columns: [hit_volume_id, hit_layer_id]
+# If false, skip events whose .pyg output file already exists
 overwrite: false
+# If true, keep the hit_*/track_* prefixes in the output Data object attribute names
 variable_with_prefix: True
+# Logging verbosity (DEBUG / INFO / WARNING / ERROR)
 log_level: INFO
+# Seed for random_split when assigning events to train/val/test — ensures the split is reproducible
 random_seed: 42

@@ -1,78 +1,15 @@
-# ColliderML Example
+# ColliderML Example — Data Reading
 
-## Setup
+This example covers the data reading stage, which converts raw ColliderML parquet files into PyTorch Geometric `.pyg` event files consumed by downstream pipeline stages.
 
-Assuming the CommonFramework repo requirements have been installed, the only other requirements are the data files. These are ColliderML events pulled from the ColliderML simulation. Define your data directory MY_DATA_DIR with
-```bash
-data_dir=MY_DATA_DIR
-```
+## Data
 
-**Getting the data: TODO**
+Download the ColliderML dataset (Hugging Face layout) and set `input_dir` in `data_reader.yaml` to its root. The expected directory structure is described at the top of that file.
 
-The location of this data, as well as all parameters controlling the GNN4ITk reconstruction chain, is specified in `yaml` config files. The data directory currently has a placeholder MY_DATA_DIR. Replace this with the actual data directory with
-```bash
-sed -i "s/MY_DATA_DIR/$data_dir/g" *.yaml
-```
+## Usage
 
-## Running the Example
-
-The following commands will run the Example 1 pipeline. In general, they follow the pattern
-```
-train --> infer --> eval
-``` 
-where `train` is used to train a model, `infer` is used to apply the model to data, and `eval` is used to evaluate the performance of the model. If a model has already been trained (in the case of the Module Map in Example 1), we do not need to train it, only provide the model to the `infer` step.
-
-**1.** First, we build our input data from the raw Athena events:
 ```bash
 acorn infer data_reader.yaml
 ```
 
-**2.** We start the graph construction by training the Metric Learning stage:
-```bash
-acorn train metric_learning_train.yaml
-``` 
-
-**3.** Then, we build graphs using the Metric Learning in inference:
-```bash
-acorn infer metric_learning_infer.yaml
-```
-
-**3a.** (Optional) We can examine the performance of the Metric Learning, by printing some efficiency plots:
-```bash
-acorn eval metric_learning_eval.yaml
-```
-
-**Optional**
-----
-If the graphs constructed from the metric learning stage are too large (they might be if, for instance, you are training on full events and the metric learning hasn't quite converged, or if you have a GPU with less than 10Gb memory), one can then apply a `Filter` to reduce the number of edges in the graph. This is done by training a `Filter` model.
-
-**4.** 
-```bash
-acorn train gfilter_train.yaml
-```
-
-**5.** Then, we apply the `Filter` in inference:
-```bash
-acorn infer gfilter_infer.yaml
-```
----
-
-**6.** Then, we train the GNN (NOTE: if you trained the filter, then you should point the input directory to the filter stage directory, and comment out the "input_cut" configuration in the GNN training config file):
-```bash
-acorn train gnn_train.yaml
-```
-
-**7.** Once the GNN is trained (should take around half an hour), we apply the GNN in inference to produce a dataset of scored graphs:
-```bash
-acorn infer gnn_infer.yaml
-```
-
-**8.** Finally, we produce track candidates from the scored graphs:
-```bash
-acorn infer track_building_infer.yaml
-```
-
-**9.** And plot the performance
-```bash
-acorn eval track_building_eval.yaml
-```
+Processed events are written to `stage_dir` as defined in the config, split into `trainset/`, `valset/`, and `testset/` subdirectories. A `dataset_split.csv` summary of the train/val/test assignment is saved alongside them.
