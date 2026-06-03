@@ -1,8 +1,26 @@
 # CommonFramework configuration
+#
+# Expected input_dir layout (HuggingFace parquet download of ColliderML Release 1):
+#
+#   <input_dir>/
+#   ├── ttbar_pu200_tracker_hits/
+#   │   └── data/
+#   │       └── ttbar_pu200_tracker_hits/
+#   │           ├── train-00000-of-01000.parquet
+#   │           └── ...
+#   └── ttbar_pu200_particles/
+#       └── data/
+#           └── ttbar_pu200_particles/
+#               ├── train-00000-of-01000.parquet
+#               └── ...
+#
+# Download with:
+#   huggingface-cli download CERN/ColliderML-Release-1 --repo-type dataset --local-dir <input_dir>
+
 stage: data_reading
 model: ColliderMLReader
-input_dir: /global/cfs/cdirs/m4958/data/ColliderML/public/hard_scatter/ttbar/v1/parquet
-stage_dir: /pscratch/sd/p/pmtuan/ColliderML/GNNTracking/feature_store
+input_dir: /path/to/CERN__ColliderML-Release-1
+stage_dir: /path/to/feature_store
 max_workers: 1
 
 # can pass data split as ratios of the total number of events now, must sum to 1

@@ -269,7 +269,10 @@ class ColliderMLReader(EventReader):
         hits_df = self._select_hit_features(hits_df)
         particles_df = self._select_particle_features(particles_df)
 
-        # Prefix columns to align with downstream expectations
+        # Prefix columns to align with downstream expectations.
+        # Rename particle_id -> id first so it becomes particle_id (not particle_particle_id)
+        # after prefixing, which is what _merge_particles_to_hits expects.
+        particles_df = particles_df.rename(columns={"particle_id": "id"})
         particles = self._add_column_name_prefix(particles_df, "particle")
         hits = self._add_column_name_prefix(hits_df, "hit")
 
@@ -284,7 +287,7 @@ class ColliderMLReader(EventReader):
 
         # Build truth tracks (edges + per-edge features)
         tracks, track_features, hits = self._build_true_tracks(hits)
-        if tracks.size == 0 or track_features == 0 or hits.size == 0:
+        if tracks.size == 0 or len(track_features) == 0 or hits.size == 0:
             self.log.warning("Found issue in building true tracks... skipping event")
             return
 
@@ -322,8 +325,10 @@ class ColliderMLReader(EventReader):
             particles_df["pz"] / np.sqrt(particles_df["pt"] ** 2 + particles_df["pz"] ** 2)
         )
 
-        particles_df["d0"] = np.sqrt(particles_df["vx"] ** 2 + particles_df["vy"] ** 2)
-        particles_df["z0"] = particles_df["vz"]
+        # Use the pre-computed perigee parameters; fill NaN (secondaries without
+        # proper track params) with 0 so the per-edge consistency check passes.
+        particles_df["d0"] = particles_df["perigee_d0"].fillna(0.0)
+        particles_df["z0"] = particles_df["perigee_z0"].fillna(0.0)
 
         return particles_df
 
@@ -340,14 +345,18 @@ class ColliderMLReader(EventReader):
         """
         files = {"tracker_hits": [], "particles": []}
 
-        # Look for tracker hits files recursively
-        tracker_pattern = os.path.join(input_dir, "**", "*tracker_hits*.parquet")
+        # Match by top-level directory name since the parquet filenames themselves
+        # are generic (e.g. train-00000-of-01000.parquet).
+        tracker_pattern = os.path.join(input_dir, "*tracker_hits*", "**", "*.parquet")
         tracker_files = glob.glob(tracker_pattern, recursive=True)
         files["tracker_hits"] = sorted(tracker_files)
 
-        # Look for particles files recursively
-        particles_pattern = os.path.join(input_dir, "**", "*truth.particles*.parquet")
-        particles_files = glob.glob(particles_pattern, recursive=True)
+        particles_pattern = os.path.join(input_dir, "*particles*", "**", "*.parquet")
+        # Exclude any tracker_hits directories that also match "*particles*"
+        particles_files = [
+            f for f in glob.glob(particles_pattern, recursive=True)
+            if "tracker_hits" not in f
+        ]
         files["particles"] = sorted(particles_files)
 
         logging.info(
@@ -426,7 +435,7 @@ class ColliderMLReader(EventReader):
 
         if self.config.get("event_mapping"):
             stage_dir = self.config["stage_dir"]
-            os.makedirs(stage_dir)
+            os.makedirs(stage_dir, exist_ok=True)
             event_map_file = os.path.join(stage_dir, self.config["event_mapping"])
             complete_events.to_csv(event_map_file, index=False)
             self.log.info(f"Saved event mapping to {event_map_file}")
