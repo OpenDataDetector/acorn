@@ -284,9 +284,30 @@ class ColliderMLReader(EventReader):
         self._save_pyg_data(graph, output_dir, event_id)
 
     def _select_hit_features(self, hits_df: pd.DataFrame) -> pd.DataFrame:
-        """
-        Select hit features from the hits dataframe.
-        """
+        # unsigned int columns cannot be serialized by torch.save — cast to int32
+        for col in hits_df.select_dtypes(include=["uint8", "uint16", "uint32"]).columns:
+            hits_df[col] = hits_df[col].astype("int32")
+
+        # Map ColliderML detector code (0-8) to hardware type, barrel/endcap, and region.
+        # Detector codes: Pixel=0,1,2 | Short strip=3,4,5 | Long strip=6,7,8
+        # Barrel: 1, 4, 7 | Endcap: 0, 2, 3, 5, 6, 8
+        # Short strips are merged into PIXEL (no stereo modules)
+        # ColliderML does not distinguish ±z endcaps, so both sides map to barrel_endcap=2.
+        # Region integers follow the TrackML/Athena convention:
+        #   1=pixel endcap, 2=strip endcap, 3=pixel barrel, 4=strip barrel
+        hits_df["hardware"] = "PIXEL"  # pixel + short strip
+        hits_df.loc[hits_df["detector"].isin([6, 7, 8]), "hardware"] = "STRIP"  # long strip only
+
+        hits_df["barrel_endcap"] = 0  # 0 = barrel
+        hits_df.loc[hits_df["detector"].isin([0, 2, 3, 5, 6, 8]), "barrel_endcap"] = 2
+
+        hw, be = hits_df["hardware"], hits_df["barrel_endcap"]
+        hits_df["region"] = 0
+        hits_df.loc[(hw == "PIXEL") & (be != 0), "region"] = 1
+        hits_df.loc[(hw == "STRIP") & (be != 0), "region"] = 2
+        hits_df.loc[(hw == "PIXEL") & (be == 0), "region"] = 3
+        hits_df.loc[(hw == "STRIP") & (be == 0), "region"] = 4
+
         return hits_df
 
     def _select_particle_features(self, particles_df: pd.DataFrame) -> pd.DataFrame:

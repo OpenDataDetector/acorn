@@ -36,7 +36,7 @@ event_mapping: event_map.csv
 # Per-hit detector features to extract from the hits parquet and store in the .pyg file
 # Per-particle truth features to extract from the particles parquet and store in the .pyg file
 feature_sets:
-    hit_features: [hit_id, hit_x, hit_y, hit_z, hit_r, hit_phi, hit_eta]
+    hit_features: [hit_id, hit_x, hit_y, hit_z, hit_r, hit_phi, hit_eta, hit_detector, hit_volume_id, hit_layer_id]
     track_features: [track_particle_id, track_particle_pt, track_particle_eta, track_particle_d0, track_particle_z0, track_particle_nhits, track_particle_pdg_id]
 
 # Hit columns used to identify which detector module a hit belongs to (used in module-map graph construction)
