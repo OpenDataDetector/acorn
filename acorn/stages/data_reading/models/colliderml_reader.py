@@ -16,7 +16,7 @@ from torch.utils.data import random_split
 from tqdm import tqdm
 
 from ..data_reading_stage import EventReader
-from .colliderml_utils import load_all_digihits_parquet, load_all_particles_parquet
+from .colliderml_utils import load_explode_parquet
 
 
 class ColliderMLReader(EventReader):
@@ -275,12 +275,8 @@ class ColliderMLReader(EventReader):
             logging.warning(f"No files mapped for event {event_id}")
             return
 
-        hits_df = load_all_digihits_parquet(
-            file_info["tracker_hits"].values[0], event_id
-        )
-        particles_df = load_all_particles_parquet(
-            file_info["particles"].values[0], event_id
-        )
+        hits_df = load_explode_parquet(file_info["tracker_hits"].values[0], event_id)
+        particles_df = load_explode_parquet(file_info["particles"].values[0], event_id)
 
         if hits_df is None or len(hits_df) == 0:
             logging.warning(f"Empty hits for event {event_id}, skipping")
