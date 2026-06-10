@@ -52,15 +52,36 @@ class ColliderMLReader(EventReader):
                     "Event mapping provided but not found. Will save event mapping after file discovery ..."
                 )
 
-        # Discover parquet files and build event mapping
-        input_dir = self.config["input_dir"]
+        # Explicit directories are required
+        hits_dir = self.config["tracker_hits_dir"]
+        particles_dir = self.config["particles_dir"]
+
+        tracker_pattern = os.path.join(hits_dir, "**", "*.parquet")
+        tracker_files = sorted(glob.glob(tracker_pattern, recursive=True))
+        particles_pattern = os.path.join(particles_dir, "**", "*.parquet")
+        particles_files = sorted(
+            f
+            for f in glob.glob(particles_pattern, recursive=True)
+            if "tracker_hits" not in f
+        )
+
+        self.files = {
+            "tracker_hits": sorted(tracker_files),
+            "particles": sorted(particles_files),
+        }
 
         if do_discovery:
-            self.files = self._discover_parquet_files(input_dir)
             self.event_to_file_map = self._build_event_file_mapping(self.files)
 
         # Build raw events list from available event IDs
         all_event_ids = sorted(self.event_to_file_map["event_id"].values)
+
+        # max_events caps the pool before splitting
+        if "max_events" in self.config:
+            all_event_ids = all_event_ids[: self.config["max_events"]]
+            self.log.info(
+                f"max_events={self.config['max_events']}: using {len(all_event_ids)} events"
+            )
 
         # Split events into train/val/test
         if "data_split" in self.config:
@@ -103,23 +124,49 @@ class ColliderMLReader(EventReader):
                 ],
             )
 
-        # create and save a map of event ids and dataset for reference
-        data_split = {
-            "event_id": list(self.trainset) + list(self.valset) + list(self.testset),
-            "dataset": ["trainset"] * len(self.trainset)
-            + ["valset"] * len(self.valset)
-            + ["testset"] * len(self.testset),
-        }
-
-        data_split = pd.DataFrame(data_split).sort_values(["event_id"])
-        data_split.to_csv(
-            os.path.join(self.config["stage_dir"], "dataset_split.csv"), index=False
+        split_df = (
+            pd.DataFrame(
+                {
+                    "event_id": list(self.trainset)
+                    + list(self.valset)
+                    + list(self.testset),
+                    "dataset": (
+                        ["trainset"] * len(self.trainset)
+                        + ["valset"] * len(self.valset)
+                        + ["testset"] * len(self.testset)
+                    ),
+                }
+            )
+            .sort_values("event_id")
+            .reset_index(drop=True)
         )
 
-        # Simplify truth-track construction: by default group only by particle id
-        # (user can override with specific module columns in config)
+        split_csv = os.path.join(self.config["stage_dir"], "dataset_split.csv")
+        if os.path.isfile(split_csv):
+            prev_split_df = (
+                pd.read_csv(split_csv).sort_values("event_id").reset_index(drop=True)
+            )
+            if not split_df.equals(prev_split_df):
+                raise RuntimeError(
+                    f"Split has changed from the previous run. "
+                    f"Delete {self.config['stage_dir']}/trainset, valset, and testset "
+                    f"(and {split_csv}) before re-running with a different split."
+                )
+
+        split_df.to_csv(split_csv, index=False)
+
         if "module_columns" not in self.config:
             self.config["module_columns"] = []
+
+        # When use_true_positions is set, guarantee hit_x/y/z are stored
+        if self.config.get("use_true_positions"):
+            hit_features = self.config["feature_sets"]["hit_features"]
+            for coord in ["hit_x", "hit_y", "hit_z"]:
+                if coord not in hit_features:
+                    hit_features.append(coord)
+            self.log.info(
+                "use_true_positions=True: hit_x/y/z will be populated from true_x/y/z"
+            )
 
     def get_file_names(self, inputdir, filename_terms: Union[str, list] = None):
         """
@@ -187,8 +234,6 @@ class ColliderMLReader(EventReader):
             logging.warning(f"No dataset available for {dataset_name}")
             return
 
-        # events = list(dataset)
-
         max_workers = self.config.get("max_workers", 1)
         if max_workers != 1:
             with get_context("spawn").Pool(max_workers) as pool:
@@ -247,6 +292,20 @@ class ColliderMLReader(EventReader):
         hits_df = hits_df.copy()
         if "hit_id" not in hits_df.columns:
             hits_df["hit_id"] = np.arange(len(hits_df), dtype=np.int64)
+
+        # Use MC-truth positions instead of digitised ones when requested.
+        if self.config.get("use_true_positions"):
+            hits_df["x"] = hits_df["true_x"]
+            hits_df["y"] = hits_df["true_y"]
+            hits_df["z"] = hits_df["true_z"]
+
+        particles_df = particles_df[
+            particles_df["particle_id"].isin(hits_df["particle_id"])
+        ].copy()
+
+        if len(particles_df) == 0:
+            logging.warning(f"No particles with hits for event {event_id}, skipping")
+            return
 
         hits_df = self._select_hit_features(hits_df)
         particles_df = self._select_particle_features(particles_df)
