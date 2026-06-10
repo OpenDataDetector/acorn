@@ -12,22 +12,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import glob
-import logging
 import os
-import re
-import warnings
-from functools import partial
-from itertools import combinations, product
-from typing import Union
 
 import numpy as np
 import pandas as pd
-import torch
 import yaml
-from torch_geometric.data import Data
+from typing import Union
+import glob
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
+from functools import partial
+import re
+from itertools import product, combinations
+from torch_geometric.data import Data
+import torch
+import warnings
+import logging
 
 from acorn.utils.loading_utils import (
     remove_variable_name_prefix_in_pyg,
@@ -209,9 +209,22 @@ class EventReader:
             return
 
         particles = pd.read_csv(event["particles"])
+        particles = self._add_column_name_prefix(particles, "particle")
         hits = pd.read_csv(event["truth"])
+        hits = self._add_column_name_prefix(hits, "hit")
+        hits, particles = self._merge_particles_to_hits(hits, particles)
+        hits = self._add_handengineered_features(hits)
+        hits = self._clean_noise_duplicates(hits)
+        tracks, track_features, hits = self._build_true_tracks(hits)
+        if tracks.size == 0 or track_features == 0 or hits.size == 0:
+            self.log.warning(
+                f"Found issue in building true tracks... skipping event {event_id}"
+            )
+            return
 
-        self._build_single_pyg_from_df(particles, hits, event_id, output_dir)
+        hits, particles, tracks = self._custom_processing(hits, particles, tracks)
+        graph = self._build_graph(hits, tracks, track_features, event_id)
+        self._save_pyg_data(graph, output_dir, event_id)
 
     def _build_all_pyg(self, dataset_name):
         stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
@@ -389,15 +402,6 @@ class EventReader:
         assert (
             "hit_particle_id" in hits.columns and "particle_id" in particles.columns
         ), "Hits and particles must have a particle_id column!"
-
-        # require all hit_particle_id to be in particle_id, the particle id of those that aren't will be set to 0
-        # in ColliderML, it can happen that some particles in the hit record are not present in the particle record
-        # this leads to assertion error in the construction of true tracks, since hits with non-zero particle id are
-        # used to build tracks
-        hits.loc[
-            ~hits.hit_particle_id.isin(particles["particle_id"]), "hit_particle_id"
-        ] = 0
-
         hits = hits.merge(
             particles[particle_features],
             left_on="hit_particle_id",
@@ -504,17 +508,16 @@ class EventReader:
                         )
 
         # Apply pixel region adjustments if applicable
-        if "hit_hardware" in hits.columns:
-            pixel_regions_idx = self.get_pixel_regions_index(hits)
-            for feature in ["r", "phi", "eta"]:
-                for i in [1, 2]:
-                    if (
-                        f"hit_cluster_{feature}_{i}" in hits.columns
-                        and feature in hits.columns
-                    ):
-                        hits.loc[
-                            pixel_regions_idx, f"hit_cluster_{feature}_{i}"
-                        ] = hits.loc[pixel_regions_idx, feature]
+        pixel_regions_idx = self.get_pixel_regions_index(hits)
+        for feature in ["r", "phi", "eta"]:
+            for i in [1, 2]:
+                if (
+                    f"hit_cluster_{feature}_{i}" in hits.columns
+                    and feature in hits.columns
+                ):
+                    hits.loc[
+                        pixel_regions_idx, f"hit_cluster_{feature}_{i}"
+                    ] = hits.loc[pixel_regions_idx, feature]
 
         return hits
 
@@ -547,10 +550,6 @@ class EventReader:
 
         signal = hits[(hits.hit_particle_id != 0)]
         signal = signal.sort_values("R").reset_index(drop=False)
-
-        # Sort by increasing time
-        # signal = hits[(hits.hit_particle_id != 0)]
-        # signal = signal.sort_values("hit_time").reset_index(drop=False)
 
         # Group by particle ID
         if "module_columns" not in self.config or self.config["module_columns"] is None:
