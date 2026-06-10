@@ -148,6 +148,53 @@ class EventReader:
         for dataset_name in ["trainset", "valset", "testset"]:
             self._build_all_pyg(dataset_name)
 
+    def _build_single_pyg_from_df(
+        self,
+        particles: pd.DataFrame,
+        hits: pd.DataFrame,
+        event_id: Union[int, str],
+        output_dir: str = None,
+    ) -> bool:
+        """
+        Build a single PyG graph from pandas DataFrames for particles and hits.
+
+        This is a convenience method that can be called directly or via the
+        event reader infrastructure. Returns True if graph was built successfully,
+        False if the event should be skipped.
+
+        Args:
+            particles: DataFrame with particle information (e.g., particle_id, vx, vy, vz)
+            hits: DataFrame with hit information (e.g., hit_id, x, y, z, particle_id)
+            event_id: Event identifier
+            output_dir: Directory to save the PyG file (optional)
+
+        Returns:
+            True if graph was saved successfully, False if skipped
+        """
+        particles = particles.copy()
+        if "particle_id" in particles.columns:
+            particles = particles.rename(columns={"particle_id": "id"})
+        particles = self._add_column_name_prefix(particles, "particle")
+        hits = self._add_column_name_prefix(hits, "hit")
+        hits, particles = self._merge_particles_to_hits(hits, particles)
+        hits = self._add_handengineered_features(hits)
+        hits = self._clean_noise_duplicates(hits)
+        tracks, track_features, hits = self._build_true_tracks(hits)
+
+        if tracks.size == 0 or len(track_features) == 0 or hits.size == 0:
+            self.log.warning(
+                f"Found issue in building true tracks... skipping event {event_id}"
+            )
+            return False
+
+        hits, particles, tracks = self._custom_processing(hits, particles, tracks)
+        graph = self._build_graph(hits, tracks, track_features, event_id)
+
+        if output_dir is not None:
+            self._save_pyg_data(graph, output_dir, event_id)
+
+        return True
+
     def _build_single_pyg_event(self, event, output_dir=None):
         # Trick to make all workers are using separate CPUs
         # https://stackoverflow.com/questions/15639779/why-does-multiprocessing-use-only-a-single-core-after-i-import-numpy
@@ -162,22 +209,9 @@ class EventReader:
             return
 
         particles = pd.read_csv(event["particles"])
-        particles = self._add_column_name_prefix(particles, "particle")
         hits = pd.read_csv(event["truth"])
-        hits = self._add_column_name_prefix(hits, "hit")
-        hits, particles = self._merge_particles_to_hits(hits, particles)
-        hits = self._add_handengineered_features(hits)
-        hits = self._clean_noise_duplicates(hits)
-        tracks, track_features, hits = self._build_true_tracks(hits)
-        if tracks.size == 0 or track_features == 0 or hits.size == 0:
-            self.log.warning(
-                f"Found issue in building true tracks... skipping event {event_id}"
-            )
-            return
 
-        hits, particles, tracks = self._custom_processing(hits, particles, tracks)
-        graph = self._build_graph(hits, tracks, track_features, event_id)
-        self._save_pyg_data(graph, output_dir, event_id)
+        self._build_single_pyg_from_df(particles, hits, event_id, output_dir)
 
     def _build_all_pyg(self, dataset_name):
         stage_dir = os.path.join(self.config["stage_dir"], dataset_name)

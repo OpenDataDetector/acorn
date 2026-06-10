@@ -6,16 +6,14 @@ import re
 from functools import partial
 from itertools import chain
 from multiprocessing import get_context
-from typing import Dict, List, Tuple, Union
+from typing import Dict, List, Union
 
 import numpy as np
 import pandas as pd
 import polars as pl
 import torch
-import yaml
 from torch.utils.data import random_split
 from tqdm import tqdm
-from tqdm.contrib.concurrent import process_map
 
 from ..data_reading_stage import EventReader
 from .colliderml_utils import load_all_digihits_parquet, load_all_particles_parquet
@@ -216,7 +214,9 @@ class ColliderMLReader(EventReader):
         # Ensure separate CPU affinity for multiprocessing
         os.sched_setaffinity(0, range(1000))
 
-        graph_path = os.path.join(output_dir, f"{self.event_prefix}event{event_id}-graph.pyg")
+        graph_path = os.path.join(
+            output_dir, f"{self.event_prefix}event{event_id}-graph.pyg"
+        )
         if os.path.isfile(graph_path):
             if not self.config.get("overwrite"):
                 logging.info(f"Graph {event_id} already exists, skipping...")
@@ -230,7 +230,6 @@ class ColliderMLReader(EventReader):
             logging.warning(f"No files mapped for event {event_id}")
             return
 
-        # use parquet instead
         hits_df = load_all_digihits_parquet(
             file_info["tracker_hits"].values[0], event_id
         )
@@ -245,43 +244,19 @@ class ColliderMLReader(EventReader):
             logging.warning(f"Empty particles for event {event_id}, skipping")
             return
 
-        # Minimal normalization for hits: ensure a sequential hit_id exists
         hits_df = hits_df.copy()
         if "hit_id" not in hits_df.columns:
             hits_df["hit_id"] = np.arange(len(hits_df), dtype=np.int64)
 
-        # User-defined feature selection hook
         hits_df = self._select_hit_features(hits_df)
         particles_df = self._select_particle_features(particles_df)
 
-        # Prefix columns to align with downstream expectations.
-        # Rename particle_id -> id first so it becomes particle_id (not particle_particle_id)
-        # after prefixing, which is what _merge_particles_to_hits expects.
-        particles_df = particles_df.rename(columns={"particle_id": "id"})
-        particles = self._add_column_name_prefix(particles_df, "particle")
-        hits = self._add_column_name_prefix(hits_df, "hit")
-
-        # Merge particles into hits (adds particle-based features to hits)
-        hits, particles = self._merge_particles_to_hits(hits, particles)
-
-        # Add hand-engineered features as configured (r, phi, eta, clusters, ...)
-        hits = self._add_handengineered_features(hits)
-
-        # Clean duplicates/noise according to base policy
-        hits = self._clean_noise_duplicates(hits)
-
-        # Build truth tracks (edges + per-edge features)
-        tracks, track_features, hits = self._build_true_tracks(hits)
-        if tracks.size == 0 or len(track_features) == 0 or hits.size == 0:
+        success = self._build_single_pyg_from_df(
+            particles_df, hits_df, event_id, output_dir
+        )
+        if not success:
             self.log.warning("Found issue in building true tracks... skipping event")
             return
-
-        # Custom processing hook (user can override in config/subclass)
-        hits, particles, tracks = self._custom_processing(hits, particles, tracks)
-
-        # Assemble PyG graph and save
-        graph = self._build_graph(hits, tracks, track_features, event_id)
-        self._save_pyg_data(graph, output_dir, event_id)
 
     def _select_hit_features(self, hits_df: pd.DataFrame) -> pd.DataFrame:
         # unsigned int columns cannot be serialized by torch.save — cast to int32
@@ -296,7 +271,9 @@ class ColliderMLReader(EventReader):
         # Region integers follow the TrackML/Athena convention:
         #   1=pixel endcap, 2=strip endcap, 3=pixel barrel, 4=strip barrel
         hits_df["hardware"] = "PIXEL"  # pixel + short strip
-        hits_df.loc[hits_df["detector"].isin([6, 7, 8]), "hardware"] = "STRIP"  # long strip only
+        hits_df.loc[
+            hits_df["detector"].isin([6, 7, 8]), "hardware"
+        ] = "STRIP"  # long strip only
 
         hits_df["barrel_endcap"] = 0  # 0 = barrel
         hits_df.loc[hits_df["detector"].isin([0, 2, 3, 5, 6, 8]), "barrel_endcap"] = 2
@@ -328,7 +305,8 @@ class ColliderMLReader(EventReader):
 
         # Add eta to particles
         particles_df["eta"] = np.arctanh(
-            particles_df["pz"] / np.sqrt(particles_df["pt"] ** 2 + particles_df["pz"] ** 2)
+            particles_df["pz"]
+            / np.sqrt(particles_df["pt"] ** 2 + particles_df["pz"] ** 2)
         )
 
         # Use the pre-computed perigee parameters; fill NaN (secondaries without
@@ -360,7 +338,8 @@ class ColliderMLReader(EventReader):
         particles_pattern = os.path.join(input_dir, "*particles*", "**", "*.parquet")
         # Exclude any tracker_hits directories that also match "*particles*"
         particles_files = [
-            f for f in glob.glob(particles_pattern, recursive=True)
+            f
+            for f in glob.glob(particles_pattern, recursive=True)
             if "tracker_hits" not in f
         ]
         files["particles"] = sorted(particles_files)
@@ -430,7 +409,9 @@ class ColliderMLReader(EventReader):
 
         # Filter to events that have both tracker hits and particles
         complete_events = {
-            event_id: files for event_id, files in event_map.items() if "tracker_hits" in files and "particles" in files
+            event_id: files
+            for event_id, files in event_map.items()
+            if "tracker_hits" in files and "particles" in files
         }
 
         complete_events = [
@@ -446,5 +427,7 @@ class ColliderMLReader(EventReader):
             complete_events.to_csv(event_map_file, index=False)
             self.log.info(f"Saved event mapping to {event_map_file}")
 
-        logging.info(f"Found {len(complete_events)} events with both tracker hits and particles data")
+        logging.info(
+            f"Found {len(complete_events)} events with both tracker hits and particles data"
+        )
         return complete_events
