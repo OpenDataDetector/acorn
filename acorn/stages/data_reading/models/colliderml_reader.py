@@ -16,7 +16,12 @@ from torch.utils.data import random_split
 from tqdm import tqdm
 
 from ..data_reading_stage import EventReader
-from .colliderml_utils import load_explode_parquet
+from .colliderml_utils import (
+    load_explode_parquet,
+    validate_file_schema,
+    get_tracker_hits_schema,
+    get_particles_schema,
+)
 
 
 class ColliderMLReader(EventReader):
@@ -274,6 +279,12 @@ class ColliderMLReader(EventReader):
         if file_info is None:
             logging.warning(f"No files mapped for event {event_id}")
             return
+
+        tracker_hits_schema = get_tracker_hits_schema()
+        particles_schema = get_particles_schema()
+
+        validate_file_schema(file_info["tracker_hits"].values[0], tracker_hits_schema)
+        validate_file_schema(file_info["particles"].values[0], particles_schema)
 
         hits_df = load_explode_parquet(file_info["tracker_hits"].values[0], event_id)
         particles_df = load_explode_parquet(file_info["particles"].values[0], event_id)
