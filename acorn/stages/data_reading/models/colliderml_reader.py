@@ -31,6 +31,8 @@ class ColliderMLReader(EventReader):
         Initialize ColliderMLReader for parquet files containing tracker hits and particles data.
         """
 
+        os.makedirs(self.config["stage_dir"], exist_ok=True)
+
         # Set random seed if provided in config
         if "random_seed" in self.config:
             seed = self.config["random_seed"]
