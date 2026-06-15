@@ -190,8 +190,7 @@ class EventReader:
         hits, particles, tracks = self._custom_processing(hits, particles, tracks)
         graph = self._build_graph(hits, tracks, track_features, event_id)
 
-        if output_dir is not None:
-            self._save_pyg_data(graph, output_dir, event_id)
+        self._save_pyg_data(graph, output_dir, event_id)
 
         return True
 
@@ -209,22 +208,8 @@ class EventReader:
             return
 
         particles = pd.read_csv(event["particles"])
-        particles = self._add_column_name_prefix(particles, "particle")
         hits = pd.read_csv(event["truth"])
-        hits = self._add_column_name_prefix(hits, "hit")
-        hits, particles = self._merge_particles_to_hits(hits, particles)
-        hits = self._add_handengineered_features(hits)
-        hits = self._clean_noise_duplicates(hits)
-        tracks, track_features, hits = self._build_true_tracks(hits)
-        if tracks.size == 0 or track_features == 0 or hits.size == 0:
-            self.log.warning(
-                f"Found issue in building true tracks... skipping event {event_id}"
-            )
-            return
-
-        hits, particles, tracks = self._custom_processing(hits, particles, tracks)
-        graph = self._build_graph(hits, tracks, track_features, event_id)
-        self._save_pyg_data(graph, output_dir, event_id)
+        self._build_single_pyg_from_df(particles, hits, event_id, output_dir)
 
     def _build_all_pyg(self, dataset_name):
         stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
