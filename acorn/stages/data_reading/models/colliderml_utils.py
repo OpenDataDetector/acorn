@@ -1,6 +1,7 @@
 import pyarrow as pa
 import pyarrow.parquet as pq
 import polars as pl
+from typing import Union
 
 
 def get_tracker_hits_schema() -> pa.Schema:
@@ -54,13 +55,16 @@ def get_particles_schema() -> pa.Schema:
     )
 
 
-def validate_file_schema(file_path: str, expected_schema: pa.Schema) -> None:
+def validate_file_schema(
+    file_path: str, expected_schema: pa.Schema, event_id: Union[int, str] = None
+) -> None:
     """
     Validate schema of a single file, raising SchemaValidationError on failure.
 
     Args:
         file_path: Path to the Parquet file
         expected_schema: Expected PyArrow schema
+        event_id: Optional event ID to include in error message
 
     Raises:
         SchemaValidationError: If validation fails
@@ -68,8 +72,9 @@ def validate_file_schema(file_path: str, expected_schema: pa.Schema) -> None:
     actual_schema = pq.read_schema(file_path)
 
     if expected_schema != actual_schema:
+        event_info = f" (event_id={event_id})" if event_id is not None else ""
         raise SchemaValidationError(
-            f"Schema mismatch in {file_path}.\n"
+            f"Schema mismatch in {file_path}{event_info}.\n"
             f"Expected: {expected_schema}\n"
             f"Got: {actual_schema}"
         )

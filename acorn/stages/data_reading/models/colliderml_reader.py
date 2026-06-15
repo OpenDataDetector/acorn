@@ -270,8 +270,12 @@ class ColliderMLReader(EventReader):
         tracker_hits_schema = get_tracker_hits_schema()
         particles_schema = get_particles_schema()
 
-        validate_file_schema(file_info["tracker_hits"].values[0], tracker_hits_schema)
-        validate_file_schema(file_info["particles"].values[0], particles_schema)
+        validate_file_schema(
+            file_info["tracker_hits"].values[0], tracker_hits_schema, event_id
+        )
+        validate_file_schema(
+            file_info["particles"].values[0], particles_schema, event_id
+        )
 
         hits_df = load_explode_parquet(file_info["tracker_hits"].values[0], event_id)
         particles_df = load_explode_parquet(file_info["particles"].values[0], event_id)
