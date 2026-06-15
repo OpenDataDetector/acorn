@@ -1,0 +1,27 @@
+stage: data_reading
+model: ColliderMLReader
+
+# Explicit paths to tracker hits and particles directories
+tracker_hits_dir: /eos/project/n/ngt2-4/data/ColliderML-Release-1/data/ttbar_pu200_tracker_hits
+particles_dir: /eos/project/n/ngt2-4/data/ColliderML-Release-1/data/ttbar_pu200_particles
+
+stage_dir: /scratch/colliderml-debug
+
+data_split: [0.8, 0.1, 0.1]
+max_events: 100
+event_mapping: event_map.csv
+
+max_workers: 1
+
+use_true_positions: true
+
+feature_sets:
+    hit_features: [hit_id, hit_x, hit_y, hit_z, hit_r, hit_phi, hit_eta, hit_detector, hit_volume_id, hit_layer_id]
+    track_features: [track_particle_id, track_particle_pt, track_particle_eta, track_particle_d0, track_particle_z0, track_particle_nhits, track_particle_pdg_id]
+
+module_columns: [hit_volume_id, hit_layer_id]
+
+overwrite: true
+variable_with_prefix: true
+log_level: DEBUG
+random_seed: 42

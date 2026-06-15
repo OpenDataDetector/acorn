@@ -1,0 +1,37 @@
+# Full ColliderML-Release-1 dataset processing — 80/10/10 split
+#
+# Input layout:
+#   /eos/project/n/ngt2-4/data/ColliderML-Release-1/data/
+#   ├── ttbar_pu200_tracker_hits/   (1000 parquet shards)
+#   └── ttbar_pu200_particles/      (1000 parquet shards, canonical)
+#
+# Output goes to local scratch for fast I/O.
+
+stage: data_reading
+model: ColliderMLReader
+
+# Explicit paths to tracker hits and particles directories
+tracker_hits_dir: /eos/project/n/ngt2-4/data/ColliderML-Release-1/data/ttbar_pu200_tracker_hits
+particles_dir: /eos/project/n/ngt2-4/data/ColliderML-Release-1/data/ttbar_pu200_particles
+
+stage_dir: /eos/user/b/bhuth/data/colliderml/feature_store
+
+# 80 / 10 / 10 split
+data_split: [0.8, 0.1, 0.1]
+
+# Cache the event→file mapping so re-runs skip the 2×1000 shard scan
+event_mapping: event_map.csv
+
+# Use most available cores; leave a few free for OS overhead
+max_workers: 24
+
+feature_sets:
+    hit_features: [hit_id, hit_x, hit_y, hit_z, hit_r, hit_phi, hit_eta, hit_detector, hit_volume_id, hit_layer_id]
+    track_features: [track_particle_id, track_particle_pt, track_particle_eta, track_particle_d0, track_particle_z0, track_particle_nhits, track_particle_pdg_id]
+
+module_columns: [hit_volume_id, hit_layer_id]
+
+overwrite: false
+variable_with_prefix: true
+log_level: INFO
+random_seed: 42

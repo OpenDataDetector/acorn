@@ -1,25 +1,25 @@
 # CommonFramework configuration
 #
-# Expected input_dir layout:
+# tracker_hits_dir and particles_dir are searched recursively for *.parquet files,
+# so they can point at any ancestor of the actual parquet files.
+# Typical Hugging Face layout after `huggingface-cli download CERN/ColliderML-Release-1`:
 #
-#   <input_dir>/
-#   ├── ttbar_pu200_tracker_hits/
+#   <dataset_root>/
+#   ├── ttbar_pu200_tracker_hits/    ← set tracker_hits_dir to this
 #   │   └── data/
-#   │       └── ttbar_pu200_tracker_hits/
-#   │           ├── train-00000-of-01000.parquet
-#   │           └── ...
-#   └── ttbar_pu200_particles/
+#   │       └── *.parquet
+#   └── ttbar_pu200_particles/       ← set particles_dir to this
 #       └── data/
-#           └── ttbar_pu200_particles/
-#               ├── train-00000-of-01000.parquet
-#               └── ...
+#           └── *.parquet
 
 # Pipeline stage name; selects the data-reading orchestration logic
 stage: data_reading
 # Reader class to instantiate for this stage
 model: ColliderMLReader
-# Root directory of the ColliderML dataset (Hugging Face layout, see directory tree above)
-input_dir: /path/to/CERN__ColliderML-Release-1
+# Path to the tracker hits parquet directory (see layout above)
+tracker_hits_dir: /path/to/CERN__ColliderML-Release-1/ttbar_pu200_tracker_hits
+# Path to the particles parquet directory (see layout above)
+particles_dir: /path/to/CERN__ColliderML-Release-1/ttbar_pu200_particles
 # Output directory where processed .pyg event files are written
 stage_dir: /path/to/feature_store
 # Number of parallel worker processes for event processing

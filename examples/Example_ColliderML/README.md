@@ -4,7 +4,7 @@ This example covers the data reading stage, which converts raw ColliderML parque
 
 ## Data
 
-Download the ColliderML dataset (Hugging Face layout) and set `input_dir` in `data_reader.yaml` to its root. The expected directory structure is described at the top of that file.
+Download the ColliderML dataset (Hugging Face layout) and set `tracker_hits_dir` and `particles_dir` in `data_reader.yaml` to point at the respective subdirectories. The expected directory layout is described at the top of that file.
 
 ## Usage
 
