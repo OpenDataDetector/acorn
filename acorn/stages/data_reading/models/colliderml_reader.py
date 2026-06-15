@@ -316,6 +316,21 @@ class ColliderMLReader(EventReader):
             logging.warning(f"No particles with hits for event {event_id}, skipping")
             return
 
+        # Data quality check: hits referencing a particle_id absent from the particles
+        # file indicate a ColliderML data inconsistency. Drop them rather than letting
+        # NaN particle features propagate and break downstream assertions.
+        unmatched_mask = ~hits_df["particle_id"].isin(particles_df["particle_id"]) & (
+            hits_df["particle_id"] != 0
+        )
+        if unmatched_mask.any():
+            bad_pids = hits_df.loc[unmatched_mask, "particle_id"].unique()
+            logging.warning(
+                f"Data quality issue in event {event_id}: {unmatched_mask.sum()} hit(s) "
+                f"reference particle_id(s) {bad_pids.tolist()} not present in the "
+                f"particles file. Dropping these hits."
+            )
+            hits_df = hits_df[~unmatched_mask].copy()
+
         hits_df = self._select_hit_features(hits_df)
         particles_df = self._select_particle_features(particles_df)
 
@@ -352,6 +367,13 @@ class ColliderMLReader(EventReader):
         hits_df.loc[(hw == "STRIP") & (be != 0), "region"] = 2
         hits_df.loc[(hw == "PIXEL") & (be == 0), "region"] = 3
         hits_df.loc[(hw == "STRIP") & (be == 0), "region"] = 4
+
+        # Compute ACTS-style geometry ID: (volume_id << 48) | (layer_id << 32) | surface_id
+        # This matches the module IDs used by the module map generator (MMG).
+        vol = hits_df["volume_id"].values.astype(np.int64)
+        lay = hits_df["layer_id"].values.astype(np.int64)
+        surf = hits_df["surface_id"].values.astype(np.int64)
+        hits_df["module_id"] = (vol << 48) | (lay << 32) | surf
 
         return hits_df
 
@@ -427,26 +449,6 @@ class ColliderMLReader(EventReader):
 
         return files
 
-    def _parse_event_range(self, filename: str, extension="parquet") -> List[int]:
-        """
-        Parse event range from filename.
-
-        Expected format: *.events{start}-{end}.parquet
-
-        Args:
-            filename: parquet filename
-
-        Returns:
-            Tuple of (start_event, end_event)
-        """
-        event_ids = (
-            pl.read_parquet(filename, columns=["event_id"])
-            .to_numpy()
-            .flatten()
-            .tolist()
-        )
-        return event_ids
-
     def _build_event_file_mapping(self, files: Dict[str, List[str]]) -> pd.DataFrame:
         """
         Build mapping from event ID to containing parquet files.
@@ -461,16 +463,24 @@ class ColliderMLReader(EventReader):
 
         self.log.info("Building event map...")
 
+        def parse_event_range(filename):
+            return (
+                pl.read_parquet(filename, columns=["event_id"])
+                .to_numpy()
+                .flatten()
+                .tolist()
+            )
+
         # Map tracker hits files
         for tracker_file in tqdm(files["tracker_hits"]):
-            for event_id in self._parse_event_range(tracker_file):
+            for event_id in parse_event_range(tracker_file):
                 if event_id not in event_map:
                     event_map[event_id] = {}
                 event_map[event_id]["tracker_hits"] = tracker_file
 
         # Map particles files
         for particles_file in tqdm(files["particles"]):
-            for event_id in self._parse_event_range(particles_file):
+            for event_id in parse_event_range(particles_file):
                 if event_id not in event_map:
                     event_map[event_id] = {}
                 event_map[event_id]["particles"] = particles_file
