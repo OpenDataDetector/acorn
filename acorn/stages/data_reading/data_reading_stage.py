@@ -155,22 +155,6 @@ class EventReader:
         event_id: Union[int, str],
         output_dir: str = None,
     ) -> bool:
-        """
-        Build a single PyG graph from pandas DataFrames for particles and hits.
-
-        This is a convenience method that can be called directly or via the
-        event reader infrastructure. Returns True if graph was built successfully,
-        False if the event should be skipped.
-
-        Args:
-            particles: DataFrame with particle information (e.g., particle_id, vx, vy, vz)
-            hits: DataFrame with hit information (e.g., hit_id, x, y, z, particle_id)
-            event_id: Event identifier
-            output_dir: Directory to save the PyG file (optional)
-
-        Returns:
-            True if graph was saved successfully, False if skipped
-        """
         particles = particles.copy()
         if "particle_id" in particles.columns:
             particles = particles.rename(columns={"particle_id": "id"})
