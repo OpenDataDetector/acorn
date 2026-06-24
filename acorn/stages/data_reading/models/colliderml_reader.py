@@ -377,11 +377,11 @@ class ColliderMLReader(EventReader):
             np.ones_like(particles_df["pt"]) * epsilon,
         )
 
-        # Add eta to particles
-        particles_df["eta"] = np.arctanh(
-            particles_df["pz"]
-            / np.sqrt(particles_df["pt"] ** 2 + particles_df["pz"] ** 2)
+        # Add eta to particles — clip cos(theta) away from ±1 to avoid arctanh(±1)=±inf
+        cos_theta = particles_df["pz"] / np.sqrt(
+            particles_df["pt"] ** 2 + particles_df["pz"] ** 2
         )
+        particles_df["eta"] = np.arctanh(np.clip(cos_theta, -1 + 1e-7, 1 - 1e-7))
 
         # Use the pre-computed perigee parameters; fill NaN (secondaries without
         # proper track params) with 0 so the per-edge consistency check passes.
