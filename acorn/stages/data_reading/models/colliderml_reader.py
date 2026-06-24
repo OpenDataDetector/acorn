@@ -1,5 +1,4 @@
 import glob
-import logging
 import os
 import random
 import re
@@ -39,7 +38,7 @@ class ColliderMLReader(EventReader):
             torch.manual_seed(seed)
             np.random.seed(seed)
             random.seed(seed)
-            logging.info(f"Set random seed to {seed}")
+            self.log.info(f"Set random seed to {seed}")
 
         # skip CSV conversion
         self.config["skip_csv_conversion"] = True
@@ -91,45 +90,31 @@ class ColliderMLReader(EventReader):
             )
 
         # Split events into train/val/test
-        if "data_split" in self.config:
-            data_split = self.config["data_split"]
-            assert isinstance(data_split, list)
-            assert len(data_split) == 3
-            # allow to provide data split as ratios of the total number of events
-            num_events = sum(data_split)
-            if all([((0 < split) & (split < 1)) for split in data_split]):
-                assert (
-                    sum(data_split) == 1
-                ), f"If ratios are given as data_split, they must sum to 1. Got {sum(data_split)}"
-                num_events = len(all_event_ids)
-                data_split = np.floor(
-                    np.array([(ratio * num_events) for ratio in data_split])
-                ).astype(np.int64)
-                num_events = np.sum(data_split)
-                self.log.info(
-                    f"Requested {data_split[0]} train events, {data_split[1]} val events, and {data_split[2]} test events. Totalling {num_events} events"
-                )
+        data_split = self.config.get("data_split", [0.8, 0.1, 0.1])
+        assert isinstance(data_split, list) and len(data_split) == 3
 
-            if num_events > len(all_event_ids):
-                logging.warning(
-                    f"Requested {num_events} events but only {len(all_event_ids)} available"
-                )
-                num_events = len(all_event_ids)
-            self.trainset, self.valset, self.testset = random_split(
-                all_event_ids[:num_events], data_split
+        num_events = sum(data_split)
+        if all(0 < s < 1 for s in data_split):
+            assert (
+                sum(data_split) == 1
+            ), f"If ratios are given as data_split, they must sum to 1. Got {sum(data_split)}"
+            num_events = len(all_event_ids)
+            data_split = np.floor(
+                np.array([ratio * num_events for ratio in data_split])
+            ).astype(np.int64)
+            num_events = np.sum(data_split)
+            self.log.info(
+                f"Requested {data_split[0]} train events, {data_split[1]} val events, and {data_split[2]} test events. Totalling {num_events} events"
             )
-        else:
-            # Default split 80/10/10
-            self.trainset, self.valset, self.testset = random_split(
-                all_event_ids,
-                [
-                    int(len(all_event_ids) * 0.8),
-                    int(len(all_event_ids) * 0.1),
-                    len(all_event_ids)
-                    - int(len(all_event_ids) * 0.8)
-                    - int(len(all_event_ids) * 0.1),
-                ],
+
+        if num_events > len(all_event_ids):
+            self.log.warning(
+                f"Requested {num_events} events but only {len(all_event_ids)} available"
             )
+            num_events = len(all_event_ids)
+        self.trainset, self.valset, self.testset = random_split(
+            all_event_ids[:num_events], data_split
+        )
 
         split_df = (
             pd.DataFrame(
@@ -234,11 +219,11 @@ class ColliderMLReader(EventReader):
         elif dataset_name == "testset":
             dataset = self.testset
         else:
-            logging.warning(f"Unknown dataset name {dataset_name}")
+            self.log.warning(f"Unknown dataset name {dataset_name}")
             return
 
         if dataset is None:
-            logging.warning(f"No dataset available for {dataset_name}")
+            self.log.warning(f"No dataset available for {dataset_name}")
             return
 
         max_workers = self.config.get("max_workers", 1)
@@ -271,15 +256,15 @@ class ColliderMLReader(EventReader):
         )
         if os.path.isfile(graph_path):
             if not self.config.get("overwrite"):
-                logging.info(f"Graph {event_id} already exists, skipping...")
+                self.log.info(f"Graph {event_id} already exists, skipping...")
                 return
             else:
-                logging.info(f"Graph {event_id} already exists, overwriting...")
+                self.log.info(f"Graph {event_id} already exists, overwriting...")
 
         # Load per-event hits and particles from files
         file_info = self.event_to_file_map.query(f"event_id=={event_id}")
         if file_info is None:
-            logging.warning(f"No files mapped for event {event_id}")
+            self.log.warning(f"No files mapped for event {event_id}")
             return
 
         tracker_hits_schema = get_tracker_hits_schema()
@@ -292,13 +277,12 @@ class ColliderMLReader(EventReader):
         particles_df = load_explode_parquet(file_info["particles"].values[0], event_id)
 
         if hits_df is None or len(hits_df) == 0:
-            logging.warning(f"Empty hits for event {event_id}, skipping")
+            self.log.warning(f"Empty hits for event {event_id}, skipping")
             return
         if particles_df is None or len(particles_df) == 0:
-            logging.warning(f"Empty particles for event {event_id}, skipping")
+            self.log.warning(f"Empty particles for event {event_id}, skipping")
             return
 
-        hits_df = hits_df.copy()
         if "hit_id" not in hits_df.columns:
             hits_df["hit_id"] = np.arange(len(hits_df), dtype=np.int64)
 
@@ -313,7 +297,7 @@ class ColliderMLReader(EventReader):
         ].copy()
 
         if len(particles_df) == 0:
-            logging.warning(f"No particles with hits for event {event_id}, skipping")
+            self.log.warning(f"No particles with hits for event {event_id}, skipping")
             return
 
         # Data quality check: hits referencing a particle_id absent from the particles
@@ -324,9 +308,9 @@ class ColliderMLReader(EventReader):
         )
         if unmatched_mask.any():
             bad_pids = hits_df.loc[unmatched_mask, "particle_id"].unique()
-            logging.warning(
+            self.log.warning(
                 f"Data quality issue in event {event_id}: {unmatched_mask.sum()} hit(s) "
-                f"reference particle_id(s) {bad_pids.tolist()} not present in the "
+                f"reference particle_id(s) {bad_pids.tolist()} absent from the "
                 f"particles file. Dropping these hits."
             )
             hits_df = hits_df[~unmatched_mask].copy()
@@ -434,7 +418,7 @@ class ColliderMLReader(EventReader):
         ]
         files["particles"] = sorted(particles_files)
 
-        logging.info(
+        self.log.info(
             f"Found {len(tracker_files)} tracker hits files and {len(particles_files)} particles files"
         )
 
@@ -505,7 +489,7 @@ class ColliderMLReader(EventReader):
             complete_events.to_csv(event_map_file, index=False)
             self.log.info(f"Saved event mapping to {event_map_file}")
 
-        logging.info(
+        self.log.info(
             f"Found {len(complete_events)} events with both tracker hits and particles data"
         )
         return complete_events
