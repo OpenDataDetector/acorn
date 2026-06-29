@@ -226,6 +226,15 @@ class ColliderMLReader(EventReader):
             self.log.warning(f"No dataset available for {dataset_name}")
             return
 
+        # Sort by file so consecutive events share EOS-cached parquet files.
+        file_for_event = dict(
+            zip(
+                self.event_to_file_map["event_id"],
+                self.event_to_file_map["tracker_hits"],
+            )
+        )
+        dataset = sorted(dataset, key=lambda e: file_for_event[e])
+
         max_workers = self.config.get("max_workers", 1)
         if max_workers != 1:
             with get_context("spawn").Pool(max_workers) as pool:
