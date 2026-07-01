@@ -245,8 +245,12 @@ class PyModuleMap(GraphConstructionStage):
             )
         )
 
-        merged_hits_1 = hits.merge(self.MM_1, how="inner", left_on="mid", right_on="mid_2")
-        merged_hits_2 = hits.merge(self.MM_2, how="inner", left_on="mid", right_on="mid_2")
+        merged_hits_1 = hits.merge(
+            self.MM_1, how="inner", left_on="mid", right_on="mid_2"
+        )
+        merged_hits_2 = hits.merge(
+            self.MM_2, how="inner", left_on="mid", right_on="mid_2"
+        )
         if self.gpu_available:
             # Move to CPU via Arrow to free GPU memory for batched processing.
             # Arrow bypasses numba's CUDA context (which has a driver mismatch on this host).
