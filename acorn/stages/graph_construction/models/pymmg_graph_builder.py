@@ -41,19 +41,27 @@ class PyMMGGraphBuilder(GraphConstructionStage):
         try:
             from pymmg import GraphBuilder
         except ImportError:
-            self.log.error("Failed to import GraphBuilder from pymmg. Please ensure pymmg is installed.")
+            self.log.error(
+                "Failed to import GraphBuilder from pymmg. Please ensure pymmg is installed."
+            )
             raise
 
         if torch.cuda.is_available():
             self.device = "cuda"
             self.log.info("Using CUDA for graph construction")
         else:
-            raise RuntimeError("CUDA runtime not available. MMG currently requires an NVIDIA GPU with CUDA.")
+            raise RuntimeError(
+                "CUDA runtime not available. MMG currently requires an NVIDIA GPU with CUDA."
+            )
         self.hparams = hparams
 
         # Logging config
         self.log = logging.getLogger("ModuleMapGraph")
-        log_level = self.hparams["log_level"].upper() if "log_level" in self.hparams else "WARNING"
+        log_level = (
+            self.hparams["log_level"].upper()
+            if "log_level" in self.hparams
+            else "WARNING"
+        )
 
         if log_level == "WARNING":
             self.log.setLevel(logging.WARNING)
