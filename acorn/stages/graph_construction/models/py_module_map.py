@@ -15,6 +15,8 @@
 # 3rd party imports
 import os
 import logging
+import multiprocessing
+from functools import partial
 import pandas as pd
 import numpy as np
 import torch
@@ -152,11 +154,6 @@ class PyModuleMap(GraphConstructionStage):
 
         self.MM_1, self.MM_2, self.MM_triplet = self.get_module_features()
 
-        if self.gpu_available:
-            self.MM_1 = cudf.from_pandas(self.MM_1)
-            self.MM_2 = cudf.from_pandas(self.MM_2)
-            self.MM_triplet = cudf.from_pandas(self.MM_triplet)
-
     def build_graphs(self, dataset, data_name):
         """
         Build the graphs for the data.
@@ -166,28 +163,72 @@ class PyModuleMap(GraphConstructionStage):
         os.makedirs(output_dir, exist_ok=True)
         self.log.info(f"Building graphs for {data_name}")
 
-        for graph in tqdm(dataset):
-            if graph is None:
-                continue
+        # Store dataset location for worker access (picklable scalars)
+        self._input_dir = dataset.input_dir
+        self._data_name = dataset.data_name
 
-            method = self.module_map.get("method")
-            graph_file_name = (
-                f"{self.event_prefix}module_map_{method}_event{graph.event_id}.pyg"
-            )
+        max_workers = self.hparams.get("max_workers", 1)
+        evt_ids = dataset.evt_ids
 
-            if pyg_exists(os.path.join(output_dir, graph_file_name)):
-                print(f"Graph {graph_file_name} already exists, skipping...")
-                continue
+        if max_workers > 1:
+            from multiprocessing import get_context
 
-            graph = self.build_graph(graph)
-            if not self.hparams.get("variable_with_prefix"):
-                graph = remove_variable_name_prefix_in_pyg(graph)
-            save_pyg(graph, os.path.join(output_dir, graph_file_name))
+            with get_context("spawn").Pool(max_workers) as pool:
+                list(
+                    tqdm(
+                        pool.imap_unordered(
+                            partial(self._process_single_event, output_dir=output_dir),
+                            evt_ids,
+                            chunksize=1,
+                        ),
+                        total=len(evt_ids),
+                    )
+                )
+        else:
+            for evt_id in tqdm(evt_ids):
+                self._process_single_event(evt_id, output_dir=output_dir)
+
+    def _process_single_event(self, evt_id, output_dir=None):
+        """Process one event: load → build graph → save. Called by Pool workers."""
+        from acorn.utils.loading_utils import infer_num_nodes
+
+        method = self.module_map.get("method")
+        graph_file_name = f"{self.event_prefix}module_map_{method}_event{evt_id}.pyg"
+        out_path = os.path.join(output_dir, graph_file_name)
+        if pyg_exists(out_path):
+            return
+
+        # Reconstruct input path (mirrors EventDataset.get())
+        event_file_root = f"event{evt_id}"
+        if self.hparams.get("event_prefix"):
+            event_file_root = f"{self.hparams['event_prefix']}_{event_file_root}"
+        event_path = os.path.join(self._input_dir, self._data_name, event_file_root)
+        in_path = (
+            f"{event_path}-graph.pyg"
+            if pyg_exists(f"{event_path}-graph.pyg")
+            else f"{event_path}.pyg"
+        )
+
+        graph = load_pyg(in_path, weights_only=False)
+        infer_num_nodes(graph)
+
+        graph = self.build_graph(graph)
+        if not self.hparams.get("variable_with_prefix"):
+            graph = remove_variable_name_prefix_in_pyg(graph)
+        save_pyg(graph, out_path)
 
     def build_graph(self, graph):
         """
         Build the graph for the data.
         """
+        # Lazy cudf conversion: happens once per worker process on first event.
+        if self.gpu_available and isinstance(self.MM_1, pd.DataFrame):
+            import rmm
+
+            rmm.reinitialize(pool_allocator=False)
+            self.MM_1 = cudf.from_pandas(self.MM_1)
+            self.MM_2 = cudf.from_pandas(self.MM_2)
+            self.MM_triplet = cudf.from_pandas(self.MM_triplet)
 
         hits = cudf.from_pandas(
             pd.DataFrame(
@@ -204,12 +245,13 @@ class PyModuleMap(GraphConstructionStage):
             )
         )
 
-        merged_hits_1 = hits.merge(
-            self.MM_1, how="inner", left_on="mid", right_on="mid_2"
-        ).to_pandas()  # .drop(columns="mid")
-        merged_hits_2 = hits.merge(
-            self.MM_2, how="inner", left_on="mid", right_on="mid_2"
-        ).to_pandas()  # .drop(columns="mid")
+        merged_hits_1 = hits.merge(self.MM_1, how="inner", left_on="mid", right_on="mid_2")
+        merged_hits_2 = hits.merge(self.MM_2, how="inner", left_on="mid", right_on="mid_2")
+        if self.gpu_available:
+            # Move to CPU via Arrow to free GPU memory for batched processing.
+            # Arrow bypasses numba's CUDA context (which has a driver mismatch on this host).
+            merged_hits_1 = merged_hits_1.to_arrow().to_pandas()
+            merged_hits_2 = merged_hits_2.to_arrow().to_pandas()
 
         doublet_edges_1 = self.get_doublet_edges(
             hits, merged_hits_1, "mid", "mid_1", first_doublet=True
@@ -282,7 +324,8 @@ class PyModuleMap(GraphConstructionStage):
                     ),
                 ]
             )
-            doublet_edges = doublet_edges.to_pandas()
+            # Use Arrow for device→host copy to bypass numba's CUDA context.
+            doublet_edges = doublet_edges.to_arrow().to_pandas()
         else:
             doublet_edges = pd.concat(
                 [
@@ -507,8 +550,7 @@ class PyModuleMap(GraphConstructionStage):
         # --
         delta_z = hits.z_2 - hits.z_1
         delta_r = hits.r_2 - hits.r_1
-        z0 = hits.z_1 - (hits.r_1 * delta_z / delta_r)
-        z0[delta_r == 0] = 0
+        z0 = (hits.z_1 - (hits.r_1 * delta_z / delta_r)).where(delta_r != 0, 0.0)
         z0_mask = get_doublet_mask(
             method,
             z0,
@@ -542,8 +584,7 @@ class PyModuleMap(GraphConstructionStage):
         delta_phi = hits.phi_2 - hits.phi_1
         delta_phi = self.reset_angle(delta_phi)
         delta_r = hits.r_2 - hits.r_1
-        phi_slope = delta_phi / delta_r
-        phi_slope[delta_r == 0] = 0
+        phi_slope = (delta_phi / delta_r).where(delta_r != 0, 0.0)
         phi_slope_mask = get_doublet_mask(
             method,
             phi_slope,
@@ -571,10 +612,9 @@ class PyModuleMap(GraphConstructionStage):
         dx_12 = triplet_edges.x_2 - triplet_edges.x_1
         dx_23 = triplet_edges.x_3 - triplet_edges.x_2
 
-        diff_dydx = dy_12 / dx_12 - dy_23 / dx_23
-        diff_dydx[(dx_12 == 0) & (dx_23 == 0)] = 0
-        diff_dydx[(dx_12 != 0) & (dx_23 == 0)] = dy_12 / dx_12
-        diff_dydx[(dx_12 == 0) & (dx_23 != 0)] = -dy_23 / dx_23
+        dydx_12 = (dy_12 / dx_12).where(dx_12 != 0, 0.0)
+        dydx_23 = (dy_23 / dx_23).where(dx_23 != 0, 0.0)
+        diff_dydx = dydx_12 - dydx_23
 
         dydx_mask = get_triplet_mask(
             method,
@@ -594,10 +634,9 @@ class PyModuleMap(GraphConstructionStage):
         dr_12 = triplet_edges.r_2 - triplet_edges.r_1
         dr_23 = triplet_edges.r_3 - triplet_edges.r_2
 
-        diff_dzdr = dz_12 / dr_12 - dz_23 / dr_23
-        diff_dzdr[(dr_12 == 0) & (dr_23 == 0)] = 0
-        diff_dzdr[(dr_12 != 0) & (dr_23 == 0)] = dz_12 / dr_12
-        diff_dzdr[(dr_12 == 0) & (dr_23 != 0)] = -dz_23 / dr_23
+        dzdr_12 = (dz_12 / dr_12).where(dr_12 != 0, 0.0)
+        dzdr_23 = (dz_23 / dr_23).where(dr_23 != 0, 0.0)
+        diff_dzdr = dzdr_12 - dzdr_23
 
         dzdr_mask = get_triplet_mask(
             method,
@@ -619,8 +658,9 @@ class PyModuleMap(GraphConstructionStage):
         dA_23 = triplet_edges[feats_A[1]] - triplet_edges[feats_A[2]]
         dB_12 = triplet_edges[feats_B[1]] - triplet_edges[feats_B[0]]
         dB_23 = triplet_edges[feats_B[1]] - triplet_edges[feats_B[2]]
-        diff_dAdB = dA_12 / dB_12 - dA_23 / dB_23
-        diff_dAdB[(dB_12 == 0) & (dB_23 == 0)] = 0
+        dAdB_12 = (dA_12 / dB_12).where(dB_12 != 0, 0.0)
+        dAdB_23 = (dA_23 / dB_23).where(dB_23 != 0, 0.0)
+        diff_dAdB = dAdB_12 - dAdB_23
 
         return (diff_dAdB < triplet_edges[feats_min_max[1]]) & (
             diff_dAdB > triplet_edges[feats_min_max[0]]
