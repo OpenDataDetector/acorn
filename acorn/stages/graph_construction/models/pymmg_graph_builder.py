@@ -46,13 +46,6 @@ class PyMMGGraphBuilder(GraphConstructionStage):
             )
             raise
 
-        if torch.cuda.is_available():
-            self.device = "cuda"
-            self.log.info("Using CUDA for graph construction")
-        else:
-            raise RuntimeError(
-                "CUDA runtime not available. MMG currently requires an NVIDIA GPU with CUDA."
-            )
         self.hparams = hparams
 
         # Logging config
@@ -71,6 +64,14 @@ class PyMMGGraphBuilder(GraphConstructionStage):
             self.log.setLevel(logging.DEBUG)
         else:
             raise ValueError(f"Unknown logging level {log_level}")
+
+        if torch.cuda.is_available():
+            self.device = "cuda"
+            self.log.info("Using CUDA for graph construction")
+        else:
+            raise RuntimeError(
+                "CUDA runtime not available. MMG currently requires an NVIDIA GPU with CUDA."
+            )
 
         self._graph_builder = GraphBuilder(self.hparams["module_map_pattern_path"])
 
