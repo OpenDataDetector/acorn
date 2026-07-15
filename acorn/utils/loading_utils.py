@@ -40,10 +40,10 @@ def save_pyg(data, path):
     else:
          buf = io.BytesIO()
          torch.save(data, buf)
-+        tmp_path = path + ".gz.tmp"
-+        with gzip.open(tmp_path, "wb", compresslevel=1) as f:
-+            f.write(buf.getvalue())
-+        os.replace(tmp_path, path + ".gz")
+         tmp_path = path + ".gz.tmp"
+         with gzip.open(tmp_path, "wb", compresslevel=1) as f:
+             f.write(buf.getvalue())
+         os.replace(tmp_path, path + ".gz")
 
 
 def load_pyg(path, **kwargs):
