@@ -213,7 +213,14 @@ class PyModuleMap(GraphConstructionStage):
         graph = load_pyg(in_path, weights_only=False)
         infer_num_nodes(graph)
 
-        graph = self.build_graph(graph)
+        try:
+            graph = self.build_graph(graph)
+        except RuntimeError as e:
+            self.log.error(f"Error building graph for event {evt_id}, skipping: {e}")
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            return
+
         if not self.hparams.get("variable_with_prefix"):
             graph = remove_variable_name_prefix_in_pyg(graph)
         save_pyg(graph, out_path, subdir=subdir)
