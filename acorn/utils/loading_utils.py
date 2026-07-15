@@ -52,9 +52,12 @@ def load_pyg(path, **kwargs):
     if os.path.exists(gz_path):
         try:
             with gzip.open(gz_path, "rb") as f:
-                return torch.load(f, **kwargs)
+                buf = io.BytesIO(f.read())
+            return torch.load(buf, **kwargs)
         except Exception as e:
-            raise RuntimeError(f"Error decoding '{path}': {e}").with_traceback(e.__traceback__)
+            raise RuntimeError(f"Error decoding '{path}': {e}").with_traceback(
+                e.__traceback__
+            )
     return torch.load(path, **kwargs)
 
 
