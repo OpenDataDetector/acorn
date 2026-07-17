@@ -15,6 +15,7 @@
 # 3rd party imports
 import os
 import logging
+import numpy as np
 import torch
 from tqdm import tqdm
 
@@ -22,6 +23,7 @@ from tqdm import tqdm
 from ..graph_construction_stage import GraphConstructionStage
 from . import utils
 from acorn.utils.pymmg_utils import configure_mmg_device
+from .utils import load_module_map_uproot
 from acorn.utils.loading_utils import (
     remove_variable_name_prefix_in_pyg,
     save_pyg,
@@ -87,6 +89,31 @@ class PyMMGGraphBuilder(GraphConstructionStage):
         )
         self.hparams = hparams
 
+        # PyMMG (the compiled ModuleMapGraph library) has an unresolved crash
+        # when a hit's module_id is not covered by the module map: on real
+        # events, ~20% of hits typically fall on modules outside the map's
+        # coverage, and reading garbage from an uninitialized index there can
+        # cause an out-of-bounds write deep inside the CUDA kernels. Since a
+        # module map can only ever produce edges between modules it knows
+        # about, hits on uncovered modules could never end up in an edge
+        # anyway, so we filter them out ourselves before calling into PyMMG.
+        # See https://gitlab.cern.ch/gnn4itkteam/ModuleMapGraph (bug report
+        # pending) for the underlying root cause.
+        mm_df = load_module_map_uproot(
+            self.hparams["module_map_pattern_path"] + ".triplets.root"
+        )
+        self._covered_module_ids = torch.from_numpy(
+            np.unique(
+                np.concatenate(
+                    [
+                        mm_df["mid_1"].to_numpy(),
+                        mm_df["mid_2"].to_numpy(),
+                        mm_df["mid_3"].to_numpy(),
+                    ]
+                ).astype(np.int64)
+            )
+        )
+
     def to(self, device):
         return self
 
@@ -122,14 +149,23 @@ class PyMMGGraphBuilder(GraphConstructionStage):
 
         self.log.debug(graph)
 
-        graph.edge_index = self._graph_builder.build_edge_index(
-            hit_id=graph.hit_id,
-            hit_module_id=graph.hit_module_id,
-            hit_x=graph.hit_x,
-            hit_y=graph.hit_y,
-            hit_z=graph.hit_z,
-            nb_hits=graph.hit_id.shape[0],
+        # Filter out hits on modules the module map does not cover (see the
+        # comment in __init__), and remap PyMMG's returned edge indices -
+        # which are relative to the filtered hit list - back to indices into
+        # the full, original hit list, so the output graph's node ordering
+        # is unaffected by this filtering.
+        covered_mask = torch.isin(graph.hit_module_id, self._covered_module_ids)
+        orig_indices = torch.nonzero(covered_mask, as_tuple=True)[0]
+
+        filtered_edge_index = self._graph_builder.build_edge_index(
+            hit_id=graph.hit_id[covered_mask],
+            hit_module_id=graph.hit_module_id[covered_mask],
+            hit_x=graph.hit_x[covered_mask],
+            hit_y=graph.hit_y[covered_mask],
+            hit_z=graph.hit_z[covered_mask],
+            nb_hits=int(covered_mask.sum()),
         )
+        graph.edge_index = orig_indices[filtered_edge_index]
 
         y, truth_map = utils.graph_intersection(
             graph.edge_index.to(device),
