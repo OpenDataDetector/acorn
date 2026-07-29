@@ -280,11 +280,10 @@ class PyModuleMap(GraphConstructionStage):
         merged_hits_2 = hits.merge(
             self.MM_2, how="inner", left_on="mid", right_on="mid_2"
         )
-        if self.gpu_available:
-            # Move to CPU via Arrow to free GPU memory for batched processing.
-            # Arrow bypasses numba's CUDA context (which has a driver mismatch on this host).
-            merged_hits_1 = merged_hits_1.to_arrow().to_pandas()
-            merged_hits_2 = merged_hits_2.to_arrow().to_pandas()
+        # merged_hits_1/2 are kept as cudf frames on the GPU. On a dedicated GPU
+        # there is no need to spill them to host to bound memory, and doing so
+        # forced a full device->host->device round-trip per batch in
+        # get_doublet_edges (see below), which dominated the per-event runtime.
 
         doublet_edges_1 = self.get_doublet_edges(
             hits, merged_hits_1, "mid", "mid_1", first_doublet=True
@@ -357,7 +356,10 @@ class PyModuleMap(GraphConstructionStage):
                     ),
                 ]
             )
-            # Use Arrow for device→host copy to bypass numba's CUDA context.
+            # Deduplicate on the GPU before the device→host copy, so we copy the
+            # (much smaller) unique edge set instead of every doublet. Arrow is
+            # used for the copy to bypass numba's CUDA context.
+            doublet_edges = doublet_edges.drop_duplicates()
             doublet_edges = doublet_edges.to_arrow().to_pandas()
         else:
             doublet_edges = pd.concat(
@@ -368,8 +370,7 @@ class PyModuleMap(GraphConstructionStage):
                     ),
                 ]
             )
-
-        doublet_edges = doublet_edges.drop_duplicates()
+            doublet_edges = doublet_edges.drop_duplicates()
         graph.edge_index = torch.tensor(doublet_edges.values.T, dtype=torch.long)
         if not torch.equal(
             graph.hit_id, torch.arange(graph.hit_id.size(0), device=graph.hit_id.device)
@@ -435,7 +436,9 @@ class PyModuleMap(GraphConstructionStage):
             start_idx, end_idx = batch_idx, batch_idx + self.batch_size
             # subset_edges = hits.merge(merged_hits.iloc[start_idx:end_idx], how="inner", left_on=left_merge, right_on=right_merge, suffixes=suffixes)
             # print(f"Memory usage a: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
-            subset_merged = cudf.from_pandas(merged_hits.iloc[start_idx:end_idx])
+            # merged_hits is already a cudf frame on the GPU, so slice it directly
+            # rather than copying each batch host->device via cudf.from_pandas.
+            subset_merged = merged_hits.iloc[start_idx:end_idx]
             subset_edges = hits.merge(
                 subset_merged,
                 how="inner",
