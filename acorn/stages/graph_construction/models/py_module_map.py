@@ -169,6 +169,19 @@ class PyModuleMap(GraphConstructionStage):
         max_workers = self.hparams.get("max_workers", 1)
         evt_ids = dataset.evt_ids
 
+        existing_filenames = set(os.listdir(output_dir))
+        method = self.module_map.get("method")
+        n_before = len(evt_ids)
+        evt_ids = [
+            evt_id
+            for evt_id in evt_ids
+            if not self._graph_filename_exists(evt_id, method, existing_filenames)
+        ]
+        self.log.info(
+            f"Directory scan found {n_before - len(evt_ids)} already-processed events"
+            f" out of {n_before}; {len(evt_ids)} remaining"
+        )
+
         if max_workers > 1:
             from multiprocessing import get_context
 
@@ -186,6 +199,16 @@ class PyModuleMap(GraphConstructionStage):
         else:
             for evt_id in tqdm(evt_ids):
                 self._process_single_event(evt_id, output_dir=output_dir)
+
+    def _graph_filename_exists(self, evt_id, method, existing_filenames):
+        """
+        Same check as pyg_exists() ('name' or 'name.gz' present), but backed by
+        a pre-scanned directory listing instead of a per-file os.path.exists()
+        call, which is very slow when repeated per event on network filesystems
+        such as EOS.
+        """
+        name = f"{self.event_prefix}module_map_{method}_event{evt_id}.pyg"
+        return name in existing_filenames or f"{name}.gz" in existing_filenames
 
     def _process_single_event(self, evt_id, output_dir=None):
         """Process one event: load → build graph → save. Called by Pool workers."""
