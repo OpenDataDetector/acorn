@@ -15,6 +15,7 @@
 # 3rd party imports
 import os
 import logging
+from functools import partial
 import numpy as np
 import torch
 from tqdm import tqdm
@@ -28,19 +29,35 @@ from acorn.utils.loading_utils import (
     remove_variable_name_prefix_in_pyg,
     save_pyg,
     pyg_exists,
+    load_pyg,
+    infer_num_nodes,
 )
 
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
+_graph_builder = None
+
+
+def _init_graph_builder(mm_pattern, device_index=0, nb_blocks=512):
+    from pymmg import GraphBuilder
+
+    global _graph_builder
+    _graph_builder = GraphBuilder(mm_pattern, device=device_index, nb_blocks=nb_blocks)
+    # Reset color state from MMG
+    print("\x1b[0m", end="", flush=True)
+
+
 class PyMMGGraphBuilder(GraphConstructionStage):
     def __init__(self, hparams):
         super().__init__()
         """
-        Initialize the PYMMGGraphBuilder model, a Python wrapper built on PyMMG (https://gitlab.cern.ch/gnn4itkteam/pymodulemapgraph) 
+        Initialize the PYMMGGraphBuilder model, a Python wrapper built on PyMMG (https://gitlab.cern.ch/gnn4itkteam/pymodulemapgraph)
         to interface with ModuleMapGraph (https://gitlab.cern.ch/gnn4itkteam/ModuleMapGraph).
         """
+        self.hparams = hparams
+
         # Logging config
         self.log = logging.getLogger("ModuleMapGraph")
         log_level = (
@@ -57,37 +74,20 @@ class PyMMGGraphBuilder(GraphConstructionStage):
             raise ValueError(f"Unknown logging level {log_level}")
 
         try:
-            from pymmg import GraphBuilder
+            import pymmg  # noqa: F401  (fail fast here if pymmg isn't installed)
         except ImportError:
-            self.log.error(
-                "Failed to import GraphBuilder from pymmg. Please ensure pymmg is installed."
-            )
+            self.log.error("Failed to import pymmg. Please ensure pymmg is installed.")
             raise
 
-        device = configure_mmg_device(hparams)
-        self.device = "cuda"
-        self.log.info(f"Using CUDA device index {device}")
-
-        module_map_path = hparams.get("module_map_pattern_path", None)
-        self.log.debug(f"Module map pattern path: {module_map_path}")
+        self._device_index = configure_mmg_device(hparams)
+        self.device = f"cuda:{self._device_index}"
+        self.log.info(f"Using CUDA device index {self._device_index}")
+        module_map_path = hparams.get("module_map_pattern_path")
         if module_map_path is None:
-            raise ValueError(
-                "Module map pattern path is not provided in yaml configuration."
-            )
-        if not (
-            os.path.exists(module_map_path + ".doublets.root")
-            and os.path.exists(module_map_path + ".triplets.root")
-        ):
-            raise ValueError(
-                f"Module map pattern path {module_map_path} is not a valid pattern: missing triplets and/or doublets module map"
-            )
-
-        self._graph_builder = GraphBuilder(
-            module_map_path=module_map_path,
-            device=int(device),
-            nb_blocks=int(hparams.get("nb_blocks", 512)),
-        )
-        self.hparams = hparams
+            raise ValueError("Module map pattern path is not provided in yaml configuration.")
+        if not all(os.path.exists(module_map_path + suffix)
+                   for suffix in (".doublets.root", ".triplets.root")):
+            raise ValueError(f"Module map pattern path {module_map_path} is missing triplets and/or doublets module map")
 
         # PyMMG (the compiled ModuleMapGraph library) has an unresolved crash
         # when a hit's module_id is not covered by the module map: on real
@@ -126,26 +126,95 @@ class PyMMGGraphBuilder(GraphConstructionStage):
         os.makedirs(output_dir, exist_ok=True)
         self.log.info(f"Building graphs for {data_name}")
 
-        for graph in tqdm(dataset):
-            if graph is None:
-                continue
-            if pyg_exists(
-                os.path.join(output_dir, f"event{graph.event_id}.pyg"),
-                subdir=self.hparams.get("subdir_size", None),
-            ):
-                print(f"Graph {graph.event_id} already exists, skipping...")
-                continue
+        # Store dataset location for worker access (picklable scalars)
+        self._input_dir = dataset.input_dir
+        self._data_name = dataset.data_name
 
-            graph = self.build_graph(graph)
-            if not self.hparams.get("variable_with_prefix"):
-                graph = remove_variable_name_prefix_in_pyg(graph)
-            save_pyg(
-                graph,
-                os.path.join(output_dir, f"event{graph.event_id}.pyg"),
-                subdir=self.hparams.get("subdir_size", None),
+        max_workers = self.hparams.get("max_workers", 1)
+        evt_ids = dataset.evt_ids
+
+        existing_filenames = set(os.listdir(output_dir))
+        n_before = len(evt_ids)
+        evt_ids = [
+            evt_id
+            for evt_id in evt_ids
+            if not self._graph_filename_exists(evt_id, existing_filenames)
+        ]
+        self.log.info(
+            f"Directory scan found {n_before - len(evt_ids)} already-processed events"
+            f" out of {n_before}; {len(evt_ids)} remaining"
+        )
+
+        if max_workers > 1:
+            from multiprocessing import get_context
+
+            pool_cfg = dict(
+                processes=max_workers,
+                initializer=_init_graph_builder,
+                initargs=(self.hparams["module_map_pattern_path"], self._device_index, int(self.hparams.get("nb_blocks", 512))),
             )
 
+            with get_context("spawn").Pool(**pool_cfg) as pool:
+                list(
+                    tqdm(
+                        pool.imap_unordered(
+                            partial(self._process_single_event, output_dir=output_dir),
+                            evt_ids,
+                            chunksize=1,
+                        ),
+                        total=len(evt_ids),
+                    )
+                )
+        else:
+            _init_graph_builder(self.hparams["module_map_pattern_path"], self._device_index, int(self.hparams.get("nb_blocks", 512)))
+            for evt_id in tqdm(evt_ids):
+                self._process_single_event(evt_id, output_dir=output_dir)
+
+    def _graph_filename_exists(self, evt_id, existing_filenames):
+        """
+        Same check as pyg_exists() ('name' or 'name.gz' present), but backed by
+        a pre-scanned directory listing instead of a per-file os.path.exists()
+        call, which is very slow when repeated per event on network filesystems
+        such as EOS.
+        """
+        name = f"event{evt_id}.pyg"
+        return name in existing_filenames or f"{name}.gz" in existing_filenames
+
+    def _process_single_event(self, evt_id, output_dir=None):
+        """Process one event: load → build graph → save. Called by Pool workers."""
+        graph_file_name = f"event{evt_id}.pyg"
+        out_path = os.path.join(output_dir, graph_file_name)
+        if pyg_exists(out_path, subdir=self.hparams.get("subdir_size")):
+            return
+
+        # Reconstruct input path (mirrors EventDataset.get())
+        event_file_root = f"event{evt_id}"
+        if self.hparams.get("event_prefix"):
+            event_file_root = f"{self.hparams['event_prefix']}_{event_file_root}"
+        event_path = os.path.join(self._input_dir, self._data_name, event_file_root)
+        in_path = (
+            f"{event_path}-graph.pyg"
+            if pyg_exists(f"{event_path}-graph.pyg")
+            else f"{event_path}.pyg"
+        )
+
+        graph = load_pyg(in_path, weights_only=False)
+        infer_num_nodes(graph)
+
+        try:
+            graph = self.build_graph(graph)
+        except RuntimeError as e:
+            self.log.error(f"Error building graph for event {evt_id}, skipping: {e}")
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            return
+
+        if not self.hparams.get("variable_with_prefix"):
+            graph = remove_variable_name_prefix_in_pyg(graph)
+        save_pyg(graph, out_path, subdir=self.hparams.get("subdir_size"))
+
     def build_graph(self, graph):
+        assert _graph_builder is not None
 
         self.log.debug(graph)
 
@@ -157,7 +226,7 @@ class PyMMGGraphBuilder(GraphConstructionStage):
         covered_mask = torch.isin(graph.hit_module_id, self._covered_module_ids)
         orig_indices = torch.nonzero(covered_mask, as_tuple=True)[0]
 
-        filtered_edge_index = self._graph_builder.build_edge_index(
+        filtered_edge_index = _graph_builder.build_edge_index(
             hit_id=graph.hit_id[covered_mask],
             hit_module_id=graph.hit_module_id[covered_mask],
             hit_x=graph.hit_x[covered_mask],
@@ -168,8 +237,8 @@ class PyMMGGraphBuilder(GraphConstructionStage):
         graph.edge_index = orig_indices[filtered_edge_index]
 
         y, truth_map = utils.graph_intersection(
-            graph.edge_index.to(device),
-            graph.track_edges.to(device),
+            graph.edge_index.to(self.device),
+            graph.track_edges.to(self.device),
             return_y_pred=True,
             return_truth_to_pred=True,
         )
