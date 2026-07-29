@@ -255,7 +255,20 @@ class PyModuleMap(GraphConstructionStage):
         if self.gpu_available and isinstance(self.MM_1, pd.DataFrame):
             import rmm
 
-            rmm.reinitialize(pool_allocator=False)
+            # EXPERIMENTAL (env-gated): use an RMM pool so cudf intermediates are
+            # sub-allocated from a pre-reserved chunk instead of hitting raw
+            # cudaMalloc/cudaFree per op (device-wide serializing calls that
+            # block all worker processes). Off by default -> unchanged behavior.
+            pool_gb = os.environ.get("MM_RMM_POOL_GB")
+            if pool_gb:
+                max_bytes = int(float(pool_gb) * 1024**3)
+                rmm.reinitialize(
+                    pool_allocator=True,
+                    initial_pool_size=min(int(2 * 1024**3), max_bytes),
+                    maximum_pool_size=max_bytes,
+                )
+            else:
+                rmm.reinitialize(pool_allocator=False)
             self.MM_1 = cudf.from_pandas(self.MM_1)
             self.MM_2 = cudf.from_pandas(self.MM_2)
             self.MM_triplet = cudf.from_pandas(self.MM_triplet)
@@ -372,6 +385,7 @@ class PyModuleMap(GraphConstructionStage):
                 ]
             )
             doublet_edges = doublet_edges.drop_duplicates()
+
         graph.edge_index = torch.tensor(doublet_edges.values.T, dtype=torch.long)
         if not torch.equal(
             graph.hit_id, torch.arange(graph.hit_id.size(0), device=graph.hit_id.device)
@@ -435,8 +449,6 @@ class PyModuleMap(GraphConstructionStage):
 
         for batch_idx in np.arange(0, merged_hits.shape[0], self.batch_size):
             start_idx, end_idx = batch_idx, batch_idx + self.batch_size
-            # subset_edges = hits.merge(merged_hits.iloc[start_idx:end_idx], how="inner", left_on=left_merge, right_on=right_merge, suffixes=suffixes)
-            # print(f"Memory usage a: {subset_edges.memory_usage(deep=True).sum() / 1e9} GB")
             # merged_hits is already a cudf frame on the GPU, so slice it directly
             # rather than copying each batch host->device via cudf.from_pandas.
             subset_merged = merged_hits.iloc[start_idx:end_idx]
