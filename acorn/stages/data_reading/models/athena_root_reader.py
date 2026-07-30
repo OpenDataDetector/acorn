@@ -49,6 +49,12 @@ class AthenaRootReader(EventReader):
         self._cached_num_entries = None
         self.config.setdefault("skip_csv_conversion", True)
 
+        # Instance copies: the v5-fallback branch removal (SPisOverlap) mutates
+        # these lists per-file. Module-level lists would leak across files/workers
+        # sharing the same process depending on import order; instance state doesn't.
+        self.spacepoint_branch_names = list(athena_root_utils.spacepoint_branch_names)
+        self.truth_col_order = list(athena_root_utils.truth_col_order)
+
         # Get list of all root files in input_dir (sorted)
         input_sets = {
             dataset_name: self.config["input_sets"][f"{dataset_name}"]
@@ -145,6 +151,30 @@ class AthenaRootReader(EventReader):
     def _file_key(self, event):
         return self._resolve_filename(event) + ":" + self.tree_name
 
+    def _group_events_by_file(self, dataset):
+        """Group events by resolved ROOT file, sorted within each group by TTree
+        entry, so a worker that receives a group reads its file exactly once,
+        sequentially, regardless of chunksize/worker count."""
+        groups = {}
+        for evt in dataset:
+            groups.setdefault(self._resolve_filename(evt), []).append(evt)
+
+        ordered_groups = []
+        for fname in sorted(groups.keys()):
+            events = groups[fname]
+            events.sort(key=lambda e: self.evtsmap[e]["entry"])
+            ordered_groups.append(events)
+
+        window_size = self.config.get("window_size")
+        if not window_size:
+            return ordered_groups
+
+        windows = []
+        for events in ordered_groups:
+            for i in range(0, len(events), window_size):
+                windows.append(events[i : i + window_size])
+        return windows
+
     def _load_bulk_arrays(self, event):
         """Read every entry of the file containing `event` in a single pass and
         cache it, so subsequent events from the same file only need a slice."""
@@ -153,42 +183,41 @@ class AthenaRootReader(EventReader):
             self._cached_arrays = None
             self._cached_num_entries = None
             self.log.debug(f"Opening file {file_key} for bulk read")
-            tree = uproot.open(
-                file_key,
-                filter_name=athena_root_utils.all_branches,
-                library="ak",
-            )
+            tree = uproot.open(file_key)
             self._cached_num_entries = tree.num_entries
             self.log.debug(
                 f"Reading all {self._cached_num_entries} entries from {file_key}"
             )
-            bulk = tree.arrays(
+            # library="ak" avoids uproot's slow pure-Python decode path for nested
+            # branches (CLhardware, CLparticleLink_*) -- ~15x faster, no downside
+            # for the plain numeric branches.
+            self._cached_arrays = tree.arrays(
                 athena_root_utils.all_branches,
                 entry_start=0,
                 entry_stop=self._cached_num_entries,
                 library="ak",
             )
-            self._cached_arrays = {k: bulk[k] for k in bulk.fields}
 
             # Starting from v5 of dump, we have the branch 'SPisOverlap', together with the fix
             # of SP->cluster indices (not more +1 shift to be corrected)
-            if "SPisOverlap" not in self._cached_arrays:
+            if "SPisOverlap" not in self._cached_arrays.fields:
                 self.fix_index_mismatch = True
                 self.log.info(
                     "You are running on file older than v5, the +1 shift in cluster indices will be corrected"
                 )
-                # Also remove SPisOverlap from spacepoint_branch_names and truth_col_order
-                if "SPisOverlap" in athena_root_utils.spacepoint_branch_names:
-                    athena_root_utils.spacepoint_branch_names.remove("SPisOverlap")
-                if "SPisOverlap" in athena_root_utils.truth_col_order:
-                    athena_root_utils.truth_col_order.remove("SPisOverlap")
+                if "SPisOverlap" in self.spacepoint_branch_names:
+                    self.spacepoint_branch_names.remove("SPisOverlap")
+                if "SPisOverlap" in self.truth_col_order:
+                    self.truth_col_order.remove("SPisOverlap")
 
             self._cached_filename = file_key
         return self._cached_arrays
 
     def _slice_arrays(self, all_arrays, entry, branch_names):
         return {
-            k: v[entry : entry + 1] for k, v in all_arrays.items() if k in branch_names
+            k: all_arrays[k][entry : entry + 1]
+            for k in branch_names
+            if k in all_arrays.fields
         }
 
     def _read_event_dataframes(self, event):
@@ -199,7 +228,9 @@ class AthenaRootReader(EventReader):
 
         all_arrays = self._load_bulk_arrays(event)
 
-        if "SPisOverlap" not in all_arrays and self.config.get("overlap_sp_cut"):
+        if "SPisOverlap" not in all_arrays.fields and self.config.get(
+            "overlap_sp_cut"
+        ):
             raise ValueError(
                 "Error, we will try to cut on the overlap space points flag while it is absent in the TTree!"
             )
@@ -209,7 +240,7 @@ class AthenaRootReader(EventReader):
         )
         self.log.debug("Particles branches read")
         sp_branches = self._slice_arrays(
-            all_arrays, entry, athena_root_utils.spacepoint_branch_names
+            all_arrays, entry, self.spacepoint_branch_names
         )
         self.log.debug("Space points branches read")
         cl_branches = self._slice_arrays(
@@ -271,24 +302,40 @@ class AthenaRootReader(EventReader):
             SPACEPOINTS_DATATYPES,
             self.config.get("phi_overlap_sp_only_same_petal", True),
         )
-        truth = athena_utils.remove_undetectable_particles(
-            truth, detectable_particles
-        )
+        truth = athena_utils.remove_undetectable_particles(truth, detectable_particles)
         truth = athena_utils.add_region_labels(truth, self.config["region_labels"])
         truth = athena_utils.add_module_id(truth, self.module_lookup)
 
         # To ease validation when comapring to txt reading, re-order to get same columns ordering
-        truth = truth[athena_root_utils.truth_col_order]
+        truth = truth[self.truth_col_order]
         detectable_particles = detectable_particles[
             athena_root_utils.particles_col_order
         ]
-        if "track_particle_phi" in self.config["feature_sets"]["track_features"]:
+        detectable_particles = self._add_track_particle_features(detectable_particles)
+
+        if self.log.getEffectiveLevel() == logging.DEBUG:
+            print("\n*** Truth ***\n")
+            print(truth)
+            print(truth.dtypes)
+
+            print("\n*** Particles ***\n")
+            print(detectable_particles)
+            print(detectable_particles.dtypes)
+
+        return detectable_particles, truth
+
+    def _add_track_particle_features(self, detectable_particles):
+        """track_particle_phi/d0/z0, computed identically for the CSV and direct-PyG
+        paths so a config requesting these features gets the same result either way."""
+        track_features = self.config["feature_sets"]["track_features"]
+
+        if "track_particle_phi" in track_features:
             print("Calculating track_particle_phi for detectable particles")
             detectable_particles["phi"] = np.arctan2(
                 detectable_particles["py"], detectable_particles["px"]
             )
 
-        if "track_particle_d0" in self.config["feature_sets"]["track_features"]:
+        if "track_particle_d0" in track_features:
             print("Calculating track_particle_d0 for detectable particles")
             vx = detectable_particles["vx"]
             vy = detectable_particles["vy"]
@@ -304,7 +351,7 @@ class AthenaRootReader(EventReader):
 
             detectable_particles["d0"] = np.sqrt((cx) ** 2 + (cy) ** 2) - R
 
-        if "track_particle_z0" in self.config["feature_sets"]["track_features"]:
+        if "track_particle_z0" in track_features:
             print("Calculating track_particle_z0 for detectable particles")
             vx = detectable_particles["vx"]
             vy = detectable_particles["vy"]
@@ -336,36 +383,29 @@ class AthenaRootReader(EventReader):
 
             detectable_particles["z0"] = vz - R * np.abs(phi_c - phi_v) * pz / pt
 
-        if self.log.getEffectiveLevel() == logging.DEBUG:
-            print("\n*** Truth ***\n")
-            print(truth)
-            print(truth.dtypes)
-
-            print("\n*** Particles ***\n")
-            print(detectable_particles)
-            print(detectable_particles.dtypes)
-
-        return detectable_particles, truth
+        return detectable_particles
 
     def _build_all_csv(self, dataset, dataset_name):
-        dataset = list(dataset)
-        dataset.sort(key=lambda evt: self._resolve_filename(evt))
-        chunksize = self.config.get("chunksize", 1)
+        groups = self._group_events_by_file(list(dataset))
         output_dir = os.path.join(self.config["stage_dir"], dataset_name)
         os.makedirs(output_dir, exist_ok=True)
 
         max_workers = self.config.get("max_workers", 1)
         if max_workers != 1:
             process_map(
-                partial(self._build_single_csv, output_dir=output_dir),
-                dataset,
+                partial(self._build_csv_group, output_dir=output_dir),
+                groups,
                 max_workers=max_workers,
-                chunksize=chunksize,
+                chunksize=1,
                 desc=f"Building {dataset_name} CSV files",
             )
         else:
-            for event in tqdm(dataset, desc=f"Building {dataset_name} CSV files"):
-                self._build_single_csv(event, output_dir=output_dir)
+            for group in tqdm(groups, desc=f"Building {dataset_name} CSV files"):
+                self._build_csv_group(group, output_dir=output_dir)
+
+    def _build_csv_group(self, events, output_dir=None):
+        for event in events:
+            self._build_single_csv(event, output_dir=output_dir)
 
     def _build_single_csv(self, event, output_dir=None):
         # Trick to make all workers are using separate CPUs
@@ -424,22 +464,24 @@ class AthenaRootReader(EventReader):
         stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
         os.makedirs(stage_dir, exist_ok=True)
 
-        dataset = list(dataset)
-        dataset.sort(key=lambda evt: self._resolve_filename(evt))
-        chunksize = self.config.get("chunksize", 1)
+        groups = self._group_events_by_file(list(dataset))
 
         max_workers = self.config.get("max_workers", 1)
         if max_workers != 1:
             process_map(
-                partial(self._build_single_pyg_event_from_root, output_dir=stage_dir),
-                dataset,
+                partial(self._build_pyg_group, output_dir=stage_dir),
+                groups,
                 max_workers=max_workers,
-                chunksize=chunksize,
+                chunksize=1,
                 desc=f"Building {dataset_name} graphs",
             )
         else:
-            for event in tqdm(dataset, desc=f"Building {dataset_name} graphs"):
-                self._build_single_pyg_event_from_root(event, output_dir=stage_dir)
+            for group in tqdm(groups, desc=f"Building {dataset_name} graphs"):
+                self._build_pyg_group(group, output_dir=stage_dir)
+
+    def _build_pyg_group(self, events, output_dir=None):
+        for event in events:
+            self._build_single_pyg_event_from_root(event, output_dir=output_dir)
 
     def _build_single_pyg_event_from_root(self, event_id, output_dir=None):
         os.sched_setaffinity(0, range(1000))
