@@ -44,8 +44,9 @@ class AthenaRootReader(EventReader):
             "fix_index_mismatch", False
         )  # fix bug only for old dump version
 
-        self._cached_tree = None
+        self._cached_arrays = None
         self._cached_filename = None
+        self._cached_num_entries = None
         self.config.setdefault("skip_csv_conversion", True)
 
         # Get list of all root files in input_dir (sorted)
@@ -144,22 +145,34 @@ class AthenaRootReader(EventReader):
     def _file_key(self, event):
         return self._resolve_filename(event) + ":" + self.tree_name
 
-    def _get_tree(self, event):
-        """Return the cached TTree handle for the file containing `event`,
-        opening (and caching) a new one only when the file changes."""
+    def _load_bulk_arrays(self, event):
+        """Read every entry of the file containing `event` in a single pass and
+        cache it, so subsequent events from the same file only need a slice."""
         file_key = self._file_key(event)
         if self._cached_filename != file_key:
-            self._cached_tree = None
-            self.log.debug(f"Opening file {file_key} for event {event}")
-            self._cached_tree = uproot.open(
+            self._cached_arrays = None
+            self._cached_num_entries = None
+            self.log.debug(f"Opening file {file_key} for bulk read")
+            tree = uproot.open(
                 file_key,
                 filter_name=athena_root_utils.all_branches,
                 library="ak",
             )
+            self._cached_num_entries = tree.num_entries
+            self.log.debug(
+                f"Reading all {self._cached_num_entries} entries from {file_key}"
+            )
+            bulk = tree.arrays(
+                athena_root_utils.all_branches,
+                entry_start=0,
+                entry_stop=self._cached_num_entries,
+                library="ak",
+            )
+            self._cached_arrays = {k: bulk[k] for k in bulk.fields}
 
             # Starting from v5 of dump, we have the branch 'SPisOverlap', together with the fix
             # of SP->cluster indices (not more +1 shift to be corrected)
-            if "SPisOverlap" not in self._cached_tree.keys():
+            if "SPisOverlap" not in self._cached_arrays:
                 self.fix_index_mismatch = True
                 self.log.info(
                     "You are running on file older than v5, the +1 shift in cluster indices will be corrected"
@@ -171,7 +184,12 @@ class AthenaRootReader(EventReader):
                     athena_root_utils.truth_col_order.remove("SPisOverlap")
 
             self._cached_filename = file_key
-        return self._cached_tree
+        return self._cached_arrays
+
+    def _slice_arrays(self, all_arrays, entry, branch_names):
+        return {
+            k: v[entry : entry + 1] for k, v in all_arrays.items() if k in branch_names
+        }
 
     def _read_event_dataframes(self, event):
         """Read one event from ROOT and build the (detectable_particles, truth)
@@ -179,38 +197,24 @@ class AthenaRootReader(EventReader):
         event should be skipped."""
         entry = self.evtsmap[event]["entry"]
 
-        # Get or create a cached TTree handle
-        tree = self._get_tree(event)
+        all_arrays = self._load_bulk_arrays(event)
 
-        if "SPisOverlap" not in tree.keys() and self.config.get("overlap_sp_cut"):
+        if "SPisOverlap" not in all_arrays and self.config.get("overlap_sp_cut"):
             raise ValueError(
                 "Error, we will try to cut on the overlap space points flag while it is absent in the TTree!"
             )
 
-        # Get the dict of np arrays corresponding the the wished TBranches, only for the desired event number
-        part_branches = tree.arrays(
-            athena_root_utils.particle_branch_names,
-            entry_start=entry,
-            entry_stop=(entry + 1),
-            library="ak",
+        part_branches = self._slice_arrays(
+            all_arrays, entry, athena_root_utils.particle_branch_names
         )
-        part_branches = {k: part_branches[k] for k in part_branches.fields}
         self.log.debug("Particles branches read")
-        sp_branches = tree.arrays(
-            athena_root_utils.spacepoint_branch_names,
-            entry_start=entry,
-            entry_stop=(entry + 1),
-            library="ak",
+        sp_branches = self._slice_arrays(
+            all_arrays, entry, athena_root_utils.spacepoint_branch_names
         )
-        sp_branches = {k: sp_branches[k] for k in sp_branches.fields}
         self.log.debug("Space points branches read")
-        cl_branches = tree.arrays(
-            athena_root_utils.cluster_branch_names,
-            entry_start=entry,
-            entry_stop=(entry + 1),
-            library="ak",
+        cl_branches = self._slice_arrays(
+            all_arrays, entry, athena_root_utils.cluster_branch_names
         )
-        cl_branches = {k: cl_branches[k] for k in cl_branches.fields}
         self.log.debug("Clusters branches read")
 
         # Read particles
