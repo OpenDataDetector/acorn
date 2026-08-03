@@ -131,64 +131,6 @@ class AthenaRootReader(EventReader):
                 f"Selecting overlap space points with flag < {self.config.get('overlap_sp_cut')}"
             )
 
-    def _build_all_pyg(self, dataset_name):
-        # CSVs were requested and written: build graphs from them, as the base class does.
-        if not self.config.get("skip_csv_conversion"):
-            return super()._build_all_pyg(dataset_name)
-
-        if dataset_name == "trainset":
-            dataset = self.trainset
-        elif dataset_name == "valset":
-            dataset = self.valset
-        elif dataset_name == "testset":
-            dataset = self.testset
-        else:
-            self.log.warning(f"Unknown dataset name {dataset_name}")
-            return
-
-        if not dataset:
-            self.log.warning(f"No dataset available for {dataset_name}")
-            return
-
-        stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
-        os.makedirs(stage_dir, exist_ok=True)
-
-        dataset = list(dataset)
-
-        max_workers = self.config.get("max_workers", 1)
-        if max_workers != 1:
-            process_map(
-                partial(self._build_single_pyg_event, output_dir=stage_dir),
-                dataset,
-                max_workers=max_workers,
-                chunksize=1,
-                desc=f"Building {dataset_name} graphs",
-            )
-        else:
-            for event in tqdm(dataset, desc=f"Building {dataset_name} graphs"):
-                self._build_single_pyg_event(event, output_dir=stage_dir)
-
-    def _build_single_pyg_event(self, event_id, output_dir=None):
-        os.sched_setaffinity(0, range(1000))
-
-        event_id_str = f"{int(event_id):09}"
-
-        graph_path = os.path.join(
-            output_dir, f"{self.event_prefix}event{event_id_str}-graph.pyg"
-        )
-        if pyg_exists(graph_path):
-            self.log.info(f"Graph {event_id} already exists, skipping...")
-            return
-
-        result = self._read_event_dataframes(event_id)
-        if result is None:
-            return
-        detectable_particles, truth = result
-
-        self._build_single_pyg_from_df(
-            detectable_particles, truth, event_id_str, output_dir
-        )
-
     def _read_event_dataframes(self, event):
         """Read one event from ROOT and build the (detectable_particles, truth)
         dataframes. Shared by the CSV and direct-PyG paths; returns None if the
@@ -427,3 +369,61 @@ class AthenaRootReader(EventReader):
             print("\n*** Particles ***\n")
             print(detectable_particles)
             print(detectable_particles.dtypes)
+
+    def _build_all_pyg(self, dataset_name):
+        # CSVs were requested and written: build graphs from them, as the base class does.
+        if not self.config.get("skip_csv_conversion"):
+            return super()._build_all_pyg(dataset_name)
+
+        if dataset_name == "trainset":
+            dataset = self.trainset
+        elif dataset_name == "valset":
+            dataset = self.valset
+        elif dataset_name == "testset":
+            dataset = self.testset
+        else:
+            self.log.warning(f"Unknown dataset name {dataset_name}")
+            return
+
+        if not dataset:
+            self.log.warning(f"No dataset available for {dataset_name}")
+            return
+
+        stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
+        os.makedirs(stage_dir, exist_ok=True)
+
+        dataset = list(dataset)
+
+        max_workers = self.config.get("max_workers", 1)
+        if max_workers != 1:
+            process_map(
+                partial(self._build_single_pyg_event, output_dir=stage_dir),
+                dataset,
+                max_workers=max_workers,
+                chunksize=1,
+                desc=f"Building {dataset_name} graphs",
+            )
+        else:
+            for event in tqdm(dataset, desc=f"Building {dataset_name} graphs"):
+                self._build_single_pyg_event(event, output_dir=stage_dir)
+
+    def _build_single_pyg_event(self, event_id, output_dir=None):
+        os.sched_setaffinity(0, range(1000))
+
+        event_id_str = f"{int(event_id):09}"
+
+        graph_path = os.path.join(
+            output_dir, f"{self.event_prefix}event{event_id_str}-graph.pyg"
+        )
+        if pyg_exists(graph_path):
+            self.log.info(f"Graph {event_id} already exists, skipping...")
+            return
+
+        result = self._read_event_dataframes(event_id)
+        if result is None:
+            return
+        detectable_particles, truth = result
+
+        self._build_single_pyg_from_df(
+            detectable_particles, truth, event_id_str, output_dir
+        )
