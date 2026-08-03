@@ -46,7 +46,6 @@ class AthenaRootReader(EventReader):
 
         self._cached_arrays = None
         self._cached_filename = None
-        self._cached_num_entries = None
         self.config.setdefault("skip_csv_conversion", True)
 
         # Instance copies: the v5-fallback branch removal (SPisOverlap) mutates
@@ -165,6 +164,11 @@ class AthenaRootReader(EventReader):
             events.sort(key=lambda e: self.evtsmap[e]["entry"])
             ordered_groups.append(events)
 
+        # window_size only controls dispatch granularity (how many events land on
+        # one process_map task), for load balancing across workers when one file
+        # has far more events than others. It does not bound _load_bulk_arrays'
+        # memory: every window from the same file still triggers a full-file bulk
+        # read on first access, since the cache key is the file, not the window.
         window_size = self.config.get("window_size")
         if not window_size:
             return ordered_groups
@@ -181,20 +185,17 @@ class AthenaRootReader(EventReader):
         file_key = self._file_key(event)
         if self._cached_filename != file_key:
             self._cached_arrays = None
-            self._cached_num_entries = None
             self.log.debug(f"Opening file {file_key} for bulk read")
             tree = uproot.open(file_key)
-            self._cached_num_entries = tree.num_entries
-            self.log.debug(
-                f"Reading all {self._cached_num_entries} entries from {file_key}"
-            )
+            num_entries = tree.num_entries
+            self.log.debug(f"Reading all {num_entries} entries from {file_key}")
             # library="ak" avoids uproot's slow pure-Python decode path for nested
             # branches (CLhardware, CLparticleLink_*) -- ~15x faster, no downside
             # for the plain numeric branches.
             self._cached_arrays = tree.arrays(
                 athena_root_utils.all_branches,
                 entry_start=0,
-                entry_stop=self._cached_num_entries,
+                entry_stop=num_entries,
                 library="ak",
             )
 
@@ -385,23 +386,30 @@ class AthenaRootReader(EventReader):
 
         return detectable_particles
 
+    def _dispatch_groups(self, groups, build_group_fn, output_dir, desc):
+        max_workers = self.config.get("max_workers", 1)
+        if max_workers != 1:
+            process_map(
+                partial(build_group_fn, output_dir=output_dir),
+                groups,
+                max_workers=max_workers,
+                chunksize=1,
+                desc=desc,
+            )
+        else:
+            for group in tqdm(groups, desc=desc):
+                build_group_fn(group, output_dir=output_dir)
+
     def _build_all_csv(self, dataset, dataset_name):
         groups = self._group_events_by_file(list(dataset))
         output_dir = os.path.join(self.config["stage_dir"], dataset_name)
         os.makedirs(output_dir, exist_ok=True)
-
-        max_workers = self.config.get("max_workers", 1)
-        if max_workers != 1:
-            process_map(
-                partial(self._build_csv_group, output_dir=output_dir),
-                groups,
-                max_workers=max_workers,
-                chunksize=1,
-                desc=f"Building {dataset_name} CSV files",
-            )
-        else:
-            for group in tqdm(groups, desc=f"Building {dataset_name} CSV files"):
-                self._build_csv_group(group, output_dir=output_dir)
+        self._dispatch_groups(
+            groups,
+            self._build_csv_group,
+            output_dir,
+            desc=f"Building {dataset_name} CSV files",
+        )
 
     def _build_csv_group(self, events, output_dir=None):
         for event in events:
@@ -465,19 +473,12 @@ class AthenaRootReader(EventReader):
         os.makedirs(stage_dir, exist_ok=True)
 
         groups = self._group_events_by_file(list(dataset))
-
-        max_workers = self.config.get("max_workers", 1)
-        if max_workers != 1:
-            process_map(
-                partial(self._build_pyg_group, output_dir=stage_dir),
-                groups,
-                max_workers=max_workers,
-                chunksize=1,
-                desc=f"Building {dataset_name} graphs",
-            )
-        else:
-            for group in tqdm(groups, desc=f"Building {dataset_name} graphs"):
-                self._build_pyg_group(group, output_dir=stage_dir)
+        self._dispatch_groups(
+            groups,
+            self._build_pyg_group,
+            stage_dir,
+            desc=f"Building {dataset_name} graphs",
+        )
 
     def _build_pyg_group(self, events, output_dir=None):
         for event in events:
