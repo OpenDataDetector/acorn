@@ -362,14 +362,6 @@ class AthenaRootReader(EventReader):
         )
         self.log.debug(f"truth.csv and particles.csv made for event {event}")
 
-        if self.log.getEffectiveLevel() == logging.DEBUG:
-            print("\n*** Truth ***\n")
-            print(truth)
-            print(truth.dtypes)
-            print("\n*** Particles ***\n")
-            print(detectable_particles)
-            print(detectable_particles.dtypes)
-
     def _build_all_pyg(self, dataset_name):
         # CSVs were requested and written: build graphs from them, as the base class does.
         if not self.config.get("skip_csv_conversion"):
