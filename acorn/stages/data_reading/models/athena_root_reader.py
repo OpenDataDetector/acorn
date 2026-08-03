@@ -15,7 +15,6 @@
 import os
 import uproot
 import logging
-import warnings
 import numpy as np
 from functools import partial
 
