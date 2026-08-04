@@ -389,7 +389,7 @@ class AthenaRootReader(EventReader):
         max_workers = self.config.get("max_workers", 1)
         if max_workers != 1:
             process_map(
-                partial(self._build_single_pyg_event, output_dir=stage_dir),
+                partial(self._build_single_pyg_event_from_root, output_dir=stage_dir),
                 dataset,
                 max_workers=max_workers,
                 chunksize=1,
@@ -397,9 +397,9 @@ class AthenaRootReader(EventReader):
             )
         else:
             for event in tqdm(dataset, desc=f"Building {dataset_name} graphs"):
-                self._build_single_pyg_event(event, output_dir=stage_dir)
+                self._build_single_pyg_event_from_root(event, output_dir=stage_dir)
 
-    def _build_single_pyg_event(self, event_id, output_dir=None):
+    def _build_single_pyg_event_from_root(self, event_id, output_dir=None):
         os.sched_setaffinity(0, range(1000))
 
         event_id_str = f"{int(event_id):09}"
