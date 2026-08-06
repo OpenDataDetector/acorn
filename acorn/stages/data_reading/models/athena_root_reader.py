@@ -230,7 +230,59 @@ class AthenaRootReader(EventReader):
         detectable_particles = detectable_particles[
             athena_root_utils.particles_col_order
         ]
-        detectable_particles = self._add_track_particle_features(detectable_particles)
+        if "track_particle_phi" in self.config["feature_sets"]["track_features"]:
+            print("Calculating track_particle_phi for detectable particles")
+            detectable_particles["phi"] = np.arctan2(
+                detectable_particles["py"], detectable_particles["px"]
+            )
+
+        if "track_particle_d0" in self.config["feature_sets"]["track_features"]:
+            print("Calculating track_particle_d0 for detectable particles")
+            vx = detectable_particles["vx"]
+            vy = detectable_particles["vy"]
+            px = detectable_particles["px"]
+            py = detectable_particles["py"]
+            pt = detectable_particles["pt"]
+            q = detectable_particles["charge"]
+            B = 2.0  # Tesla
+
+            cx = vx + np.sign(q) * py / (0.3 * B * np.abs(q))
+            cy = vy - np.sign(q) * px / (0.3 * B * np.abs(q))
+            R = pt / (B * 0.3 * np.abs(q))
+
+            detectable_particles["d0"] = np.sqrt((cx) ** 2 + (cy) ** 2) - R
+
+        if "track_particle_z0" in self.config["feature_sets"]["track_features"]:
+            print("Calculating track_particle_z0 for detectable particles")
+            vx = detectable_particles["vx"]
+            vy = detectable_particles["vy"]
+            vz = detectable_particles["vz"]
+            px = detectable_particles["px"]
+            py = detectable_particles["py"]
+            pz = detectable_particles["pz"]
+            pt = detectable_particles["pt"]
+            q = detectable_particles["charge"]
+            B = 2.0  # Tesla
+
+            cx = vx + np.sign(q) * py / (0.3 * B * np.abs(q))
+            cy = vy - np.sign(q) * px / (0.3 * B * np.abs(q))
+            R = pt / (B * 0.3 * np.abs(q))
+
+            phi_v = np.arctan2(py, px)
+            phi_c = np.sign(q) * np.pi / 2 + np.arctan2(cy, cx)
+
+            # wrap phi_c to (-pi, pi]
+            phi_c = (phi_c + np.pi) % (2 * np.pi) - np.pi
+
+            # align branches of phi_c relative to phi_v
+            mask1 = (phi_c > 0) & (phi_c > 1) & (phi_v < 0)
+            mask2 = (phi_c < 0) & (phi_c < -1) & (phi_v > 0)
+
+            phi_c = phi_c.copy()
+            phi_c[mask1] -= 2 * np.pi
+            phi_c[mask2] += 2 * np.pi
+
+            detectable_particles["z0"] = vz - R * np.abs(phi_c - phi_v) * pz / pt
 
         if self.log.getEffectiveLevel() == logging.DEBUG:
             print("\n*** Truth ***\n")
@@ -414,67 +466,6 @@ class AthenaRootReader(EventReader):
             for k in branch_names
             if k in all_arrays.fields
         }
-
-    def _add_track_particle_features(self, detectable_particles):
-        """track_particle_phi/d0/z0, computed identically for the CSV and direct-PyG
-        paths so a config requesting these features gets the same result either way."""
-        track_features = self.config["feature_sets"]["track_features"]
-
-        if "track_particle_phi" in track_features:
-            print("Calculating track_particle_phi for detectable particles")
-            detectable_particles["phi"] = np.arctan2(
-                detectable_particles["py"], detectable_particles["px"]
-            )
-
-        if "track_particle_d0" in track_features:
-            print("Calculating track_particle_d0 for detectable particles")
-            vx = detectable_particles["vx"]
-            vy = detectable_particles["vy"]
-            px = detectable_particles["px"]
-            py = detectable_particles["py"]
-            pt = detectable_particles["pt"]
-            q = detectable_particles["charge"]
-            B = 2.0  # Tesla
-
-            cx = vx + np.sign(q) * py / (0.3 * B * np.abs(q))
-            cy = vy - np.sign(q) * px / (0.3 * B * np.abs(q))
-            R = pt / (B * 0.3 * np.abs(q))
-
-            detectable_particles["d0"] = np.sqrt((cx) ** 2 + (cy) ** 2) - R
-
-        if "track_particle_z0" in track_features:
-            print("Calculating track_particle_z0 for detectable particles")
-            vx = detectable_particles["vx"]
-            vy = detectable_particles["vy"]
-            vz = detectable_particles["vz"]
-            px = detectable_particles["px"]
-            py = detectable_particles["py"]
-            pz = detectable_particles["pz"]
-            pt = detectable_particles["pt"]
-            q = detectable_particles["charge"]
-            B = 2.0  # Tesla
-
-            cx = vx + np.sign(q) * py / (0.3 * B * np.abs(q))
-            cy = vy - np.sign(q) * px / (0.3 * B * np.abs(q))
-            R = pt / (B * 0.3 * np.abs(q))
-
-            phi_v = np.arctan2(py, px)
-            phi_c = np.sign(q) * np.pi / 2 + np.arctan2(cy, cx)
-
-            # wrap phi_c to (-pi, pi]
-            phi_c = (phi_c + np.pi) % (2 * np.pi) - np.pi
-
-            # align branches of phi_c relative to phi_v
-            mask1 = (phi_c > 0) & (phi_c > 1) & (phi_v < 0)
-            mask2 = (phi_c < 0) & (phi_c < -1) & (phi_v > 0)
-
-            phi_c = phi_c.copy()
-            phi_c[mask1] -= 2 * np.pi
-            phi_c[mask2] += 2 * np.pi
-
-            detectable_particles["z0"] = vz - R * np.abs(phi_c - phi_v) * pz / pt
-
-        return detectable_particles
 
     def _dispatch_groups(self, groups, build_group_fn, output_dir, desc):
         max_workers = self.config.get("max_workers", 1)
