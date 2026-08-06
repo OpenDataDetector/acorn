@@ -50,12 +50,6 @@ class AthenaRootReader(EventReader):
         self._cached_filename = None
         self.config.setdefault("skip_csv_conversion", True)
 
-        # Instance copies: the v5-fallback branch removal (SPisOverlap) mutates
-        # these lists per-file. Module-level lists would leak across files/workers
-        # sharing the same process depending on import order; instance state doesn't.
-        self.spacepoint_branch_names = list(athena_root_utils.spacepoint_branch_names)
-        self.truth_col_order = list(athena_root_utils.truth_col_order)
-
         # Get list of all root files in input_dir (sorted)
         input_sets = {
             dataset_name: self.config["input_sets"][f"{dataset_name}"]
@@ -161,10 +155,10 @@ class AthenaRootReader(EventReader):
                 self.log.info(
                     "You are running on file older than v5, the +1 shift in cluster indices will be corrected"
                 )
-                if "SPisOverlap" in self.spacepoint_branch_names:
-                    self.spacepoint_branch_names.remove("SPisOverlap")
-                if "SPisOverlap" in self.truth_col_order:
-                    self.truth_col_order.remove("SPisOverlap")
+                if "SPisOverlap" in athena_root_utils.spacepoint_branch_names:
+                    athena_root_utils.spacepoint_branch_names.remove("SPisOverlap")
+                if "SPisOverlap" in athena_root_utils.truth_col_order:
+                    athena_root_utils.truth_col_order.remove("SPisOverlap")
 
             if "SPisOverlap" not in tree.keys() and self.config.get("overlap_sp_cut"):
                 raise ValueError(
@@ -181,7 +175,7 @@ class AthenaRootReader(EventReader):
                 library="ak",
             )
             self._cached_sp_branches = tree.arrays(
-                self.spacepoint_branch_names,
+                athena_root_utils.spacepoint_branch_names,
                 entry_start=0,
                 entry_stop=num_entries,
                 library="ak",
@@ -271,7 +265,7 @@ class AthenaRootReader(EventReader):
             truth = athena_utils.add_module_id(truth, self.module_lookup)
 
             # To ease validation when comapring to txt reading, re-order to get same columns ordering
-            truth = truth[self.truth_col_order]
+            truth = truth[athena_root_utils.truth_col_order]
             detectable_particles = detectable_particles[
                 athena_root_utils.particles_col_order
             ]
