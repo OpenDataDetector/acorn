@@ -15,6 +15,7 @@
 import os
 import uproot
 import logging
+import warnings
 import numpy as np
 from functools import partial
 
@@ -138,88 +139,6 @@ class AthenaRootReader(EventReader):
                 f"Selecting overlap space points with flag < {self.config.get('overlap_sp_cut')}"
             )
 
-    def _resolve_filename(self, event):
-        # Determine which root file to read given the event number to be processed
-        # In case we use files on grid local disk (with xrootd), we provide the full file name (base name otherwise)
-        if self.config["input_dir"] == "XROOTD":
-            return self.evtsmap[event]["fname"]
-        fname = os.path.basename(self.evtsmap[event]["fname"])
-        return os.path.join(self.config["input_dir"], fname)
-
-    def _file_key(self, event):
-        return self._resolve_filename(event) + ":" + self.tree_name
-
-    def _group_events_by_file(self, dataset):
-        """Group events by resolved ROOT file, sorted within each group by TTree
-        entry, so a worker that receives a group reads its file exactly once,
-        sequentially, regardless of chunksize/worker count."""
-        groups = {}
-        for evt in dataset:
-            groups.setdefault(self._resolve_filename(evt), []).append(evt)
-
-        ordered_groups = []
-        for fname in sorted(groups.keys()):
-            events = groups[fname]
-            events.sort(key=lambda e: self.evtsmap[e]["entry"])
-            ordered_groups.append(events)
-
-        # window_size only controls dispatch granularity (how many events land on
-        # one process_map task), for load balancing across workers when one file
-        # has far more events than others. It does not bound _load_bulk_arrays'
-        # memory: every window from the same file still triggers a full-file bulk
-        # read on first access, since the cache key is the file, not the window.
-        window_size = self.config.get("window_size")
-        if not window_size:
-            return ordered_groups
-
-        windows = []
-        for events in ordered_groups:
-            for i in range(0, len(events), window_size):
-                windows.append(events[i : i + window_size])
-        return windows
-
-    def _load_bulk_arrays(self, event):
-        """Read every entry of the file containing `event` in a single pass and
-        cache it, so subsequent events from the same file only need a slice."""
-        file_key = self._file_key(event)
-        if self._cached_filename != file_key:
-            self._cached_arrays = None
-            self.log.debug(f"Opening file {file_key} for bulk read")
-            tree = uproot.open(file_key)
-            num_entries = tree.num_entries
-            self.log.debug(f"Reading all {num_entries} entries from {file_key}")
-            # library="ak" avoids uproot's slow pure-Python decode path for nested
-            # branches (CLhardware, CLparticleLink_*) -- ~15x faster, no downside
-            # for the plain numeric branches.
-            self._cached_arrays = tree.arrays(
-                athena_root_utils.all_branches,
-                entry_start=0,
-                entry_stop=num_entries,
-                library="ak",
-            )
-
-            # Starting from v5 of dump, we have the branch 'SPisOverlap', together with the fix
-            # of SP->cluster indices (not more +1 shift to be corrected)
-            if "SPisOverlap" not in self._cached_arrays.fields:
-                self.fix_index_mismatch = True
-                self.log.info(
-                    "You are running on file older than v5, the +1 shift in cluster indices will be corrected"
-                )
-                if "SPisOverlap" in self.spacepoint_branch_names:
-                    self.spacepoint_branch_names.remove("SPisOverlap")
-                if "SPisOverlap" in self.truth_col_order:
-                    self.truth_col_order.remove("SPisOverlap")
-
-            self._cached_filename = file_key
-        return self._cached_arrays
-
-    def _slice_arrays(self, all_arrays, entry, branch_names):
-        return {
-            k: all_arrays[k][entry : entry + 1]
-            for k in branch_names
-            if k in all_arrays.fields
-        }
-
     def _read_event_dataframes(self, event):
         """Read one event from ROOT and build the (detectable_particles, truth)
         dataframes. Shared by the CSV and direct-PyG paths; returns None if the
@@ -324,6 +243,178 @@ class AthenaRootReader(EventReader):
 
         return detectable_particles, truth
 
+    def _build_single_csv(self, event, output_dir=None):
+        # Trick to make all workers are using separate CPUs
+        # https://stackoverflow.com/questions/15639779/why-does-multiprocessing-use-only-a-single-core-after-i-import-numpy
+        os.sched_setaffinity(0, range(1000))
+
+        # Check if file already exists
+        if os.path.exists(
+            os.path.join(
+                output_dir, f"{self.event_prefix}event{event:09}-particles.csv"
+            )
+        ) and os.path.exists(
+            os.path.join(output_dir, f"{self.event_prefix}event{event:09}-truth.csv")
+        ):
+            print(f"File for event number {event} already exists, skipping...")
+            return
+
+        result = self._read_event_dataframes(event)
+        if result is None:
+            return
+        detectable_particles, truth = result
+
+        truth.to_csv(
+            os.path.join(
+                output_dir, f"{self.event_prefix}event{int(event):09}-truth.csv"
+            ),
+            index=False,
+        )
+        detectable_particles.to_csv(
+            os.path.join(
+                output_dir, f"{self.event_prefix}event{int(event):09}-particles.csv"
+            ),
+            index=False,
+        )
+        self.log.debug(f"truth.csv and particles.csv made for event {event}")
+
+    def _build_all_pyg(self, dataset_name):
+        # CSVs were requested and written: build graphs from them, as the base class does.
+        if not self.config.get("skip_csv_conversion"):
+            return super()._build_all_pyg(dataset_name)
+
+        if dataset_name == "trainset":
+            dataset = self.trainset
+        elif dataset_name == "valset":
+            dataset = self.valset
+        elif dataset_name == "testset":
+            dataset = self.testset
+        else:
+            self.log.warning(f"Unknown dataset name {dataset_name}")
+            return
+
+        if not dataset:
+            self.log.warning(f"No dataset available for {dataset_name}")
+            return
+
+        stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
+        os.makedirs(stage_dir, exist_ok=True)
+
+        groups = self._group_events_by_file(list(dataset))
+        self._dispatch_groups(
+            groups,
+            self._build_pyg_group,
+            stage_dir,
+            desc=f"Building {dataset_name} graphs",
+        )
+
+    def _build_single_pyg_event_from_root(self, event_id, output_dir=None):
+        os.sched_setaffinity(0, range(1000))
+
+        event_id_str = f"{int(event_id):09}"
+
+        graph_path = os.path.join(
+            output_dir, f"{self.event_prefix}event{event_id_str}-graph.pyg"
+        )
+        if pyg_exists(graph_path):
+            self.log.info(f"Graph {event_id} already exists, skipping...")
+            return
+
+        result = self._read_event_dataframes(event_id)
+        if result is None:
+            return
+        detectable_particles, truth = result
+
+        self._build_single_pyg_from_df(
+            detectable_particles, truth, event_id_str, output_dir
+        )
+
+    # --- Below: new helpers added for caching TTree reads and grouping events
+    # by file, so a worker reads each ROOT file exactly once regardless of
+    # chunksize/worker count. Not present upstream. ---
+
+    def _resolve_filename(self, event):
+        # Determine which root file to read given the event number to be processed
+        # In case we use files on grid local disk (with xrootd), we provide the full file name (base name otherwise)
+        if self.config["input_dir"] == "XROOTD":
+            return self.evtsmap[event]["fname"]
+        fname = os.path.basename(self.evtsmap[event]["fname"])
+        return os.path.join(self.config["input_dir"], fname)
+
+    def _file_key(self, event):
+        return self._resolve_filename(event) + ":" + self.tree_name
+
+    def _group_events_by_file(self, dataset):
+        """Group events by resolved ROOT file, sorted within each group by TTree
+        entry, so a worker that receives a group reads its file exactly once,
+        sequentially, regardless of chunksize/worker count."""
+        groups = {}
+        for evt in dataset:
+            groups.setdefault(self._resolve_filename(evt), []).append(evt)
+
+        ordered_groups = []
+        for fname in sorted(groups.keys()):
+            events = groups[fname]
+            events.sort(key=lambda e: self.evtsmap[e]["entry"])
+            ordered_groups.append(events)
+
+        # window_size only controls dispatch granularity (how many events land on
+        # one process_map task), for load balancing across workers when one file
+        # has far more events than others. It does not bound _load_bulk_arrays'
+        # memory: every window from the same file still triggers a full-file bulk
+        # read on first access, since the cache key is the file, not the window.
+        window_size = self.config.get("window_size")
+        if not window_size:
+            return ordered_groups
+
+        windows = []
+        for events in ordered_groups:
+            for i in range(0, len(events), window_size):
+                windows.append(events[i : i + window_size])
+        return windows
+
+    def _load_bulk_arrays(self, event):
+        """Read every entry of the file containing `event` in a single pass and
+        cache it, so subsequent events from the same file only need a slice."""
+        file_key = self._file_key(event)
+        if self._cached_filename != file_key:
+            self._cached_arrays = None
+            self.log.debug(f"Opening file {file_key} for bulk read")
+            tree = uproot.open(file_key)
+            num_entries = tree.num_entries
+            self.log.debug(f"Reading all {num_entries} entries from {file_key}")
+            # library="ak" avoids uproot's slow pure-Python decode path for nested
+            # branches (CLhardware, CLparticleLink_*) -- ~15x faster, no downside
+            # for the plain numeric branches.
+            self._cached_arrays = tree.arrays(
+                athena_root_utils.all_branches,
+                entry_start=0,
+                entry_stop=num_entries,
+                library="ak",
+            )
+
+            # Starting from v5 of dump, we have the branch 'SPisOverlap', together with the fix
+            # of SP->cluster indices (not more +1 shift to be corrected)
+            if "SPisOverlap" not in self._cached_arrays.fields:
+                self.fix_index_mismatch = True
+                self.log.info(
+                    "You are running on file older than v5, the +1 shift in cluster indices will be corrected"
+                )
+                if "SPisOverlap" in self.spacepoint_branch_names:
+                    self.spacepoint_branch_names.remove("SPisOverlap")
+                if "SPisOverlap" in self.truth_col_order:
+                    self.truth_col_order.remove("SPisOverlap")
+
+            self._cached_filename = file_key
+        return self._cached_arrays
+
+    def _slice_arrays(self, all_arrays, entry, branch_names):
+        return {
+            k: all_arrays[k][entry : entry + 1]
+            for k in branch_names
+            if k in all_arrays.fields
+        }
+
     def _add_track_particle_features(self, detectable_particles):
         """track_particle_phi/d0/z0, computed identically for the CSV and direct-PyG
         paths so a config requesting these features gets the same result either way."""
@@ -414,92 +505,6 @@ class AthenaRootReader(EventReader):
         for event in events:
             self._build_single_csv(event, output_dir=output_dir)
 
-    def _build_single_csv(self, event, output_dir=None):
-        # Trick to make all workers are using separate CPUs
-        # https://stackoverflow.com/questions/15639779/why-does-multiprocessing-use-only-a-single-core-after-i-import-numpy
-        os.sched_setaffinity(0, range(1000))
-
-        # Check if file already exists
-        if os.path.exists(
-            os.path.join(
-                output_dir, f"{self.event_prefix}event{event:09}-particles.csv"
-            )
-        ) and os.path.exists(
-            os.path.join(output_dir, f"{self.event_prefix}event{event:09}-truth.csv")
-        ):
-            print(f"File for event number {event} already exists, skipping...")
-            return
-
-        result = self._read_event_dataframes(event)
-        if result is None:
-            return
-        detectable_particles, truth = result
-
-        truth.to_csv(
-            os.path.join(
-                output_dir, f"{self.event_prefix}event{int(event):09}-truth.csv"
-            ),
-            index=False,
-        )
-        detectable_particles.to_csv(
-            os.path.join(
-                output_dir, f"{self.event_prefix}event{int(event):09}-particles.csv"
-            ),
-            index=False,
-        )
-        self.log.debug(f"truth.csv and particles.csv made for event {event}")
-
-    def _build_all_pyg(self, dataset_name):
-        # CSVs were requested and written: build graphs from them, as the base class does.
-        if not self.config.get("skip_csv_conversion"):
-            return super()._build_all_pyg(dataset_name)
-
-        if dataset_name == "trainset":
-            dataset = self.trainset
-        elif dataset_name == "valset":
-            dataset = self.valset
-        elif dataset_name == "testset":
-            dataset = self.testset
-        else:
-            self.log.warning(f"Unknown dataset name {dataset_name}")
-            return
-
-        if not dataset:
-            self.log.warning(f"No dataset available for {dataset_name}")
-            return
-
-        stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
-        os.makedirs(stage_dir, exist_ok=True)
-
-        groups = self._group_events_by_file(list(dataset))
-        self._dispatch_groups(
-            groups,
-            self._build_pyg_group,
-            stage_dir,
-            desc=f"Building {dataset_name} graphs",
-        )
-
     def _build_pyg_group(self, events, output_dir=None):
         for event in events:
             self._build_single_pyg_event_from_root(event, output_dir=output_dir)
-
-    def _build_single_pyg_event_from_root(self, event_id, output_dir=None):
-        os.sched_setaffinity(0, range(1000))
-
-        event_id_str = f"{int(event_id):09}"
-
-        graph_path = os.path.join(
-            output_dir, f"{self.event_prefix}event{event_id_str}-graph.pyg"
-        )
-        if pyg_exists(graph_path):
-            self.log.info(f"Graph {event_id} already exists, skipping...")
-            return
-
-        result = self._read_event_dataframes(event_id)
-        if result is None:
-            return
-        detectable_particles, truth = result
-
-        self._build_single_pyg_from_df(
-            detectable_particles, truth, event_id_str, output_dir
-        )
