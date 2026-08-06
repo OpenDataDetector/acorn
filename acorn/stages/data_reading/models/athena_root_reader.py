@@ -167,131 +167,132 @@ class AthenaRootReader(EventReader):
         )
         self.log.debug("Clusters branches read")
 
-        # Read particles
-        particles = athena_root_utils.read_particles(part_branches)
-        if particles is None or len(particles) == 0:
-            warnings.warn(f"No particles found in event number {event}")
-            return None
-        particles = athena_utils.convert_barcodes(particles)
-        particles = particles.astype(
-            {k: v for k, v in PARTICLES_DATATYPES.items() if k in particles.columns}
-        )
-        self.log.debug("Particles data frame made")
-
-        # Read spacepoints
-        spacepoints = athena_root_utils.read_spacepoints(
-            sp_branches, self.config.get("overlap_sp_cut", 999)
-        )
-        # At least 2 spacepoints are needed to build at least one edge
-        if len(spacepoints) < 2:
-            self.log.warn(
-                f"Not enough spacepoints ({len(spacepoints)}) found in event number {event}"
+        if True:
+            # Read particles
+            particles = athena_root_utils.read_particles(part_branches)
+            if particles is None or len(particles) == 0:
+                warnings.warn(f"No particles found in event number {event}")
+                return None
+            particles = athena_utils.convert_barcodes(particles)
+            particles = particles.astype(
+                {k: v for k, v in PARTICLES_DATATYPES.items() if k in particles.columns}
             )
-            return None
+            self.log.debug("Particles data frame made")
 
-        self.log.debug("Space points data frame made")
-        if self.log.getEffectiveLevel() == logging.DEBUG:
-            print("\nSpace points\n")
-            print(spacepoints)
-            print(spacepoints.dtypes)
-
-        # Read clusters
-        clusters = athena_root_utils.read_clusters(
-            cl_branches, particles, self.fix_index_mismatch
-        )
-        self.log.debug("Clusters data frame made")
-        if self.log.getEffectiveLevel() == logging.DEBUG:
-            print("\nClusters\n")
-            print(clusters)
-            print(clusters.dtypes)
-
-        # Get detectable particles
-        detectable_particles = athena_utils.get_detectable_particles(
-            particles, clusters
-        )
-        if len(detectable_particles) == 0:
-            self.log.warn(f"No detectable particles found in event {event}")
-            return None
-        self.log.debug("Detectable particles data frame made")
-
-        # Get truth spacepoints
-        truth = athena_utils.get_truth_spacepoints(
-            spacepoints,
-            clusters,
-            SPACEPOINTS_DATATYPES,
-            self.config.get("phi_overlap_sp_only_same_petal", True),
-        )
-        truth = athena_utils.remove_undetectable_particles(truth, detectable_particles)
-        truth = athena_utils.add_region_labels(truth, self.config["region_labels"])
-        truth = athena_utils.add_module_id(truth, self.module_lookup)
-
-        # To ease validation when comapring to txt reading, re-order to get same columns ordering
-        truth = truth[self.truth_col_order]
-        detectable_particles = detectable_particles[
-            athena_root_utils.particles_col_order
-        ]
-        if "track_particle_phi" in self.config["feature_sets"]["track_features"]:
-            print("Calculating track_particle_phi for detectable particles")
-            detectable_particles["phi"] = np.arctan2(
-                detectable_particles["py"], detectable_particles["px"]
+            # Read spacepoints
+            spacepoints = athena_root_utils.read_spacepoints(
+                sp_branches, self.config.get("overlap_sp_cut", 999)
             )
+            # At least 2 spacepoints are needed to build at least one edge
+            if len(spacepoints) < 2:
+                self.log.warn(
+                    f"Not enough spacepoints ({len(spacepoints)}) found in event number {event}"
+                )
+                return None
 
-        if "track_particle_d0" in self.config["feature_sets"]["track_features"]:
-            print("Calculating track_particle_d0 for detectable particles")
-            vx = detectable_particles["vx"]
-            vy = detectable_particles["vy"]
-            px = detectable_particles["px"]
-            py = detectable_particles["py"]
-            pt = detectable_particles["pt"]
-            q = detectable_particles["charge"]
-            B = 2.0  # Tesla
+            self.log.debug("Space points data frame made")
+            if self.log.getEffectiveLevel() == logging.DEBUG:
+                print("\nSpace points\n")
+                print(spacepoints)
+                print(spacepoints.dtypes)
 
-            cx = vx + np.sign(q) * py / (0.3 * B * np.abs(q))
-            cy = vy - np.sign(q) * px / (0.3 * B * np.abs(q))
-            R = pt / (B * 0.3 * np.abs(q))
+            # Read clusters
+            clusters = athena_root_utils.read_clusters(
+                cl_branches, particles, self.fix_index_mismatch
+            )
+            self.log.debug("Clusters data frame made")
+            if self.log.getEffectiveLevel() == logging.DEBUG:
+                print("\nClusters\n")
+                print(clusters)
+                print(clusters.dtypes)
 
-            detectable_particles["d0"] = np.sqrt((cx) ** 2 + (cy) ** 2) - R
+            # Get detectable particles
+            detectable_particles = athena_utils.get_detectable_particles(
+                particles, clusters
+            )
+            if len(detectable_particles) == 0:
+                self.log.warn(f"No detectable particles found in event {event}")
+                return None
+            self.log.debug("Detectable particles data frame made")
 
-        if "track_particle_z0" in self.config["feature_sets"]["track_features"]:
-            print("Calculating track_particle_z0 for detectable particles")
-            vx = detectable_particles["vx"]
-            vy = detectable_particles["vy"]
-            vz = detectable_particles["vz"]
-            px = detectable_particles["px"]
-            py = detectable_particles["py"]
-            pz = detectable_particles["pz"]
-            pt = detectable_particles["pt"]
-            q = detectable_particles["charge"]
-            B = 2.0  # Tesla
+            # Get truth spacepoints
+            truth = athena_utils.get_truth_spacepoints(
+                spacepoints,
+                clusters,
+                SPACEPOINTS_DATATYPES,
+                self.config.get("phi_overlap_sp_only_same_petal", True),
+            )
+            truth = athena_utils.remove_undetectable_particles(truth, detectable_particles)
+            truth = athena_utils.add_region_labels(truth, self.config["region_labels"])
+            truth = athena_utils.add_module_id(truth, self.module_lookup)
 
-            cx = vx + np.sign(q) * py / (0.3 * B * np.abs(q))
-            cy = vy - np.sign(q) * px / (0.3 * B * np.abs(q))
-            R = pt / (B * 0.3 * np.abs(q))
+            # To ease validation when comapring to txt reading, re-order to get same columns ordering
+            truth = truth[self.truth_col_order]
+            detectable_particles = detectable_particles[
+                athena_root_utils.particles_col_order
+            ]
+            if "track_particle_phi" in self.config["feature_sets"]["track_features"]:
+                print("Calculating track_particle_phi for detectable particles")
+                detectable_particles["phi"] = np.arctan2(
+                    detectable_particles["py"], detectable_particles["px"]
+                )
 
-            phi_v = np.arctan2(py, px)
-            phi_c = np.sign(q) * np.pi / 2 + np.arctan2(cy, cx)
+            if "track_particle_d0" in self.config["feature_sets"]["track_features"]:
+                print("Calculating track_particle_d0 for detectable particles")
+                vx = detectable_particles["vx"]
+                vy = detectable_particles["vy"]
+                px = detectable_particles["px"]
+                py = detectable_particles["py"]
+                pt = detectable_particles["pt"]
+                q = detectable_particles["charge"]
+                B = 2.0  # Tesla
 
-            # wrap phi_c to (-pi, pi]
-            phi_c = (phi_c + np.pi) % (2 * np.pi) - np.pi
+                cx = vx + np.sign(q) * py / (0.3 * B * np.abs(q))
+                cy = vy - np.sign(q) * px / (0.3 * B * np.abs(q))
+                R = pt / (B * 0.3 * np.abs(q))
 
-            # align branches of phi_c relative to phi_v
-            mask1 = (phi_c > 0) & (phi_c > 1) & (phi_v < 0)
-            mask2 = (phi_c < 0) & (phi_c < -1) & (phi_v > 0)
+                detectable_particles["d0"] = np.sqrt((cx) ** 2 + (cy) ** 2) - R
 
-            phi_c = phi_c.copy()
-            phi_c[mask1] -= 2 * np.pi
-            phi_c[mask2] += 2 * np.pi
+            if "track_particle_z0" in self.config["feature_sets"]["track_features"]:
+                print("Calculating track_particle_z0 for detectable particles")
+                vx = detectable_particles["vx"]
+                vy = detectable_particles["vy"]
+                vz = detectable_particles["vz"]
+                px = detectable_particles["px"]
+                py = detectable_particles["py"]
+                pz = detectable_particles["pz"]
+                pt = detectable_particles["pt"]
+                q = detectable_particles["charge"]
+                B = 2.0  # Tesla
 
-            detectable_particles["z0"] = vz - R * np.abs(phi_c - phi_v) * pz / pt
+                cx = vx + np.sign(q) * py / (0.3 * B * np.abs(q))
+                cy = vy - np.sign(q) * px / (0.3 * B * np.abs(q))
+                R = pt / (B * 0.3 * np.abs(q))
 
-        if self.log.getEffectiveLevel() == logging.DEBUG:
-            print("\n*** Truth ***\n")
-            print(truth)
-            print(truth.dtypes)
+                phi_v = np.arctan2(py, px)
+                phi_c = np.sign(q) * np.pi / 2 + np.arctan2(cy, cx)
 
-            print("\n*** Particles ***\n")
-            print(detectable_particles)
-            print(detectable_particles.dtypes)
+                # wrap phi_c to (-pi, pi]
+                phi_c = (phi_c + np.pi) % (2 * np.pi) - np.pi
+
+                # align branches of phi_c relative to phi_v
+                mask1 = (phi_c > 0) & (phi_c > 1) & (phi_v < 0)
+                mask2 = (phi_c < 0) & (phi_c < -1) & (phi_v > 0)
+
+                phi_c = phi_c.copy()
+                phi_c[mask1] -= 2 * np.pi
+                phi_c[mask2] += 2 * np.pi
+
+                detectable_particles["z0"] = vz - R * np.abs(phi_c - phi_v) * pz / pt
+
+            if self.log.getEffectiveLevel() == logging.DEBUG:
+                print("\n*** Truth ***\n")
+                print(truth)
+                print(truth.dtypes)
+
+                print("\n*** Particles ***\n")
+                print(detectable_particles)
+                print(detectable_particles.dtypes)
 
         return detectable_particles, truth
 
