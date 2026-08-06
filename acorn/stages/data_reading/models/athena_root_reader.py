@@ -44,7 +44,9 @@ class AthenaRootReader(EventReader):
             "fix_index_mismatch", False
         )  # fix bug only for old dump version
 
-        self._cached_arrays = None
+        self._cached_part_branches = None
+        self._cached_sp_branches = None
+        self._cached_cl_branches = None
         self._cached_filename = None
         self.config.setdefault("skip_csv_conversion", True)
 
@@ -147,24 +149,14 @@ class AthenaRootReader(EventReader):
 
         file_key = self._file_key(event)
         if self._cached_filename != file_key:
-            self._cached_arrays = None
             self.log.debug(f"Opening file {file_key} for bulk read")
             tree = uproot.open(file_key)
             num_entries = tree.num_entries
             self.log.debug(f"Reading all {num_entries} entries from {file_key}")
-            # library="ak" avoids uproot's slow pure-Python decode path for nested
-            # branches (CLhardware, CLparticleLink_*) -- ~15x faster, no downside
-            # for the plain numeric branches.
-            self._cached_arrays = tree.arrays(
-                athena_root_utils.all_branches,
-                entry_start=0,
-                entry_stop=num_entries,
-                library="ak",
-            )
 
             # Starting from v5 of dump, we have the branch 'SPisOverlap', together with the fix
             # of SP->cluster indices (not more +1 shift to be corrected)
-            if "SPisOverlap" not in self._cached_arrays.fields:
+            if "SPisOverlap" not in tree.keys():
                 self.fix_index_mismatch = True
                 self.log.info(
                     "You are running on file older than v5, the +1 shift in cluster indices will be corrected"
@@ -174,27 +166,49 @@ class AthenaRootReader(EventReader):
                 if "SPisOverlap" in self.truth_col_order:
                     self.truth_col_order.remove("SPisOverlap")
 
-            self._cached_filename = file_key
-        all_arrays = self._cached_arrays
+            if "SPisOverlap" not in tree.keys() and self.config.get("overlap_sp_cut"):
+                raise ValueError(
+                    "Error, we will try to cut on the overlap space points flag while it is absent in the TTree!"
+                )
 
-        if "SPisOverlap" not in all_arrays.fields and self.config.get(
-            "overlap_sp_cut"
-        ):
-            raise ValueError(
-                "Error, we will try to cut on the overlap space points flag while it is absent in the TTree!"
+            # library="ak" avoids uproot's slow pure-Python decode path for nested
+            # branches (CLhardware, CLparticleLink_*) -- ~15x faster, no downside
+            # for the plain numeric branches.
+            self._cached_part_branches = tree.arrays(
+                athena_root_utils.particle_branch_names,
+                entry_start=0,
+                entry_stop=num_entries,
+                library="ak",
+            )
+            self._cached_sp_branches = tree.arrays(
+                self.spacepoint_branch_names,
+                entry_start=0,
+                entry_stop=num_entries,
+                library="ak",
+            )
+            self._cached_cl_branches = tree.arrays(
+                athena_root_utils.cluster_branch_names,
+                entry_start=0,
+                entry_stop=num_entries,
+                library="ak",
             )
 
-        part_branches = self._slice_arrays(
-            all_arrays, entry, athena_root_utils.particle_branch_names
-        )
+            self._cached_filename = file_key
+
+        part_branches = {
+            k: self._cached_part_branches[k][entry : entry + 1]
+            for k in self._cached_part_branches.fields
+        }
         self.log.debug("Particles branches read")
-        sp_branches = self._slice_arrays(
-            all_arrays, entry, self.spacepoint_branch_names
-        )
+        sp_branches = {
+            k: self._cached_sp_branches[k][entry : entry + 1]
+            for k in self._cached_sp_branches.fields
+        }
         self.log.debug("Space points branches read")
-        cl_branches = self._slice_arrays(
-            all_arrays, entry, athena_root_utils.cluster_branch_names
-        )
+        cl_branches = {
+            k: self._cached_cl_branches[k][entry : entry + 1]
+            for k in self._cached_cl_branches.fields
+        }
         self.log.debug("Clusters branches read")
 
         if True:
@@ -455,13 +469,6 @@ class AthenaRootReader(EventReader):
             for i in range(0, len(events), window_size):
                 windows.append(events[i : i + window_size])
         return windows
-
-    def _slice_arrays(self, all_arrays, entry, branch_names):
-        return {
-            k: all_arrays[k][entry : entry + 1]
-            for k in branch_names
-            if k in all_arrays.fields
-        }
 
     def _dispatch_groups(self, groups, build_group_fn, output_dir, desc):
         max_workers = self.config.get("max_workers", 1)
