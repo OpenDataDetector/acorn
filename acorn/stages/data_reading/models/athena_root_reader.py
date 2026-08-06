@@ -145,7 +145,37 @@ class AthenaRootReader(EventReader):
         event should be skipped."""
         entry = self.evtsmap[event]["entry"]
 
-        all_arrays = self._load_bulk_arrays(event)
+        file_key = self._file_key(event)
+        if self._cached_filename != file_key:
+            self._cached_arrays = None
+            self.log.debug(f"Opening file {file_key} for bulk read")
+            tree = uproot.open(file_key)
+            num_entries = tree.num_entries
+            self.log.debug(f"Reading all {num_entries} entries from {file_key}")
+            # library="ak" avoids uproot's slow pure-Python decode path for nested
+            # branches (CLhardware, CLparticleLink_*) -- ~15x faster, no downside
+            # for the plain numeric branches.
+            self._cached_arrays = tree.arrays(
+                athena_root_utils.all_branches,
+                entry_start=0,
+                entry_stop=num_entries,
+                library="ak",
+            )
+
+            # Starting from v5 of dump, we have the branch 'SPisOverlap', together with the fix
+            # of SP->cluster indices (not more +1 shift to be corrected)
+            if "SPisOverlap" not in self._cached_arrays.fields:
+                self.fix_index_mismatch = True
+                self.log.info(
+                    "You are running on file older than v5, the +1 shift in cluster indices will be corrected"
+                )
+                if "SPisOverlap" in self.spacepoint_branch_names:
+                    self.spacepoint_branch_names.remove("SPisOverlap")
+                if "SPisOverlap" in self.truth_col_order:
+                    self.truth_col_order.remove("SPisOverlap")
+
+            self._cached_filename = file_key
+        all_arrays = self._cached_arrays
 
         if "SPisOverlap" not in all_arrays.fields and self.config.get(
             "overlap_sp_cut"
@@ -413,9 +443,9 @@ class AthenaRootReader(EventReader):
 
         # window_size only controls dispatch granularity (how many events land on
         # one process_map task), for load balancing across workers when one file
-        # has far more events than others. It does not bound _load_bulk_arrays'
-        # memory: every window from the same file still triggers a full-file bulk
-        # read on first access, since the cache key is the file, not the window.
+        # has far more events than others. It does not bound the per-file bulk
+        # read's memory: every window from the same file still triggers a full-file
+        # bulk read on first access, since the cache key is the file, not the window.
         window_size = self.config.get("window_size")
         if not window_size:
             return ordered_groups
@@ -425,41 +455,6 @@ class AthenaRootReader(EventReader):
             for i in range(0, len(events), window_size):
                 windows.append(events[i : i + window_size])
         return windows
-
-    def _load_bulk_arrays(self, event):
-        """Read every entry of the file containing `event` in a single pass and
-        cache it, so subsequent events from the same file only need a slice."""
-        file_key = self._file_key(event)
-        if self._cached_filename != file_key:
-            self._cached_arrays = None
-            self.log.debug(f"Opening file {file_key} for bulk read")
-            tree = uproot.open(file_key)
-            num_entries = tree.num_entries
-            self.log.debug(f"Reading all {num_entries} entries from {file_key}")
-            # library="ak" avoids uproot's slow pure-Python decode path for nested
-            # branches (CLhardware, CLparticleLink_*) -- ~15x faster, no downside
-            # for the plain numeric branches.
-            self._cached_arrays = tree.arrays(
-                athena_root_utils.all_branches,
-                entry_start=0,
-                entry_stop=num_entries,
-                library="ak",
-            )
-
-            # Starting from v5 of dump, we have the branch 'SPisOverlap', together with the fix
-            # of SP->cluster indices (not more +1 shift to be corrected)
-            if "SPisOverlap" not in self._cached_arrays.fields:
-                self.fix_index_mismatch = True
-                self.log.info(
-                    "You are running on file older than v5, the +1 shift in cluster indices will be corrected"
-                )
-                if "SPisOverlap" in self.spacepoint_branch_names:
-                    self.spacepoint_branch_names.remove("SPisOverlap")
-                if "SPisOverlap" in self.truth_col_order:
-                    self.truth_col_order.remove("SPisOverlap")
-
-            self._cached_filename = file_key
-        return self._cached_arrays
 
     def _slice_arrays(self, all_arrays, entry, branch_names):
         return {
