@@ -165,27 +165,27 @@ class AthenaRootReader(EventReader):
                     "Error, we will try to cut on the overlap space points flag while it is absent in the TTree!"
                 )
 
-            # library="ak" avoids uproot's slow pure-Python decode path for nested
-            # branches (CLhardware, CLparticleLink_*) -- ~15x faster, no downside
-            # for the plain numeric branches.
             self._cached_part_branches = tree.arrays(
                 athena_root_utils.particle_branch_names,
                 entry_start=0,
                 entry_stop=num_entries,
                 library="ak",
             )
+            self.log.debug("Particles branches read")
             self._cached_sp_branches = tree.arrays(
                 athena_root_utils.spacepoint_branch_names,
                 entry_start=0,
                 entry_stop=num_entries,
                 library="ak",
             )
+            self.log.debug("Space points branches read")
             self._cached_cl_branches = tree.arrays(
                 athena_root_utils.cluster_branch_names,
                 entry_start=0,
                 entry_stop=num_entries,
                 library="ak",
             )
+            self.log.debug("Clusters branches read")
 
             self._cached_filename = file_key
 
@@ -193,17 +193,14 @@ class AthenaRootReader(EventReader):
             k: self._cached_part_branches[k][entry : entry + 1]
             for k in self._cached_part_branches.fields
         }
-        self.log.debug("Particles branches read")
         sp_branches = {
             k: self._cached_sp_branches[k][entry : entry + 1]
             for k in self._cached_sp_branches.fields
         }
-        self.log.debug("Space points branches read")
         cl_branches = {
             k: self._cached_cl_branches[k][entry : entry + 1]
             for k in self._cached_cl_branches.fields
         }
-        self.log.debug("Clusters branches read")
 
         if True:
             # Read particles
