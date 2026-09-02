@@ -415,14 +415,25 @@ class AthenaRootReader(EventReader):
         return os.path.join(self.config["input_dir"], fname)
 
     def _resolve_group_key(self, event):
+        # When CSVs were converted first, _build_all_pyg falls back to the
+        # base implementation, which groups CSV row dicts (from
+        # get_file_names) rather than the raw event numbers in evtsmap --
+        # those aren't ours to resolve a filename for.
+        if isinstance(event, dict):
+            return super()._resolve_group_key(event)
         return self._resolve_filename(event)
 
     def _group_events(self, dataset):
         """Group events by resolved ROOT file, ordered by file name, so a
         worker that receives a group reads all of its events from the same
         file, regardless of chunksize/worker count. This improves locality on
-        network filesystems even without any array-level caching."""
-        return sorted(
-            super()._group_events(dataset),
-            key=lambda events: self._resolve_group_key(events[0]),
-        )
+        network filesystems even without any array-level caching.
+
+        When CSVs were converted first, _build_all_pyg falls back to the base
+        implementation and passes CSV row dicts here instead -- those aren't
+        grouped by ROOT file, so just keep the base class's grouping order.
+        """
+        groups = super()._group_events(dataset)
+        if dataset and isinstance(dataset[0], dict):
+            return groups
+        return sorted(groups, key=lambda events: self._resolve_group_key(events[0]))
