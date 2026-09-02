@@ -128,12 +128,6 @@ class EventReader:
             max_workers=self.config.get("max_workers", 1),
         )
 
-    def _build_single_csv(self, event, output_dir=None):
-        """
-        This is the user's responsibility. It should take a single event and convert it to CSV.
-        """
-        raise NotImplementedError
-
     def _resolve_group_key(self, event):
         """Hashable key identifying events that should be dispatched together
         as one task (e.g. events read from the same source file). Events run
@@ -174,6 +168,12 @@ class EventReader:
     def _run_group(self, events, build_single_fn, output_dir=None):
         for event in events:
             build_single_fn(event, output_dir=output_dir)
+
+    def _build_single_csv(self, event, output_dir=None):
+        """
+        This is the user's responsibility. It should take a single event and convert it to CSV.
+        """
+        raise NotImplementedError
 
     def _test_pyg_conversion(self):
         """
