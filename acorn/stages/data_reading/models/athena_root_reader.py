@@ -17,10 +17,6 @@ import uproot
 import logging
 import warnings
 import numpy as np
-from functools import partial
-
-from tqdm import tqdm
-from tqdm.contrib.concurrent import process_map
 
 from ..data_reading_stage import EventReader
 from . import athena_utils
@@ -380,12 +376,13 @@ class AthenaRootReader(EventReader):
         stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
         os.makedirs(stage_dir, exist_ok=True)
 
-        groups = self._group_events_by_file(list(dataset))
+        groups = self._group_events(dataset)
         self._dispatch_groups(
             groups,
-            self._build_pyg_group,
+            self._build_single_pyg_event_from_root,
             stage_dir,
             desc=f"Building {dataset_name} graphs",
+            max_workers=self.config.get("max_workers", 1),
         )
 
     def _build_single_pyg_event_from_root(self, event_id, output_dir=None):
@@ -417,51 +414,15 @@ class AthenaRootReader(EventReader):
         fname = os.path.basename(self.evtsmap[event]["fname"])
         return os.path.join(self.config["input_dir"], fname)
 
-    def _group_events_by_file(self, dataset):
-        """Group events by resolved ROOT file, sorted within each group by TTree
-        entry, so a worker that receives a group reads its file's events
-        consecutively, regardless of chunksize/worker count. This improves
-        locality on network filesystems even without any array-level caching."""
-        groups = {}
-        for evt in dataset:
-            groups.setdefault(self._resolve_filename(evt), []).append(evt)
+    def _resolve_group_key(self, event):
+        return self._resolve_filename(event)
 
-        ordered_groups = []
-        for fname in sorted(groups.keys()):
-            events = groups[fname]
-            events.sort(key=lambda e: self.evtsmap[e]["entry"])
-            ordered_groups.append(events)
-        return ordered_groups
-
-    def _dispatch_groups(self, groups, build_group_fn, output_dir, desc):
-        max_workers = self.config.get("max_workers", 1)
-        if max_workers != 1:
-            process_map(
-                partial(build_group_fn, output_dir=output_dir),
-                groups,
-                max_workers=max_workers,
-                chunksize=1,
-                desc=desc,
-            )
-        else:
-            for group in tqdm(groups, desc=desc):
-                build_group_fn(group, output_dir=output_dir)
-
-    def _build_all_csv(self, dataset, dataset_name):
-        groups = self._group_events_by_file(list(dataset))
-        output_dir = os.path.join(self.config["stage_dir"], dataset_name)
-        os.makedirs(output_dir, exist_ok=True)
-        self._dispatch_groups(
-            groups,
-            self._build_csv_group,
-            output_dir,
-            desc=f"Building {dataset_name} CSV files",
+    def _group_events(self, dataset):
+        """Group events by resolved ROOT file, ordered by file name, so a
+        worker that receives a group reads all of its events from the same
+        file, regardless of chunksize/worker count. This improves locality on
+        network filesystems even without any array-level caching."""
+        return sorted(
+            super()._group_events(dataset),
+            key=lambda events: self._resolve_group_key(events[0]),
         )
-
-    def _build_csv_group(self, events, output_dir=None):
-        for event in events:
-            self._build_single_csv(event, output_dir=output_dir)
-
-    def _build_pyg_group(self, events, output_dir=None):
-        for event in events:
-            self._build_single_pyg_event_from_root(event, output_dir=output_dir)
