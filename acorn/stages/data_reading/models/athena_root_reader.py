@@ -135,14 +135,7 @@ class AthenaRootReader(EventReader):
         """Read one event from ROOT and build the (detectable_particles, truth)
         dataframes. Shared by the CSV and direct-PyG paths; returns None if the
         event should be skipped."""
-        # Determine which root file and wich TTree entry to read given the event number to be processed
-        # In case we use files on grid local disk (with xrootd), we provide the full file name (base name otherwise)
-        if self.config["input_dir"] == "XROOTD":
-            filename = self.evtsmap[event]["fname"]
-        else:
-            fname = os.path.basename(self.evtsmap[event]["fname"])
-            filename = os.path.join(self.config["input_dir"], fname)
-
+        filename = self._resolve_filename(event)
         entry = self.evtsmap[event]["entry"]
 
         # From the TTree extract numpy arrays of interesting TBranches, only for the desired event number
@@ -387,20 +380,13 @@ class AthenaRootReader(EventReader):
         stage_dir = os.path.join(self.config["stage_dir"], dataset_name)
         os.makedirs(stage_dir, exist_ok=True)
 
-        dataset = list(dataset)
-
-        max_workers = self.config.get("max_workers", 1)
-        if max_workers != 1:
-            process_map(
-                partial(self._build_single_pyg_event_from_root, output_dir=stage_dir),
-                dataset,
-                max_workers=max_workers,
-                chunksize=1,
-                desc=f"Building {dataset_name} graphs",
-            )
-        else:
-            for event in tqdm(dataset, desc=f"Building {dataset_name} graphs"):
-                self._build_single_pyg_event_from_root(event, output_dir=stage_dir)
+        groups = self._group_events_by_file(list(dataset))
+        self._dispatch_groups(
+            groups,
+            self._build_pyg_group,
+            stage_dir,
+            desc=f"Building {dataset_name} graphs",
+        )
 
     def _build_single_pyg_event_from_root(self, event_id, output_dir=None):
         os.sched_setaffinity(0, range(1000))
@@ -422,3 +408,60 @@ class AthenaRootReader(EventReader):
         self._build_single_pyg_from_df(
             detectable_particles, truth, event_id_str, output_dir
         )
+
+    def _resolve_filename(self, event):
+        # Determine which root file to read given the event number to be processed
+        # In case we use files on grid local disk (with xrootd), we provide the full file name (base name otherwise)
+        if self.config["input_dir"] == "XROOTD":
+            return self.evtsmap[event]["fname"]
+        fname = os.path.basename(self.evtsmap[event]["fname"])
+        return os.path.join(self.config["input_dir"], fname)
+
+    def _group_events_by_file(self, dataset):
+        """Group events by resolved ROOT file, sorted within each group by TTree
+        entry, so a worker that receives a group reads its file's events
+        consecutively, regardless of chunksize/worker count. This improves
+        locality on network filesystems even without any array-level caching."""
+        groups = {}
+        for evt in dataset:
+            groups.setdefault(self._resolve_filename(evt), []).append(evt)
+
+        ordered_groups = []
+        for fname in sorted(groups.keys()):
+            events = groups[fname]
+            events.sort(key=lambda e: self.evtsmap[e]["entry"])
+            ordered_groups.append(events)
+        return ordered_groups
+
+    def _dispatch_groups(self, groups, build_group_fn, output_dir, desc):
+        max_workers = self.config.get("max_workers", 1)
+        if max_workers != 1:
+            process_map(
+                partial(build_group_fn, output_dir=output_dir),
+                groups,
+                max_workers=max_workers,
+                chunksize=1,
+                desc=desc,
+            )
+        else:
+            for group in tqdm(groups, desc=desc):
+                build_group_fn(group, output_dir=output_dir)
+
+    def _build_all_csv(self, dataset, dataset_name):
+        groups = self._group_events_by_file(list(dataset))
+        output_dir = os.path.join(self.config["stage_dir"], dataset_name)
+        os.makedirs(output_dir, exist_ok=True)
+        self._dispatch_groups(
+            groups,
+            self._build_csv_group,
+            output_dir,
+            desc=f"Building {dataset_name} CSV files",
+        )
+
+    def _build_csv_group(self, events, output_dir=None):
+        for event in events:
+            self._build_single_csv(event, output_dir=output_dir)
+
+    def _build_pyg_group(self, events, output_dir=None):
+        for event in events:
+            self._build_single_pyg_event_from_root(event, output_dir=output_dir)
