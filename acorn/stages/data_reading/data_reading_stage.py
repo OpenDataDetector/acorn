@@ -195,6 +195,13 @@ class EventReader:
         output_dir: str = None,
     ) -> bool:
         particles = particles.copy()
+
+        # Convert floating point columns to 32bit
+        for df in [hits, particles]:
+            for key in df.keys():
+                if df[key].dtype == np.float64:
+                    df[key] = df[key].astype(np.float32)
+
         if "particle_id" in particles.columns:
             particles = particles.rename(columns={"particle_id": "id"})
         particles = self._add_column_name_prefix(particles, "particle")
