@@ -179,7 +179,7 @@ def map_edges_to_nodes(
     edge_index: torch.Tensor,
     aggr: str = None,
     num_nodes: int = None,
-    dummy_value = 0,
+    dummy_value=0,
     **kwargs,
 ):
     """
@@ -226,7 +226,7 @@ def map_tracks_to_nodes(
     track_edges: torch.Tensor,
     aggr: str = None,
     num_nodes: int = None,
-    dummy_value = 0,
+    dummy_value=0,
     **kwargs,
 ):
     """
@@ -260,7 +260,7 @@ def map_tracks_to_edges(
     tracklike_input: torch.Tensor,
     truth_map: torch.Tensor,
     num_edges: int = None,
-    dummy_value = 0,
+    dummy_value=0,
     **kwargs,
 ):
     """
@@ -279,7 +279,7 @@ def map_tracks_to_edges(
     if num_edges == 0:
         return edgelike_output
     edgelike_output[truth_map[truth_map >= 0]] = tracklike_input[truth_map >= 0]
-    
+
     return edgelike_output
 
 

@@ -80,7 +80,9 @@ def connected_components_weak(src, dst, num_nodes, *, make_undirected=True):
     return labels.long(), int(num_components)
 
 
-def process_components_cuda(src, dst, labels, large_component_mask, num_nodes, num_components):
+def process_components_cuda(
+    src, dst, labels, large_component_mask, num_nodes, num_components
+):
     module = _load_native_module()
     if module is None:
         raise RuntimeError(

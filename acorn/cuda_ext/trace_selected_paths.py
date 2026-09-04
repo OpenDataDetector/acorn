@@ -59,7 +59,11 @@ def trace_selected_paths_cuda(best_child, selected_roots, num_nodes=None):
     if selected_roots.numel() == 0:
         return selected_roots, selected_roots
 
-    selected_track_labels, selected_nodes, selected_count = module.trace_selected_paths_cuda(
+    (
+        selected_track_labels,
+        selected_nodes,
+        selected_count,
+    ) = module.trace_selected_paths_cuda(
         best_child,
         selected_roots,
     )

@@ -244,9 +244,7 @@ class ColliderMLReader(EventReader):
                     chunksize=1,
                 )
         else:
-            for group in tqdm(
-                groups, desc=f"Building {dataset_name} graphs (parquet)"
-            ):
+            for group in tqdm(groups, desc=f"Building {dataset_name} graphs (parquet)"):
                 self._run_group(
                     group,
                     build_single_fn=self._build_single_pyg_event,
