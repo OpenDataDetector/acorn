@@ -121,7 +121,7 @@ def compare_pyg(ref_dir, test_dir):
             if key in [ 'config', 'event_id' ]:
                 continue  # Skip config key as it may contain non-tensor data
 
-            if not ref_tensor.dtype == test_tensor.dtype:
+            if not ref_tensor[key].dtype == test_tensor[key].dtype:
                 passed=False
                 print(f"!!! Type mismatch for file {file_name}, key {key}")
                 continue
