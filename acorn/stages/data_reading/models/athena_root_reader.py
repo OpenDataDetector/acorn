@@ -17,6 +17,7 @@ import uproot
 import logging
 import warnings
 import numpy as np
+import torch
 
 from ..data_reading_stage import EventReader
 from . import athena_utils
@@ -33,6 +34,8 @@ class AthenaRootReader(EventReader):
         """
 
         self.log.info("Using AthenaRootReader to read events")
+        print("PyTorch version:", torch.__version__, flash=True)
+        print("PyTorch directory:", os.path.dirname(torch.__file__), flash=True)
 
         self.tree_name = "GNN4ITk"
         self.setnames = ["train", "valid", "test"]
