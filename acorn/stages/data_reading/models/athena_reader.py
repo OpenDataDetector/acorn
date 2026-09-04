@@ -31,6 +31,8 @@ class AthenaReader(EventReader):
         """
 
         self.log.info("Using AthenaReader to read events")
+        print("PyTorch version:", torch.__version__, flash=True)
+        print("PyTorch directory:", os.path.dirname(torch.__file__), flash=True)
 
         if self.config.get("skip_csv_conversion"):
             return
