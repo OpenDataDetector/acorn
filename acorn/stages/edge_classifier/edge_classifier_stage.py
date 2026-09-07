@@ -96,9 +96,8 @@ class EdgeClassifierStage(LightningModule):
         self.target_pur = BinaryPrecision()
         self.total_pur = BinaryPrecision()
         self.pur = RatioMetric()
-        # ModuleList registers the metrics as submodules (so Lightning moves them to
-        # GPU); the parallel val_pt_cuts list holds the corresponding float cut values.
         self.val_pt_cuts = []
+        # ModuleList registers the metrics as submodules so Lightning moves them to GPU
         self.val_pt_cut_metrics = torch.nn.ModuleList()
         if "validation_eff_pt_cuts" in hparams and hparams["validation_eff_pt_cuts"]:
             for pt_cut in hparams["validation_eff_pt_cuts"]:
