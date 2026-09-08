@@ -444,7 +444,8 @@ class EdgeClassifierStage(LightningModule):
 
             for pt_cut, metric in zip(self.val_pt_cuts, self.val_pt_cut_metrics):
                 mask = edge_pt >= pt_cut
-                metric.update(preds[mask], target_truth[mask])
+                if mask.any():
+                    metric.update(preds[mask], target_truth[mask])
 
     def on_train_epoch_start(self):
         self.trainer.strategy.optimizers = [
