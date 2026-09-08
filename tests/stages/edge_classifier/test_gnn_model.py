@@ -94,6 +94,107 @@ def test_construct_weighting():
     pass
 
 
+def _ignn2_config(**overrides):
+    """InteractionGNN2 test config, resolved relative to this file so the test
+    does not depend on the working directory."""
+    import pathlib
+
+    path = pathlib.Path(__file__).parent / "test_ignn2_config.yaml"
+    with open(path) as f:
+        config = yaml.safe_load(f)
+    config.update(overrides)
+    return config
+
+
+def _random_graph(config, n_nodes=64, n_edges=256, seed=0):
+    import torch
+    from torch_geometric.data import Data
+
+    torch.manual_seed(seed)
+    fields = {feature: torch.randn(n_nodes) for feature in config["node_features"]}
+    fields.update(
+        {feature: torch.randn(n_edges) for feature in config["edge_features"]}
+    )
+    fields["edge_index"] = torch.randint(0, n_nodes, (2, n_edges))
+    return Data(**fields)
+
+
+def test_ignn2_edge_decoder_runs_once_per_forward():
+    """The edge decoder output is only read for the final graph iteration, so it
+    must not be evaluated on the earlier ones."""
+    import torch
+
+    from acorn.stages.edge_classifier import InteractionGNN2
+
+    config = _ignn2_config(n_graph_iters=4, checkpointing=False)
+    torch.manual_seed(0)
+    model = InteractionGNN2(config)
+    batch = _random_graph(config)
+
+    decoder_calls = []
+    model.edge_decoder.register_forward_hook(lambda *args: decoder_calls.append(1))
+
+    with torch.no_grad():
+        model(batch)
+
+    assert len(decoder_calls) == 1
+
+
+def test_ignn2_forward_matches_explicit_message_passing():
+    """Pin the semantics the decoder optimisation must preserve: the returned
+    scores are the decoder applied to the final iteration's edge latents."""
+    import torch
+
+    from acorn.stages.edge_classifier import InteractionGNN2
+
+    config = _ignn2_config(n_graph_iters=4, checkpointing=False)
+    torch.manual_seed(0)
+    model = InteractionGNN2(config)
+    batch = _random_graph(config)
+
+    with torch.no_grad():
+        output = model(batch)
+
+        x = torch.stack(
+            [batch[feature] for feature in config["node_features"]], dim=-1
+        ).float()
+        edge_attr = torch.stack(
+            [batch[feature] for feature in config["edge_features"]], dim=-1
+        ).float()
+        src, dst = batch.edge_index
+
+        x = model.node_encoder(x)
+        e = model.edge_encoder(edge_attr)
+        for i in range(config["n_graph_iters"]):
+            e = model.edge_network[i](torch.cat([e, x[src], x[dst]], dim=-1))
+            messages_from_src = model.aggr_function(e, dst, dim=0, dim_size=x.shape[0])
+            messages_from_dst = model.aggr_function(e, src, dim=0, dim_size=x.shape[0])
+            x = model.node_network[i](
+                torch.cat([messages_from_src, messages_from_dst, x], dim=-1)
+            )
+        expected = model.edge_output_transform(model.edge_decoder(e)).squeeze(-1)
+
+    torch.testing.assert_close(output, expected)
+
+
+def test_ignn2_forward_is_unchanged_by_checkpointing():
+    import torch
+
+    from acorn.stages.edge_classifier import InteractionGNN2
+
+    config = _ignn2_config(n_graph_iters=4)
+    batch = _random_graph(config)
+
+    outputs = []
+    for checkpointing in (False, True):
+        config["checkpointing"] = checkpointing
+        torch.manual_seed(0)
+        model = InteractionGNN2(config)
+        outputs.append(model(batch))
+
+    torch.testing.assert_close(outputs[0], outputs[1])
+
+
 def _old_log_metrics_for_test(output, all_truth, target_truth, edge_cut):
     import torch
 
