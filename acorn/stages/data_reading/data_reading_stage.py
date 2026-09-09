@@ -486,6 +486,24 @@ class EventReader:
                 )
             hits["hit_eta"] = self.calc_eta(hits["hit_r"], hits["hit_z"])
 
+        # Calculate strip-endpoint r/phi if the respective x/y are available
+        for endpoint in ["top", "bottom"]:
+            for feature in ["r", "phi"]:
+                if f"hit_{endpoint}_{feature}" not in requested_features:
+                    continue
+                x_col, y_col = f"hit_{endpoint}_x", f"hit_{endpoint}_y"
+                if not all(col in hits.columns for col in [x_col, y_col]):
+                    raise ValueError(
+                        f"Missing coordinates for calculating 'hit_{endpoint}_{feature}'. "
+                        f"Required: '{x_col}', '{y_col}'."
+                    )
+                if feature == "r":
+                    hits[f"hit_{endpoint}_r"] = np.sqrt(
+                        hits[x_col] ** 2 + hits[y_col] ** 2
+                    )
+                else:
+                    hits[f"hit_{endpoint}_phi"] = np.arctan2(hits[y_col], hits[x_col])
+
         # Calculate cluster features if the respective coordinates are available
         for i in [1, 2]:  # For each cluster
             for feature in ["r", "phi", "eta"]:

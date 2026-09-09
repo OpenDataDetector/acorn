@@ -15,6 +15,7 @@ from torch.utils.data import random_split
 from tqdm import tqdm
 
 from ..data_reading_stage import EventReader
+from .colliderml_geometry import build_strip_endpoint_table
 from .colliderml_utils import (
     load_explode_parquet,
     validate_file_schema,
@@ -43,6 +44,13 @@ class ColliderMLReader(EventReader):
 
         # skip CSV conversion
         self.config["skip_csv_conversion"] = True
+
+        # Strip-endpoint (top_{x,y,z}/bottom_{x,y,z}) features, only built if requested.
+        self.strip_endpoint_table = None
+        if self.config.get("detector_path"):
+            self.strip_endpoint_table = build_strip_endpoint_table(
+                self.config["detector_path"]
+            )
 
         do_discovery = True
         if self.config.get("event_mapping"):
@@ -372,6 +380,29 @@ class ColliderMLReader(EventReader):
         lay = hits_df["layer_id"].values.astype(np.int64)
         surf = hits_df["surface_id"].values.astype(np.int64)
         hits_df["module_id"] = (vol << 48) | (lay << 32) | surf
+
+        if self.strip_endpoint_table is not None:
+            n_before = len(hits_df)
+            hits_df = hits_df.merge(
+                self.strip_endpoint_table, on="module_id", how="left"
+            )
+            assert (
+                len(hits_df) == n_before
+            ), "Merge with strip endpoint table changed row count"
+            unmatched = hits_df["half_dx"].isna()
+            assert not unmatched.any(), (
+                f"{unmatched.sum()} hit(s) have module_id(s) missing from the strip "
+                f"endpoint table (detector CSV): "
+                f"{hits_df.loc[unmatched, 'module_id'].unique().tolist()}"
+            )
+
+            hits_df["top_x"] = hits_df["x"] + hits_df["half_dx"]
+            hits_df["top_y"] = hits_df["y"] + hits_df["half_dy"]
+            hits_df["top_z"] = hits_df["z"] + hits_df["half_dz"]
+            hits_df["bottom_x"] = hits_df["x"] - hits_df["half_dx"]
+            hits_df["bottom_y"] = hits_df["y"] - hits_df["half_dy"]
+            hits_df["bottom_z"] = hits_df["z"] - hits_df["half_dz"]
+            hits_df = hits_df.drop(columns=["half_dx", "half_dy", "half_dz"])
 
         return hits_df
 
