@@ -35,15 +35,19 @@ from .version_utils import get_pyg_data_keys
 
 def save_pyg(data, path):
     """Save a PyG Data object. Writes to path + '.gz' unless ACORN_SAVE_PYG_UNCOMPRESSED is set."""
-    if os.environ.get("ACORN_SAVE_PYG_UNCOMPRESSED", "").lower() in ("1", "true", "yes"):
+    if os.environ.get("ACORN_SAVE_PYG_UNCOMPRESSED", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    ):
         torch.save(data, path)
     else:
-         buf = io.BytesIO()
-         torch.save(data, buf)
-         tmp_path = path + ".gz.tmp"
-         with gzip.open(tmp_path, "wb", compresslevel=1) as f:
-             f.write(buf.getvalue())
-         os.replace(tmp_path, path + ".gz")
+        buf = io.BytesIO()
+        torch.save(data, buf)
+        tmp_path = path + ".gz.tmp"
+        with gzip.open(tmp_path, "wb", compresslevel=1) as f:
+            f.write(buf.getvalue())
+        os.replace(tmp_path, path + ".gz")
 
 
 def load_pyg(path, **kwargs):
