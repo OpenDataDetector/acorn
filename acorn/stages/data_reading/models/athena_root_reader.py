@@ -66,6 +66,12 @@ class AthenaRootReader(EventReader):
                     evt = int(items[1])
                     entry = int(items[2])
                     root_fname = str(items[3])
+                    assert evt not in self.evtsmap, (
+                        f"Duplicate event number {evt} found in {evt_list_fname} "
+                        f"(already mapped to {self.evtsmap.get(evt, {}).get('fname')}, "
+                        f"now also found in {root_fname}). Event numbers are assumed "
+                        "unique across all input files since the run number is ignored."
+                    )
                     self.evtsmap[evt] = {
                         "fname": root_fname,
                         "entry": entry,
