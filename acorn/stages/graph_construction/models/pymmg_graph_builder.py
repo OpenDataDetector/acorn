@@ -203,6 +203,22 @@ class PyMMGGraphBuilder(GraphConstructionStage):
         try:
             graph = self.build_graph(graph)
         except RuntimeError as e:
+            if "illegal memory access" in str(e).lower():
+                # An illegal memory access permanently corrupts this process's
+                # CUDA context (documented NVIDIA/PyTorch behavior): every
+                # subsequent CUDA call in this process -- including the
+                # empty_cache() cleanup below -- will also fail. There is no
+                # way to recover and keep processing further events here, so
+                # abort loudly with the event id instead of quietly returning
+                # (which would otherwise let a poisoned worker silently churn
+                # through, and fail on, every event assigned to it afterwards).
+                # The directory-scan skip-existing logic means a rerun resumes
+                # from this event without redoing already-completed ones.
+                self.log.error(
+                    f"Unrecoverable CUDA error building graph for event "
+                    f"{evt_id}, aborting: {e}"
+                )
+                raise
             self.log.error(f"Error building graph for event {evt_id}, skipping: {e}")
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
