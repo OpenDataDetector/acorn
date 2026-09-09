@@ -155,12 +155,24 @@ def test_epoch_end_metrics_are_pooled_from_hand_computed_counts():
       pur = 5/6
       auc = 2/3
       total_auc = 11/16
+
+    Per-pt-cut target efficiency, pooled over both batches. edge_pt comes from the
+    tracks, so edges no track maps onto stay at -1 and fall below every cut:
+      edge_pt = [2000, 500, 500, 3000, 1500] and [3000, 500, 1000, 800]
+      pt >= 1000: batch 1 edges 0, 3, 4 -> 2 recalled of 3; batch 2 edges 0, 2 -> 1 of 1
+                  target_eff_pt1000 = 3/4
+      pt >= 2000: batch 1 edges 0, 3    -> 1 recalled of 2; batch 2 edge 0    -> 1 of 1
+                  target_eff_pt2000 = 2/3
     """
     import torch
 
+    from torch_geometric.data import Data
+
     from acorn.stages.edge_classifier.edge_classifier_stage import EdgeClassifierStage
 
-    model = EdgeClassifierStage({"edge_cut": 0.5})
+    model = EdgeClassifierStage(
+        {"edge_cut": 0.5, "validation_eff_pt_cuts": [1000, 2000]}
+    )
     logged_metrics = {}
 
     model.log = lambda *args, **kwargs: None
@@ -177,6 +189,16 @@ def test_epoch_end_metrics_are_pooled_from_hand_computed_counts():
     all_truth_2 = torch.tensor([True, False, True, True])
     target_truth_2 = torch.tensor([True, False, False, True])
 
+    # The trailing -1 is a track without a matching edge, which must be ignored.
+    batch_1 = Data(
+        track_to_edge_map=torch.tensor([0, 1, 2, 3, 4, -1]),
+        track_particle_pt=torch.tensor([2000.0, 500.0, 500.0, 3000.0, 1500.0, 5000.0]),
+    )
+    batch_2 = Data(
+        track_to_edge_map=torch.tensor([0, 1, 2, 3]),
+        track_particle_pt=torch.tensor([3000.0, 500.0, 1000.0, 800.0]),
+    )
+
     legacy_preds_1, legacy_metrics_1 = _old_log_metrics_for_test(
         output_1, all_truth_1, target_truth_1, edge_cut=0.5
     )
@@ -185,10 +207,10 @@ def test_epoch_end_metrics_are_pooled_from_hand_computed_counts():
     )
 
     preds_1 = model.log_metrics(
-        output_1, all_truth_1, target_truth_1, loss=torch.tensor(0.0)
+        batch_1, output_1, all_truth_1, target_truth_1, loss=torch.tensor(0.0)
     )
     preds_2 = model.log_metrics(
-        output_2, all_truth_2, target_truth_2, loss=torch.tensor(0.0)
+        batch_2, output_2, all_truth_2, target_truth_2, loss=torch.tensor(0.0)
     )
     model.on_validation_epoch_end()
 
@@ -199,6 +221,8 @@ def test_epoch_end_metrics_are_pooled_from_hand_computed_counts():
         "pur": 4 / 5,
         "auc": 13 / 20,
         "total_auc": 19 / 28,
+        "target_eff_pt1000": 3 / 4,
+        "target_eff_pt2000": 2 / 3,
     }
 
     expected_legacy_epoch_metrics = {
