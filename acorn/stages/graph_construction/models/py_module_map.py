@@ -34,6 +34,7 @@ from acorn.utils.loading_utils import (
     remove_variable_name_prefix_in_pyg,
     save_pyg,
     pyg_exists,
+    list_pyg_filenames,
 )
 
 
@@ -169,7 +170,9 @@ class PyModuleMap(GraphConstructionStage):
         max_workers = self.hparams.get("max_workers", 1)
         evt_ids = dataset.evt_ids
 
-        existing_filenames = set(os.listdir(output_dir))
+        existing_filenames = list_pyg_filenames(
+            output_dir, subdir=self.hparams.get("subdir_size", None)
+        )
         method = self.module_map.get("method")
         n_before = len(evt_ids)
         evt_ids = [

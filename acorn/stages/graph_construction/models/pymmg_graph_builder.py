@@ -29,6 +29,7 @@ from acorn.utils.loading_utils import (
     remove_variable_name_prefix_in_pyg,
     save_pyg,
     pyg_exists,
+    list_pyg_filenames,
     load_pyg,
     infer_num_nodes,
 )
@@ -148,7 +149,9 @@ class PyMMGGraphBuilder(GraphConstructionStage):
             int(self.hparams.get("nb_blocks", 512)),
         )
 
-        existing_filenames = set(os.listdir(output_dir))
+        existing_filenames = list_pyg_filenames(
+            output_dir, subdir=self.hparams.get("subdir_size", None)
+        )
         n_before = len(evt_ids)
         evt_ids = [
             evt_id
