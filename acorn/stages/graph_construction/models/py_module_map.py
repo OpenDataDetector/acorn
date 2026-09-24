@@ -35,6 +35,7 @@ from acorn.utils.loading_utils import (
     save_pyg,
     pyg_exists,
     list_pyg_filenames,
+    load_pyg,
 )
 
 
