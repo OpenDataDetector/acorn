@@ -43,6 +43,9 @@ weights are balanced separately. Calibration and test always reconstruct complet
 triplet support, without fake sampling. An edge survives if any surviving triplet
 supports it. Calibration chooses inclusive score thresholds by exact target-edge
 order statistics, at nominal retentions 99.99%, 99.9%, 99.5% and 99%.
+An edge passing a new doublet cut can still disappear if all of its supporting
+triplets fail on their other leg. Standalone doublet rejection and final supported
+graph reduction therefore measure different things.
 
 For a pixel study, cuts affect only all-pixel triplets. Other triplets continue to
 support their edges. Calibration uses pixel target edges; reports distinguish
@@ -83,7 +86,8 @@ does not impose zero d0 or equal beamspot-constrained doublet momenta. Augmented
 MLP gains include information from the explicit invalid-coordinate flags.
 
 Reports include absolute target/all-truth efficiency, baseline-relative retention,
-graph/fake reduction, triplet retention, kinematic/region breakdowns, invalid
+graph/fake reduction, triplet retention, kinematic efficiency and regional
+efficiency/rejection breakdowns, invalid
 physics and fallback counts, and largest target-truth connected-component sizes.
 The support audit counts target edges without a genuine target triplet, including
 whether an out-of-scope triplet protects them. Otherwise, keeping these edges

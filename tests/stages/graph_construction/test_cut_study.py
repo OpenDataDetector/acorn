@@ -400,9 +400,13 @@ def test_complete_graph_scoring_preserves_baseline_and_shared_support(monkeypatc
     baseline = metrics(features, np.ones(3, dtype=bool), False)
     assert baseline["target_kept"] == baseline["target_total"] == 2
     assert baseline["connected3"] == 1
+    assert baseline["bins"]["pixel"]["graph_baseline"] == 3
+    assert baseline["bins"]["pixel"]["fake_baseline"] == 1
     cut = metrics(features, np.array([True, False, True]), False)
     assert cut["target_kept"] == 1
     assert cut["connected3"] == 0
+    assert cut["bins"]["barrel"]["graph_kept"] == 2
+    assert cut["bins"]["barrel"]["fake_kept"] == 1
     event.track_particle_id = torch.tensor([7, 8])
     _, _, _, audit = study.score_event("unused", module_map)
     assert audit["target_edges_without_target_triplet"] == 2

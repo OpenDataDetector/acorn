@@ -20,6 +20,13 @@ from .models import Classifier
 from .windows import WindowModel
 
 RETENTIONS = [0.9999, 0.999, 0.995, 0.99]
+REGION_VOLUMES = {
+    "pixel": [16, 17, 18],
+    "shortstrip": [23, 24, 25],
+    "longstrip": [28, 29, 30],
+    "barrel": [17, 24, 29],
+    "endcap": [16, 18, 23, 25, 28, 30],
+}
 
 
 def window_directions(model, values, groups):
@@ -199,14 +206,20 @@ def metrics(features, accepted, scope_pixel):
         volumes = features.volume[truth_edges_all.T]
         features.truth_regions = {
             name: np.isin(volumes, ids).all(axis=1)
-            for name, ids in [
-                ("pixel", [16, 17, 18]),
-                ("shortstrip", [23, 24, 25]),
-                ("longstrip", [28, 29, 30]),
-                ("barrel", [17, 24, 29]),
-                ("endcap", [16, 18, 23, 25, 28, 30]),
-            ]
+            for name, ids in REGION_VOLUMES.items()
         }
+    if not hasattr(features, "graph_regions"):
+        volumes = features.volume[features.edges.T]
+        features.graph_regions = {}
+        for name, ids in REGION_VOLUMES.items():
+            mask = np.isin(volumes, ids).all(axis=1)
+            fakes = mask & ~features.edge_true
+            features.graph_regions[name] = (
+                mask,
+                fakes,
+                int(mask.sum()),
+                int(fakes.sum()),
+            )
     truth_scoped = (
         features.truth_regions["pixel"]
         if scope_pixel
@@ -278,10 +291,17 @@ def metrics(features, accepted, scope_pixel):
         )
     for name, mask in features.truth_regions.items():
         region = mask & target
+        graph_mask, fake_mask, graph_baseline, fake_baseline = features.graph_regions[
+            name
+        ]
         values["bins"][name] = dict(
             total=[int(region.sum())],
             baseline=[int((region & found).sum())],
             kept=[int((region & truth_kept).sum())],
+            graph_baseline=graph_baseline,
+            graph_kept=int((graph_mask & accepted).sum()),
+            fake_baseline=fake_baseline,
+            fake_kept=int((fake_mask & accepted).sum()),
         )
     return values
 

@@ -89,6 +89,21 @@ def summarize(events, name, point):
             )
             for i, label in enumerate(bin_labels(variable, rows[0]["bins"][variable]))
         ]
+        if "graph_baseline" in rows[0]["bins"][variable]:
+            region = output["bins"][variable][0]
+            region["graph_counts"] = {}
+            for kind in ("graph", "fake"):
+                baseline = np.array(
+                    [row["bins"][variable][kind + "_baseline"] for row in rows]
+                )
+                kept = np.array([row["bins"][variable][kind + "_kept"] for row in rows])
+                region[kind + "_reduction"] = bootstrap_ratio(baseline - kept, baseline)
+                region["graph_counts"].update(
+                    {
+                        kind + "_baseline": int(baseline.sum()),
+                        kind + "_kept": int(kept.sum()),
+                    }
+                )
     triplet_base = np.array([event["triplet_counts"] for event in events])
     triplet_kept = np.array([row["triplet_kept"] for row in rows])
     output["triplets"] = {
@@ -283,6 +298,24 @@ def main():
         ]
         cells = ["—" if value is None else f"{100*value:.4f}%" for value in regions]
         cells.append(f"{100*point['component_preservation']['value']:.4f}%")
+        lines.append("| " + " | ".join([name] + cells) + " |")
+    lines += [
+        "",
+        "| Method | Pixel edge reduction | Short-strip edge reduction | Long-strip edge reduction | Barrel edge reduction | Endcap edge reduction |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for name in (
+        "doublet_dr_window",
+        "triplet_d0_window",
+        "existing_42",
+        "augmented_42",
+    ):
+        point = summary[name][1]
+        values = [
+            point["bins"][region][0]["graph_reduction"]["value"]
+            for region in ("pixel", "shortstrip", "longstrip", "barrel", "endcap")
+        ]
+        cells = ["—" if value is None else f"{100*value:.3f}%" for value in values]
         lines.append("| " + " | ".join([name] + cells) + " |")
     lines += [
         "",
