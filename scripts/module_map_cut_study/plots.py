@@ -111,6 +111,7 @@ def tradeoffs(result, output):
             label_font_size=11,
             sub_font_size=9,
         )
+        ax.set_ylim(top=min(100, ax.get_ylim()[1]))
         fig.tight_layout()
         fig.savefig(Path(output) / f"{filename}.png", dpi=160)
         fig.savefig(Path(output) / f"{filename}.svg")

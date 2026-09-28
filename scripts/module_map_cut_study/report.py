@@ -339,6 +339,36 @@ def main():
         )
     lines += [
         "",
+        "## Kinematic checks at 99.9% nominal retention",
+        "",
+        "Seed 42. A global retention target does not impose the same retention in every kinematic bin. These rows count all target truth edges, including edges outside the cut scope in the pixel study. Binwise 95% intervals are in `summary.json`.",
+        "",
+        "| Truth bin | Baseline target edges | Delta-r window | Triplet d0 window | Existing-input network | Augmented network |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    kinematic_methods = (
+        "doublet_dr_window",
+        "triplet_d0_window",
+        "existing_42",
+        "augmented_42",
+    )
+    for variable in ("d0", "pt"):
+        bins = summary["augmented_42"][1]["bins"][variable]
+        for index, item in enumerate(bins):
+            values = [
+                summary[name][1]["bins"][variable][index]["retention"]["value"]
+                for name in kinematic_methods
+            ]
+            cells = ["—" if value is None else f"{100*value:.4f}%" for value in values]
+            lines.append(
+                "| "
+                + " | ".join(
+                    [f"{variable} {item['label']}", f"{item['baseline']:,}"] + cells
+                )
+                + " |"
+            )
+    lines += [
+        "",
         "## Training coverage and numerical validity",
         "",
         "Counts below concern evaluated triplets in scope. Class order is fake / target truth / other truth.",
@@ -375,6 +405,7 @@ def main():
         "- The classifier minimizes balanced triplet classification loss using a 0.5% fake sample. Hard-negative mining, losses aimed specifically at the high-efficiency tail, and training on the edge-support union remain untested.",
         "- Longer training and larger networks remain untested. Fits reaching the 30-epoch limit need not have converged; these models do not establish a performance ceiling.",
         "- Individual reductions are not additive. Joint methods evaluate simultaneous cuts through the complete triplet-support union.",
+        "- Joint window methods share one calibrated width. Adding weak variables can force looser windows and reduce rejection at fixed nominal retention; these are not optimized combinations.",
         "- Strip endpoint corners are descriptors, not a joint feasible-position fit along all three strips. The latter remains unstudied.",
         "- The circle variables assume point measurements and approximately uniform axial field; material and measurement uncertainty are not explicitly fitted.",
         "- Event bootstrap intervals describe this sample. Zero observed losses cannot establish zero population loss, especially at 99.99% retention.",
