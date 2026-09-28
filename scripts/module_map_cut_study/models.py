@@ -20,24 +20,27 @@ class Preprocessor:
         return cls(centre, scale, [np.unique(c) for c in context.T])
 
     def transform(self, existing, physics, context, variant):
-        blocks = []
+        width = sum(len(categories) + 1 for categories in self.categories)
+        width += 0 if variant == "geometry" else existing.shape[1]
+        width += 2 * physics.shape[1] if variant == "augmented" else 0
+        output = np.zeros((len(context), width), dtype=np.float32)
+        rows = np.arange(len(context))
+        offset = 0
         for column, categories in zip(context.T, self.categories):
             indices = np.searchsorted(categories, column)
             matched = categories[np.minimum(indices, len(categories) - 1)] == column
             indices = np.where(matched, indices, len(categories))
-            blocks.append(np.eye(len(categories) + 1, dtype=np.float32)[indices])
+            output[rows, offset + indices] = 1
+            offset += len(categories) + 1
         if variant != "geometry":
-            blocks.append(existing)
+            output[:, offset : offset + existing.shape[1]] = existing
+            offset += existing.shape[1]
         if variant == "augmented":
-            blocks.extend(
-                (
-                    np.clip(
-                        np.nan_to_num((physics - self.centre) / self.scale), -20, 20
-                    ),
-                    (~np.isfinite(physics)).astype(np.float32),
-                )
+            output[:, offset : offset + physics.shape[1]] = np.clip(
+                np.nan_to_num((physics - self.centre) / self.scale), -20, 20
             )
-        return np.column_stack(blocks).astype(np.float32)
+            output[:, offset + physics.shape[1] :] = ~np.isfinite(physics)
+        return output
 
     def state(self):
         return dict(centre=self.centre, scale=self.scale, categories=self.categories)

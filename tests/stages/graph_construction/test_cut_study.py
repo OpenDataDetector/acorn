@@ -209,6 +209,9 @@ def test_preprocessor_uses_frozen_training_statistics_and_unknown_categories():
     context = np.array([[16, 2, 17, 4, 18, 6]] * 3)
     prep = Preprocessor.fit(physics, context)
     before = prep.transform(existing, physics, context, "augmented")
+    np.testing.assert_array_equal(
+        before[0], np.r_[[1.0, 0.0] * 6, np.zeros(10), -np.ones(4), np.zeros(4)]
+    )
     changed = physics.copy()
     changed[0, 0] = np.nan
     unseen = context.copy()
@@ -233,7 +236,10 @@ def test_pixel_endpoint_widths_are_zero_and_closest_matches_midpoint():
 
 
 def test_connectivity_detects_broken_chain_even_when_all_hits_remain():
-    from scripts.module_map_cut_study.evaluate import largest_components
+    from scripts.module_map_cut_study.evaluate import (
+        largest_components,
+        TruthConnectivity,
+    )
 
     edges = np.array([[0, 1, 2, 4], [1, 2, 3, 5]])
     pid = np.array([7, 7, 7, 8])
@@ -241,6 +247,9 @@ def test_connectivity_detects_broken_chain_even_when_all_hits_remain():
     cut = largest_components(edges, pid, np.array([True, False, True, True]))
     np.testing.assert_array_equal(baseline, [4, 2])
     np.testing.assert_array_equal(cut, [2, 2])
+    prepared = TruthConnectivity(edges, pid)
+    np.testing.assert_array_equal(prepared(np.ones(4, dtype=bool)), baseline)
+    np.testing.assert_array_equal(prepared(np.array([True, False, True, True])), cut)
 
 
 def test_tiny_classifier_training_and_reload():

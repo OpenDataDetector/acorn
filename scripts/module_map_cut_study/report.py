@@ -114,7 +114,7 @@ def main():
         triplet_fallback=np.sum(
             [e["triplet_fallback"] for e in events], axis=0
         ).tolist(),
-        evaluation_seconds=sum(e["seconds"] for e in events),
+        evaluation_seconds=sum(e["processing_seconds"] for e in events),
     )
     (args.evaluation / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
     from .plots import tradeoffs

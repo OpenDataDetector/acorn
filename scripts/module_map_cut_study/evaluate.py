@@ -16,25 +16,34 @@ def accumulate_scores(graph_scores, supports, scores):
 
 
 def largest_components(truth_edges, particle_id, accepted):
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
+    return TruthConnectivity(truth_edges, particle_id)(accepted)
 
-    if not len(particle_id):
-        return np.empty(0, dtype=np.int64)
-    particles, particle = np.unique(particle_id, return_inverse=True)
-    # Pair particle and hit identifiers so truth from different particles cannot merge.
-    identities = np.column_stack((np.repeat(particle, 2), truth_edges.T.ravel()))
-    nodes, inverse = np.unique(identities, axis=0, return_inverse=True)
-    edges = inverse.reshape(-1, 2)[accepted]
-    matrix = coo_matrix(
-        (np.ones(len(edges)), (edges[:, 0], edges[:, 1])),
-        shape=(len(nodes), len(nodes)),
-    )
-    _, labels = connected_components(matrix, directed=False)
-    sizes = np.bincount(labels)
-    result = np.zeros(len(particles), dtype=np.int64)
-    np.maximum.at(result, nodes[:, 0], sizes[labels])
-    return result
+
+class TruthConnectivity:
+    def __init__(self, truth_edges, particle_id):
+        particles, particle = np.unique(particle_id, return_inverse=True)
+        self.n_particles = len(particles)
+        # Particle/hit pairs keep truth from different particles separate.
+        identities = np.column_stack((np.repeat(particle, 2), truth_edges.T.ravel()))
+        self.nodes, inverse = np.unique(identities, axis=0, return_inverse=True)
+        self.edges = inverse.reshape(-1, 2)
+
+    def __call__(self, accepted):
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+
+        if not self.n_particles:
+            return np.empty(0, dtype=np.int64)
+        edges = self.edges[accepted]
+        matrix = coo_matrix(
+            (np.ones(len(edges)), (edges[:, 0], edges[:, 1])),
+            shape=(len(self.nodes), len(self.nodes)),
+        )
+        _, labels = connected_components(matrix, directed=False)
+        sizes = np.bincount(labels)
+        result = np.zeros(self.n_particles, dtype=np.int64)
+        np.maximum.at(result, self.nodes[:, 0], sizes[labels])
+        return result
 
 
 def edge_scores(supports, scores, n_edges):

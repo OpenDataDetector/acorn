@@ -73,6 +73,15 @@ pixel-scope retention/reduction from full-graph reduction and absolute efficienc
   epochs, validation patience 5, and seeds 42/43/44. Model selection uses validation
   loss. Calibration does not select models. Test outcomes do not select thresholds.
 
+For ordered transverse hits, the signed circle variable is
+`d0 = sign(curvature) * (radius - distance(centre, beamspot))` in mm. Curvature and
+the difference of the two beamspot-constrained curvatures have units 1/mm; using
+curvature avoids divergent momentum estimates near straight doublets. The z
+residual is the middle hit's z minus the endpoint interpolation in transverse
+arc length, in mm. These coordinates receive learned truth windows: the study
+does not impose zero d0 or equal beamspot-constrained doublet momenta. Augmented
+MLP gains include information from the explicit invalid-coordinate flags.
+
 Reports include absolute target/all-truth efficiency, baseline-relative retention,
 graph/fake reduction, triplet retention, kinematic/region breakdowns, invalid
 physics and fallback counts, and largest target-truth connected-component sizes.

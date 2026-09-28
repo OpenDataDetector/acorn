@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from .dataset import FEATURE_SOURCES, event_path
-from .evaluate import accumulate_scores, largest_components, retention_threshold
+from .evaluate import accumulate_scores, TruthConnectivity, retention_threshold
 from .extract import MapIndex, load_event, reconstruct
 from .features import DOUBLET_NAMES, EventFeatures
 from .geometry import PHYSICS_NAMES
@@ -175,8 +175,20 @@ def metrics(features, accepted, scope_pixel):
     target = features.truth_target
     scoped = features.edge_pixel if scope_pixel else np.ones(len(accepted), dtype=bool)
     truth_edges_all = event.track_edges.numpy()
+    if not hasattr(features, "truth_regions"):
+        volumes = features.volume[truth_edges_all.T]
+        features.truth_regions = {
+            name: np.isin(volumes, ids).all(axis=1)
+            for name, ids in [
+                ("pixel", [16, 17, 18]),
+                ("shortstrip", [23, 24, 25]),
+                ("longstrip", [28, 29, 30]),
+                ("barrel", [17, 24, 29]),
+                ("endcap", [16, 18, 23, 25, 28, 30]),
+            ]
+        }
     truth_scoped = (
-        np.isin(features.volume[truth_edges_all], [16, 17, 18]).all(axis=0)
+        features.truth_regions["pixel"]
         if scope_pixel
         else np.ones(len(mapping), dtype=bool)
     )
@@ -201,11 +213,12 @@ def metrics(features, accepted, scope_pixel):
     pid = event.track_particle_id.numpy()[target]
     if not hasattr(features, "component_cache"):
         features.component_cache = {}
+        features.connectivity = TruthConnectivity(truth_edges, pid)
 
     def components_for(mask):
         key = np.packbits(mask).tobytes()
         if key not in features.component_cache:
-            features.component_cache[key] = largest_components(truth_edges, pid, mask)
+            features.component_cache[key] = features.connectivity(mask)
         return features.component_cache[key]
 
     components = components_for(truth_kept[target])
@@ -225,10 +238,17 @@ def metrics(features, accepted, scope_pixel):
         "z0": [-150, -100, -50, 0, 50, 100, 150.00001],
     }
     values["bins"] = {}
+    if not hasattr(features, "kinematic_cache"):
+        features.kinematic_cache = {}
     for name, boundaries in bins.items():
-        observable = getattr(event, "track_particle_" + name).numpy()
-        denominator = np.histogram(observable[target], boundaries)[0]
-        baseline_counts = np.histogram(observable[target & found], boundaries)[0]
+        if name not in features.kinematic_cache:
+            observable = getattr(event, "track_particle_" + name).numpy()
+            features.kinematic_cache[name] = (
+                observable,
+                np.histogram(observable[target], boundaries)[0],
+                np.histogram(observable[target & found], boundaries)[0],
+            )
+        observable, denominator, baseline_counts = features.kinematic_cache[name]
         kept_counts = np.histogram(observable[target & truth_kept], boundaries)[0]
         values["bins"][name] = dict(
             total=denominator.tolist(),
@@ -236,15 +256,8 @@ def metrics(features, accepted, scope_pixel):
             kept=kept_counts.tolist(),
             boundaries=[v if np.isfinite(v) else "inf" for v in boundaries],
         )
-    truth_volumes = features.volume[event.track_edges.numpy().T]
-    for name, volumes in [
-        ("pixel", [16, 17, 18]),
-        ("shortstrip", [23, 24, 25]),
-        ("longstrip", [28, 29, 30]),
-        ("barrel", [17, 24, 29]),
-        ("endcap", [16, 18, 23, 25, 28, 30]),
-    ]:
-        region = np.isin(truth_volumes, volumes).all(axis=1) & target
+    for name, mask in features.truth_regions.items():
+        region = mask & target
         values["bins"][name] = dict(
             total=[int(region.sum())],
             baseline=[int((region & found).sum())],
@@ -304,6 +317,7 @@ def main():
         else None
     )
     for event_id in sorted(manifest["splits"][args.role]):
+        event_start = time.monotonic()
         output = args.output / args.role / f"event{event_id}.json"
         if output.exists():
             continue
@@ -329,7 +343,10 @@ def main():
                     result = metrics(features, values >= threshold, study.pixel)
                     result["triplet_kept"] = triplet_kept[name][k].tolist()
                     details["methods"][name].append(result)
-        output.write_text(json.dumps(details, indent=2) + "\n")
+        details["processing_seconds"] = time.monotonic() - event_start
+        temporary = output.with_suffix(".partial.json")
+        temporary.write_text(json.dumps(details, indent=2) + "\n")
+        temporary.replace(output)
         print(
             json.dumps(
                 dict(
