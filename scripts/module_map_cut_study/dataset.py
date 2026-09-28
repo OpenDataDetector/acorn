@@ -12,14 +12,26 @@ from .extract import MapIndex, classify_triplets, load_event, reconstruct
 from .features import EventFeatures
 from .manifest import sha256, source_hashes
 
-FEATURE_SOURCES = ["extract.py", "geometry.py", "features.py", "core.py", "dataset.py"]
+FEATURE_SOURCES = [
+    "extract.py",
+    "geometry.py",
+    "features.py",
+    "core.py",
+    "dataset.py",
+    "cuda_geometry.py",
+]
 
 _MAP = None
+_GEOMETRY = None
 
 
-def initialize(path):
-    global _MAP
+def initialize(path, kernel=None):
+    global _MAP, _GEOMETRY
     _MAP = MapIndex.read(path)
+    if kernel:
+        from .cuda_geometry import InstalledGeometry
+
+        _GEOMETRY = InstalledGeometry(kernel)
 
 
 def event_path(manifest, role, event_id, graphs=None):
@@ -55,7 +67,9 @@ def extract_sample(task):
             accum.setdefault(prefix + key, []).append(values)
 
     counts = np.zeros(3, dtype=np.int64)
-    for batch in reconstruct(features.edges, features.modules, features.xyz, _MAP):
+    for batch in reconstruct(
+        features.edges, features.modules, features.xyz, _MAP, geometry=_GEOMETRY
+    ):
         supported[batch["supports"].ravel()] = True
         labels = classify_triplets(
             batch["supports"], features.edge_pid, features.edge_target
@@ -125,6 +139,9 @@ def main():
     parser.add_argument("--fake-probability", type=float, default=0.005)
     parser.add_argument("--limit", type=int)
     parser.add_argument(
+        "--kernel", type=Path, help="PTX extracted from the installed PyMMG library"
+    )
+    parser.add_argument(
         "--graphs", type=Path, help="verified staged copy of the frozen graphs"
     )
     args = parser.parse_args()
@@ -140,7 +157,12 @@ def main():
     config = dict(
         manifest_sha256=sha256(args.manifest),
         fake_probability=args.fake_probability,
-        schema=2,
+        schema=3,
+        geometry_kernel=dict(
+            path=str(args.kernel.resolve()), sha256=sha256(args.kernel)
+        )
+        if args.kernel
+        else None,
         sources=source_hashes(FEATURE_SOURCES),
     )
     args.output.mkdir(parents=True, exist_ok=True)
@@ -162,7 +184,9 @@ def main():
         for i in sorted(ids)
     ]
     with ProcessPoolExecutor(
-        max_workers=args.workers, initializer=initialize, initargs=(manifest["map"],)
+        max_workers=args.workers,
+        initializer=initialize,
+        initargs=(manifest["map"], args.kernel),
     ) as pool:
         for result in pool.map(extract_sample, tasks):
             print(json.dumps(result), flush=True)

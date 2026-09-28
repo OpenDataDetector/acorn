@@ -45,6 +45,7 @@ def main():
         windows_quantiles=[0.005, 0.995],
         fake_probability=cache["fake_probability"],
         feature_sources=cache["sources"],
+        geometry_kernel=cache["geometry_kernel"],
         training_sources=source_hashes(["train.py", "models.py", "windows.py"]),
     )
     args.output.mkdir(parents=True, exist_ok=True)

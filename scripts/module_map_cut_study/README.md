@@ -28,8 +28,12 @@ retained for evaluation and excluded from classifier loss.
 
 All two-edge paths are matched to the frozen module-triplet map and its ten
 existing cuts. Their edge union must reproduce every saved baseline edge;
-otherwise processing stops. Matching uses double precision, scalar atan2/log,
-and the source implementation's arithmetic order. Edge-union agreement is a
+otherwise processing stops. For saved PyMMG graphs, use `--kernel` with PTX
+extracted from the installed library: its hit constants and doublet calculations
+preserve cut-boundary behavior that CPU math or recompiling the formulas can
+change. The PTX hash is frozen with the training cache and checkpoints. The CPU
+implementation remains available for tests and numerical diagnostics.
+Edge-union agreement is a
 required consistency check, not proof of bitwise agreement for every triplet.
 
 Training caches contain all truth and a deterministic Bernoulli sample of fakes
@@ -87,6 +91,10 @@ scripts.module_map_cut_study.<module>`. Each module provides `--help`.
 2. `dataset`: requires `--manifest`, `--output`, `--role pilot|train|validation`.
    Use `--limit 1` for a cache-cost probe and `--workers 1|2` for extraction.
    Add `--graphs` to use a completed staged copy. Evaluation accepts it too.
+   Pass `--kernel /path/to/pybindmmg.1.sm_52.ptx` for the installed GPU arithmetic.
+   Extract the PTX in an empty artifact directory with `cuobjdump -xptx all
+   /absolute/path/to/pymmg/libs/pybindmmg.so`; retain the source-library hash.
+   This requires CUDA and CuPy. Evaluation reuses the recorded kernel automatically.
 3. `train`: requires `--manifest`, `--samples`, `--output`, `--scope pixel|full`;
    add `--pilot` for the 200-event pilot. `--device cuda` is the default.
 4. `graph_evaluation`: requires `--manifest`, `--models`, `--output`,

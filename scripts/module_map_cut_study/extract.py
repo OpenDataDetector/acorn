@@ -62,7 +62,9 @@ def classify_triplets(supports, edge_pid, edge_target):
     return np.where(target, 1, np.where(true, 2, 0)).astype(np.int8)
 
 
-def reconstruct(edge_index, module_id, xyz, module_map, chunk_size=250000):
+def reconstruct(
+    edge_index, module_id, xyz, module_map, chunk_size=250000, geometry=None
+):
     src, dst = np.asarray(edge_index)
     n = len(xyz)
     in_order, out_order = np.argsort(dst, kind="stable"), np.argsort(src, kind="stable")
@@ -107,6 +109,9 @@ def reconstruct(edge_index, module_id, xyz, module_map, chunk_size=250000):
             eta[dst] - eta[src],
         )
     )
+    if geometry is not None:
+        r, pair_features = geometry(xyz, np.asarray(edge_index))
+        zr = safe_slope(dz, r[dst] - r[src], 1e-12)
     for start in range(0, int(cp[-1]), chunk_size):
         flat = np.arange(start, min(start + chunk_size, cp[-1]))
         middle = np.searchsorted(cp, flat, side="right") - 1
@@ -156,7 +161,7 @@ def load_event(path):
     return torch.load(path, map_location="cpu", weights_only=False)
 
 
-def audit_event(path, module_map, max_chunks=None):
+def audit_event(path, module_map, max_chunks=None, geometry=None):
     start = time.monotonic()
     event = load_event(path)
     loaded = time.monotonic()
@@ -174,7 +179,7 @@ def audit_event(path, module_map, max_chunks=None):
     pixel_counts = np.zeros(3, dtype=np.int64)
     invalid_physics = 0
     n_chunks = 0
-    for batch in reconstruct(edges, mid, xyz, module_map):
+    for batch in reconstruct(edges, mid, xyz, module_map, geometry=geometry):
         supported[batch["supports"].ravel()] = True
         labels = classify_triplets(batch["supports"], edge_pid, edge_target)
         counts += np.bincount(labels, minlength=3)
@@ -205,6 +210,9 @@ def main():
     parser.add_argument("--map", required=True)
     parser.add_argument("--event", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument(
+        "--kernel", help="PTX extracted from the installed PyMMG library"
+    )
     args = parser.parse_args()
     start = time.monotonic()
     module_map = MapIndex.read(args.map)
@@ -212,7 +220,10 @@ def main():
         f"Map loaded in {time.monotonic()-start:.2f}s; {len(module_map.keys)} triplets",
         flush=True,
     )
-    result = audit_event(args.event, module_map)
+    from .cuda_geometry import InstalledGeometry
+
+    geometry = InstalledGeometry(args.kernel) if args.kernel else None
+    result = audit_event(args.event, module_map, geometry=geometry)
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output).write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2), flush=True)

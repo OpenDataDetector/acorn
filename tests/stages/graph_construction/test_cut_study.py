@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pytest
 
@@ -8,6 +9,24 @@ from scripts.module_map_cut_study.extract import (
     reconstruct,
     classify_triplets,
 )
+
+
+@pytest.mark.skipif(
+    not os.environ.get("CUT_STUDY_PTX"), reason="explicit GPU kernel fixture required"
+)
+def test_original_gpu_kernel_reproduces_saved_boundary():
+    from scripts.module_map_cut_study.cuda_geometry import InstalledGeometry
+
+    geometry = InstalledGeometry(os.environ["CUT_STUDY_PTX"])
+    xyz = np.array(
+        [
+            [779.84130859375, 262.9601135253906, 1579.5],
+            [782.4063720703125, 251.37136840820312, 1590.5],
+        ]
+    )
+    radii, pairs = geometry(xyz, np.array([[0], [1]]))
+    np.testing.assert_allclose(radii, np.linalg.norm(xyz[:, :2], axis=1))
+    assert pairs[0, 3] <= 0.007441948859934877
 
 
 def circle_points(radius, d0, radii):

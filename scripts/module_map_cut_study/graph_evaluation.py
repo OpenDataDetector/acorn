@@ -35,6 +35,14 @@ class Study:
             if sha256(self.models / name) != expected:
                 raise ValueError(f"model artifact changed: {name}")
         self.pixel = self.config["scope"] == "pixel"
+        kernel = self.config.get("geometry_kernel")
+        self.geometry = None
+        if kernel:
+            from .cuda_geometry import InstalledGeometry
+
+            if sha256(kernel["path"]) != kernel["sha256"]:
+                raise ValueError("installed geometry kernel changed")
+            self.geometry = InstalledGeometry(kernel["path"])
         self.doublet_windows = WindowModel.load(self.models / "doublet_windows.npz")
         self.triplet_windows = WindowModel.load(self.models / "triplet_windows.npz")
         self.classifiers = {
@@ -84,7 +92,11 @@ class Study:
         fallback = np.zeros((4, 3), dtype=np.int64)
         invalid = np.zeros(3, dtype=np.int64)
         for batch in reconstruct(
-            features.edges, features.modules, features.xyz, module_map
+            features.edges,
+            features.modules,
+            features.xyz,
+            module_map,
+            geometry=getattr(self, "geometry", None),
         ):
             supports = batch["supports"]
             supported[supports.ravel()] = True
