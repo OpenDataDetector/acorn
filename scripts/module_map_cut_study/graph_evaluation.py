@@ -20,6 +20,16 @@ from .windows import WindowModel
 RETENTIONS = [0.9999, 0.999, 0.995, 0.99]
 
 
+def window_directions(model, values, groups):
+    signed, levels = model.score(values, groups, "lower")
+    uncut = (levels[:, None] == 3) | ~np.isfinite(values)
+    return {
+        "lower": signed,
+        "upper": np.where(uncut, np.inf, -signed),
+        "window": np.where(uncut, np.inf, -np.abs(signed)),
+    }, levels
+
+
 class Study:
     def __init__(self, models, device="cpu"):
         self.models = Path(models)
@@ -72,10 +82,10 @@ class Study:
         features = EventFeatures(load_event(path), module_map)
         doublets = features.doublets()
         doublet_scores = {}
-        for direction in ("window", "lower", "upper"):
-            scores, doublet_levels = self.doublet_windows.score(
-                doublets["values"], doublets["groups"], direction
-            )
+        directions, doublet_levels = window_directions(
+            self.doublet_windows, doublets["values"], doublets["groups"]
+        )
+        for direction, scores in directions.items():
             for column, name in enumerate(DOUBLET_NAMES):
                 doublet_scores[f"doublet_{name}_{direction}"] = scores[:, column]
         d_joint = np.column_stack(
@@ -114,22 +124,17 @@ class Study:
                 for name, values in doublet_scores.items()
             }
             scores["doublet_joint"] = d_joint[supports].min(axis=1)
-            window, levels = self.triplet_windows.score(data["physics"], data["groups"])
+            directions, levels = window_directions(
+                self.triplet_windows, data["physics"], data["groups"]
+            )
             for level in range(4):
                 fallback[level] += np.bincount(
                     data["label"][selected & (levels == level)], minlength=3
                 )
-            for direction in ("window", "lower", "upper"):
-                values = (
-                    window
-                    if direction == "window"
-                    else self.triplet_windows.score(
-                        data["physics"], data["groups"], direction
-                    )[0]
-                )
+            for direction, values in directions.items():
                 for column, name in enumerate(PHYSICS_NAMES):
                     scores[f"triplet_{name}_{direction}"] = values[:, column]
-            scores["triplet_joint"] = window.min(axis=1)
+            scores["triplet_joint"] = directions["window"].min(axis=1)
             scores["new_joint"] = np.minimum(
                 scores["triplet_joint"], scores["doublet_joint"]
             )

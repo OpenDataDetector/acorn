@@ -199,6 +199,22 @@ def test_window_fallback_requires_distinct_training_events():
     assert one_event.score(x[:1], groups[:1])[1][0] == 3
 
 
+def test_shared_window_directions_preserve_unknown_and_invalid_values():
+    from scripts.module_map_cut_study.graph_evaluation import window_directions
+    from scripts.module_map_cut_study.windows import WindowModel
+
+    x = np.arange(40, dtype=float)[:, None]
+    groups = np.ones((40, 3), dtype=np.int64)
+    model = WindowModel.fit(x, groups, np.tile(np.arange(10), 4))
+    values = np.array([[20.0], [100.0], [np.nan], [np.inf], [4.0]])
+    query = np.array([[1, 1, 1]] * 4 + [[9, 9, 9]])
+    scores, levels = window_directions(model, values, query)
+    for direction in ("window", "lower", "upper"):
+        expected, expected_levels = model.score(values, query, direction)
+        np.testing.assert_array_equal(scores[direction], expected)
+        np.testing.assert_array_equal(levels, expected_levels)
+
+
 def test_preprocessor_uses_frozen_training_statistics_and_unknown_categories():
     from scripts.module_map_cut_study.models import Preprocessor
 
