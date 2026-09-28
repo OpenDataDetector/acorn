@@ -199,6 +199,18 @@ def test_window_fallback_requires_distinct_training_events():
     assert one_event.score(x[:1], groups[:1])[1][0] == 3
 
 
+def test_report_bin_labels_preserve_units_and_open_upper_endpoint():
+    from scripts.module_map_cut_study.report import bin_labels
+
+    assert bin_labels("pt", {"boundaries": [1, 2, 100, "inf"]}) == [
+        "[1, 2) GeV",
+        "[2, 100) GeV",
+        "[100, inf) GeV",
+    ]
+    assert bin_labels("d0", {"boundaries": [-2, 0, 2]}) == ["[-2, 0) mm", "[0, 2) mm"]
+    assert bin_labels("barrel", {}) == ["barrel"]
+
+
 def test_evaluation_event_writes_complete_results_and_resumes(tmp_path):
     from types import SimpleNamespace
     from scripts.module_map_cut_study.graph_evaluation import evaluate_event

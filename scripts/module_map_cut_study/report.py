@@ -10,6 +10,14 @@ from .evaluate import bootstrap_ratio
 from .manifest import sha256
 
 
+def bin_labels(name, values):
+    if "boundaries" not in values:
+        return [name]
+    units = {"pt": " GeV", "d0": " mm", "z0": " mm"}.get(name, "")
+    edges = values["boundaries"]
+    return [f"[{low}, {high}){units}" for low, high in zip(edges[:-1], edges[1:])]
+
+
 def summarize(events, name, point):
     rows = [event["methods"][name][point] for event in events]
     fields = {
@@ -43,6 +51,7 @@ def summarize(events, name, point):
         ),
         ("true_retention", fields["true_kept"], fields["true_baseline"]),
         ("true_efficiency", fields["true_kept"], fields["true_total"]),
+        ("baseline_true_efficiency", fields["true_baseline"], fields["true_total"]),
         (
             "fake_reduction",
             fields["fake_baseline"] - fields["fake_kept"],
@@ -70,13 +79,14 @@ def summarize(events, name, point):
         }
         output["bins"][variable] = [
             dict(
+                label=label,
                 retention=bootstrap_ratio(data["kept"][:, i], data["baseline"][:, i]),
                 efficiency=bootstrap_ratio(data["kept"][:, i], data["total"][:, i]),
                 baseline=int(data["baseline"][:, i].sum()),
                 kept=int(data["kept"][:, i].sum()),
                 total=int(data["total"][:, i].sum()),
             )
-            for i in range(data["kept"].shape[1])
+            for i, label in enumerate(bin_labels(variable, rows[0]["bins"][variable]))
         ]
     triplet_base = np.array([event["triplet_counts"] for event in events])
     triplet_kept = np.array([row["triplet_kept"] for row in rows])
@@ -113,6 +123,9 @@ def main():
         invalid_physics=np.sum([e["invalid_physics"] for e in events], axis=0).tolist(),
         triplet_fallback=np.sum(
             [e["triplet_fallback"] for e in events], axis=0
+        ).tolist(),
+        doublet_fallback=np.sum(
+            [e["doublet_fallback"] for e in events], axis=0
         ).tolist(),
         evaluation_seconds=sum(e["processing_seconds"] for e in events),
     )
@@ -153,6 +166,19 @@ def main():
         "triplet_joint",
         "new_joint",
     }
+    baseline = next(iter(summary.values()))[0]
+    counts = baseline["counts"]
+    lines[3:3] = [
+        f"Training: 2,000 events; model validation: 200; threshold calibration: 200; final test: {len(events)}.",
+        "The 2,000 events train only the additional windows/classifiers; the original map retains its 80,000-event training.",
+        "",
+        f"Baseline: {counts['baseline_edges']:,} graph edges, {counts['target_baseline']:,}/{counts['target_total']:,} target truth edges "
+        f"({100*baseline['baseline_target_efficiency']['value']:.4f}%), and "
+        f"{counts['true_baseline']:,}/{counts['true_total']:,} all-truth edges "
+        f"({100*baseline['baseline_true_efficiency']['value']:.4f}%).",
+        "Graph reduction always uses the complete graph denominator. Actual retention uses pixel target edges in pixel scope, all target edges in full scope.",
+        "",
+    ]
     for name, points in summary.items():
         if name not in primary:
             continue
@@ -171,11 +197,94 @@ def main():
             )
     lines += [
         "",
+        "## Classifier seed variation at 99.9% nominal retention",
+        "",
+        "| Inputs | Graph reduction range across seeds | Actual target retention range |",
+        "|---|---:|---:|",
+    ]
+    retention_key = (
+        "scoped_target_retention" if config["scope"] == "pixel" else "target_retention"
+    )
+    for family in ("geometry", "linear", "existing", "augmented"):
+        points = [
+            values[1]
+            for name, values in summary.items()
+            if name.rsplit("_", 1)[0] == family
+        ]
+        reductions = [100 * p["graph_reduction"]["value"] for p in points]
+        retentions = [100 * p[retention_key]["value"] for p in points]
+        lines.append(
+            f"| {family} | {min(reductions):.3f}–{max(reductions):.3f}% | {min(retentions):.4f}–{max(retentions):.4f}% |"
+        )
+    lines += [
+        "",
+        "## Regional and connectivity checks",
+        "",
+        "Seed 42, at 99.9% nominal retention. Regional rows count edges whose two hits both belong to the named region; mixed-region edges are excluded from those rows.",
+        "",
+        "| Method | Pixel retention | Short-strip retention | Long-strip retention | Barrel retention | Endcap retention | Largest target component preserved |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name in (
+        "doublet_dr_window",
+        "triplet_d0_window",
+        "existing_42",
+        "augmented_42",
+    ):
+        point = summary[name][1]
+        regions = [
+            point["bins"][region][0]["retention"]["value"]
+            for region in ("pixel", "shortstrip", "longstrip", "barrel", "endcap")
+        ]
+        cells = ["—" if value is None else f"{100*value:.4f}%" for value in regions]
+        cells.append(f"{100*point['component_preservation']['value']:.4f}%")
+        lines.append("| " + " | ".join([name] + cells) + " |")
+    lines += [
+        "",
+        "| Method | All-truth retention | All-truth absolute efficiency | Target edges lost | Target particles with >=3 connected hits (baseline → cut) |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for name in (
+        "doublet_dr_window",
+        "triplet_d0_window",
+        "existing_42",
+        "augmented_42",
+    ):
+        point = summary[name][1]
+        counts = point["counts"]
+        lines.append(
+            f"| {name} | {100*point['true_retention']['value']:.4f}% | "
+            f"{100*point['true_efficiency']['value']:.4f}% | "
+            f"{counts['target_baseline']-counts['target_kept']:,} | "
+            f"{100*point['baseline_connected3_fraction']['value']:.4f}% → "
+            f"{100*point['connected3_fraction']['value']:.4f}% |"
+        )
+    lines += [
+        "",
+        "## Training coverage and numerical validity",
+        "",
+        "Counts below concern evaluated triplets in scope. Class order is fake / target truth / other truth.",
+        "",
+        f"Invalid physics coordinates: {result['invalid_physics']}.",
+        "",
+        "| Window source | Fake triplets | Target truth triplets | Other truth triplets |",
+        "|---|---:|---:|---:|",
+    ]
+    for level, row in zip(
+        ("Module", "Layer fallback", "Volume fallback", "Uncut"),
+        result["triplet_fallback"],
+    ):
+        lines.append(
+            "| " + " | ".join([level] + [f"{value:,}" for value in row]) + " |"
+        )
+    lines += [
+        "",
         "## Interpretation and limits",
         "",
         "- Compare measured efficiency as well as graph reduction; the same nominal target need not give identical test efficiency.",
         "- Existing-input MLP gains demonstrate useful joint decision boundaries or correlations. They do not establish that an additional geometric coordinate is missing.",
         "- Augmented-input gains isolate the incremental utility of the four physics coordinates, conditional on these models and training statistics.",
+        "- Existing-input models use map-normalized coordinates and volume/layer context. Augmented gains do not prove mathematical independence from all raw existing variables plus exact module geometry; they can also reflect a more learnable representation.",
         "- These results are measurements for learned cuts, not upper bounds. Sparse groups fall back from module to layer to volume, then remain uncut.",
         "- Individual reductions are not additive. Joint methods evaluate simultaneous cuts through the complete triplet-support union.",
         "- Strip endpoint corners are descriptors, not a joint feasible-position fit along all three strips. The latter remains unstudied.",
