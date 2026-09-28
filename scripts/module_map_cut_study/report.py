@@ -286,6 +286,7 @@ def main():
         "- Augmented-input gains isolate the incremental utility of the four physics coordinates, conditional on these models and training statistics.",
         "- Existing-input models use map-normalized coordinates and volume/layer context. Augmented gains do not prove mathematical independence from all raw existing variables plus exact module geometry; they can also reflect a more learnable representation.",
         "- These results are measurements for learned cuts, not upper bounds. Sparse groups fall back from module to layer to volume, then remain uncut.",
+        "- The classifier minimizes balanced triplet classification loss using a 0.5% fake sample. Hard-negative mining, losses aimed specifically at the high-efficiency tail, and training on the edge-support union remain untested.",
         "- Individual reductions are not additive. Joint methods evaluate simultaneous cuts through the complete triplet-support union.",
         "- Strip endpoint corners are descriptors, not a joint feasible-position fit along all three strips. The latter remains unstudied.",
         "- The circle variables assume point measurements and approximately uniform axial field; material and measurement uncertainty are not explicitly fitted.",

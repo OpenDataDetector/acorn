@@ -136,5 +136,8 @@ uv run --no-sync python -m pytest -q tests/stages/graph_construction/test_cut_st
 
 Strip corners do not solve joint feasible strip positions, and material/measurement
 uncertainty is not modeled explicitly. These remain possible follow-up studies.
+The balanced triplet loss is also not an optimization of graph-edge rejection at
+fixed efficiency. Hard-negative mining, tail-focused losses and training through
+the edge-support union are further open comparisons.
 Production CUDA integration, GPU graph-building speedups, GNN retraining, final
 track reconstruction and a slide deck are outside this initial report.
