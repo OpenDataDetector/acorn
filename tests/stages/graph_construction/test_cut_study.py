@@ -199,6 +199,34 @@ def test_window_fallback_requires_distinct_training_events():
     assert one_event.score(x[:1], groups[:1])[1][0] == 3
 
 
+def test_evaluation_event_writes_complete_results_and_resumes(tmp_path):
+    from types import SimpleNamespace
+    from scripts.module_map_cut_study.graph_evaluation import evaluate_event
+
+    class FakeStudy:
+        pixel = True
+
+        def score_event(self, *args):
+            features = SimpleNamespace(
+                edge_target=np.array([True, True, False]),
+                edge_pixel=np.array([True, False, True]),
+            )
+            return (
+                features,
+                {"score": np.array([0.2, 0.3, 0.4])},
+                {},
+                {"missing_edges": 0},
+            )
+
+    output = tmp_path / "event1.json"
+    result = evaluate_event(FakeStudy(), None, "unused", output, "calibration", None)
+    assert result["missing_edges"] == 0
+    assert result["processing_seconds"] >= 0
+    with np.load(output.with_suffix(".npz")) as data:
+        np.testing.assert_array_equal(data["score"], [0.2])
+    assert evaluate_event(None, None, "unused", output, "calibration", None) is None
+
+
 def test_shared_window_directions_preserve_unknown_and_invalid_values():
     from scripts.module_map_cut_study.graph_evaluation import window_directions
     from scripts.module_map_cut_study.windows import WindowModel

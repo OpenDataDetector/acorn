@@ -108,7 +108,9 @@ scripts.module_map_cut_study.<module>`. Each module provides `--help`.
    add `--pilot` for the 200-event pilot. `--device cuda` is the default.
 4. `graph_evaluation`: requires `--manifest`, `--models`, `--output`,
    `--role calibration|test`; calibration must complete first. Pilot models are
-   prohibited from accessing final test events.
+   prohibited from accessing final test events. Optional `--workers 2|4` evaluates
+   independent events in spawned processes; each worker holds its own map, models
+   and event scores. Allow roughly 6 GB RAM per worker in addition to other work.
 5. `report`: requires `--manifest`, `--evaluation`; all final test events must exist.
 
 Use separate model/evaluation directories for pilot-pixel, full-training pixel,

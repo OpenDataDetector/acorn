@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import multiprocessing
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -271,6 +273,48 @@ def metrics(features, accepted, scope_pixel):
     return values
 
 
+def evaluate_event(study, module_map, path, output, role, thresholds):
+    if output.exists():
+        return None
+    event_start = time.monotonic()
+    features, scores, triplet_kept, details = study.score_event(
+        path, module_map, thresholds
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if role == "calibration":
+        targets = features.edge_target & (features.edge_pixel if study.pixel else True)
+        np.savez(
+            output.with_suffix(".npz"),
+            **{name: values[targets] for name, values in scores.items()},
+        )
+    else:
+        details["methods"] = {}
+        for name, values in scores.items():
+            details["methods"][name] = []
+            for k, threshold in enumerate(thresholds[name]):
+                result = metrics(features, values >= threshold, study.pixel)
+                result["triplet_kept"] = triplet_kept[name][k].tolist()
+                details["methods"][name].append(result)
+    details["processing_seconds"] = time.monotonic() - event_start
+    temporary = output.with_suffix(".partial.json")
+    temporary.write_text(json.dumps(details, indent=2) + "\n")
+    temporary.replace(output)
+    return {k: v for k, v in details.items() if k != "methods"}
+
+
+def initialize_worker(models, device, map_path):
+    global worker_study, worker_map
+    torch.set_num_threads(1)
+    worker_study = Study(models, device)
+    worker_map = MapIndex.read(map_path)
+
+
+def evaluate_worker(task):
+    event_id, path, output, role, thresholds = task
+    result = evaluate_event(worker_study, worker_map, path, output, role, thresholds)
+    return dict(event=event_id, **result) if result is not None else None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True, type=Path)
@@ -278,6 +322,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--role", choices=["calibration", "test"], required=True)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--workers", type=int, choices=[1, 2, 4], default=1)
     parser.add_argument(
         "--graphs", type=Path, help="verified staged copy of the frozen graphs"
     )
@@ -296,7 +341,6 @@ def main():
         raise ValueError("manifest or map mismatch")
     if args.role == "test" and study.config["pilot"]:
         raise ValueError("pilot must not inspect final test events")
-    module_map = MapIndex.read(manifest["map"])
     args.output.mkdir(parents=True, exist_ok=True)
     evaluation_config = dict(
         manifest_sha256=sha256(args.manifest),
@@ -321,46 +365,33 @@ def main():
         if args.role == "test"
         else None
     )
-    for event_id in sorted(manifest["splits"][args.role]):
-        event_start = time.monotonic()
-        output = args.output / args.role / f"event{event_id}.json"
-        if output.exists():
-            continue
-        features, scores, triplet_kept, details = study.score_event(
+    tasks = [
+        (
+            event_id,
             event_path(manifest, args.role, event_id, args.graphs),
-            module_map,
+            args.output / args.role / f"event{event_id}.json",
+            args.role,
             thresholds,
         )
-        output.parent.mkdir(parents=True, exist_ok=True)
-        if args.role == "calibration":
-            targets = features.edge_target & (
-                features.edge_pixel if study.pixel else True
-            )
-            np.savez(
-                output.with_suffix(".npz"),
-                **{name: values[targets] for name, values in scores.items()},
-            )
-        else:
-            details["methods"] = {}
-            for name, values in scores.items():
-                details["methods"][name] = []
-                for k, threshold in enumerate(thresholds[name]):
-                    result = metrics(features, values >= threshold, study.pixel)
-                    result["triplet_kept"] = triplet_kept[name][k].tolist()
-                    details["methods"][name].append(result)
-        details["processing_seconds"] = time.monotonic() - event_start
-        temporary = output.with_suffix(".partial.json")
-        temporary.write_text(json.dumps(details, indent=2) + "\n")
-        temporary.replace(output)
-        print(
-            json.dumps(
-                dict(
-                    event=event_id,
-                    **{k: v for k, v in details.items() if k != "methods"},
-                )
-            ),
-            flush=True,
-        )
+        for event_id in sorted(manifest["splits"][args.role])
+        if not (args.output / args.role / f"event{event_id}.json").exists()
+    ]
+    if args.workers == 1:
+        global worker_study, worker_map
+        worker_study, worker_map = study, MapIndex.read(manifest["map"])
+        for result in map(evaluate_worker, tasks):
+            if result is not None:
+                print(json.dumps(result), flush=True)
+    else:
+        with ProcessPoolExecutor(
+            max_workers=args.workers,
+            mp_context=multiprocessing.get_context("spawn"),
+            initializer=initialize_worker,
+            initargs=(args.models, args.device, manifest["map"]),
+        ) as pool:
+            for result in pool.map(evaluate_worker, tasks):
+                if result is not None:
+                    print(json.dumps(result), flush=True)
     if args.role == "calibration":
         thresholds = {}
         for name in study.names:
