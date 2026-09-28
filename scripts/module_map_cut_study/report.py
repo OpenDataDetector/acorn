@@ -128,6 +128,14 @@ def main():
             [e["doublet_fallback"] for e in events], axis=0
         ).tolist(),
         evaluation_seconds=sum(e["processing_seconds"] for e in events),
+        target_support={
+            name: sum(event[name] for event in events)
+            for name in (
+                "scoped_target_edges",
+                "target_edges_without_target_triplet",
+                "unprotected_target_edges_without_target_triplet",
+            )
+        },
     )
     (args.evaluation / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
     from .plots import tradeoffs
@@ -277,6 +285,14 @@ def main():
         lines.append(
             "| " + " | ".join([level] + [f"{value:,}" for value in row]) + " |"
         )
+    support = result["target_support"]
+    lines += [
+        "",
+        f"Of {support['scoped_target_edges']:,} baseline target edges in scope, "
+        f"{support['target_edges_without_target_triplet']:,} have no accepted genuine target triplet. "
+        f"{support['unprotected_target_edges_without_target_triplet']:,} also lack an out-of-scope triplet that would protect them from these cuts.",
+        "Such edges cannot be preserved solely by keeping positive training triplets. This diagnoses a mismatch between triplet classification and graph-edge retention; it does not imply an unavoidable edge loss.",
+    ]
     lines += [
         "",
         "## Interpretation and limits",

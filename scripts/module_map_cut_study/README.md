@@ -85,6 +85,10 @@ MLP gains include information from the explicit invalid-coordinate flags.
 Reports include absolute target/all-truth efficiency, baseline-relative retention,
 graph/fake reduction, triplet retention, kinematic/region breakdowns, invalid
 physics and fallback counts, and largest target-truth connected-component sizes.
+The support audit counts target edges without a genuine target triplet, including
+whether an out-of-scope triplet protects them. Otherwise, keeping these edges
+requires retaining triplets outside the positive training class; this is not an
+inevitable loss.
 Uncertainty resamples whole events; seeds are shown separately. None of these
 measures is downstream GNN or reconstructed-track performance.
 

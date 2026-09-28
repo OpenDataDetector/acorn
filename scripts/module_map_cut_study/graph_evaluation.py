@@ -97,6 +97,8 @@ class Study:
         graph_matrix = np.full((n_edges, len(self.names)), -np.inf)
         graph_scores = {name: graph_matrix[:, i] for i, name in enumerate(self.names)}
         supported = np.zeros(n_edges, dtype=bool)
+        target_supported = np.zeros(n_edges, dtype=bool)
+        protected = np.zeros(n_edges, dtype=bool)
         triplet_counts = np.zeros(3, dtype=np.int64)
         triplet_kept = {
             name: np.zeros((len(RETENTIONS), 3), dtype=np.int64) for name in self.names
@@ -116,6 +118,8 @@ class Study:
             selected = (
                 data["pixel"] if self.pixel else np.ones(len(supports), dtype=bool)
             )
+            target_supported[supports[data["label"] == 1].ravel()] = True
+            protected[supports[~selected].ravel()] = True
             triplet_counts += np.bincount(data["label"][selected], minlength=3)
             invalid += np.bincount(
                 data["label"][selected & ~np.isfinite(data["physics"]).all(axis=1)],
@@ -162,6 +166,10 @@ class Study:
             raise ValueError(
                 f"baseline reproduction failed for {path}: {(~supported).sum()} edges"
             )
+        scoped_targets = features.edge_target & (
+            features.edge_pixel if self.pixel else True
+        )
+        no_target_support = scoped_targets & ~target_supported
         details = dict(
             seconds=time.monotonic() - start,
             missing_edges=0,
@@ -169,6 +177,11 @@ class Study:
             invalid_physics=invalid.tolist(),
             triplet_fallback=fallback.tolist(),
             doublet_fallback=np.bincount(doublet_levels, minlength=4).tolist(),
+            scoped_target_edges=int(scoped_targets.sum()),
+            target_edges_without_target_triplet=int(no_target_support.sum()),
+            unprotected_target_edges_without_target_triplet=int(
+                (no_target_support & ~protected).sum()
+            ),
         )
         return features, graph_scores, triplet_kept, details
 

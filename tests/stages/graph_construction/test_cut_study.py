@@ -394,6 +394,8 @@ def test_complete_graph_scoring_preserves_baseline_and_shared_support(monkeypatc
     )
     _, scores, _, audit = study.score_event("unused", module_map)
     assert audit["missing_edges"] == 0
+    assert audit["scoped_target_edges"] == 2
+    assert audit["target_edges_without_target_triplet"] == 0
     assert all(np.isfinite(s).all() for s in scores.values())
     baseline = metrics(features, np.ones(3, dtype=bool), False)
     assert baseline["target_kept"] == baseline["target_total"] == 2
@@ -401,6 +403,16 @@ def test_complete_graph_scoring_preserves_baseline_and_shared_support(monkeypatc
     cut = metrics(features, np.array([True, False, True]), False)
     assert cut["target_kept"] == 1
     assert cut["connected3"] == 0
+    event.track_particle_id = torch.tensor([7, 8])
+    _, _, _, audit = study.score_event("unused", module_map)
+    assert audit["target_edges_without_target_triplet"] == 2
+    assert audit["unprotected_target_edges_without_target_triplet"] == 2
+    event.hit_volume_id = torch.tensor([17, 17, 24, 24])
+    study.pixel = True
+    _, _, _, audit = study.score_event("unused", module_map)
+    assert audit["scoped_target_edges"] == 1
+    assert audit["target_edges_without_target_triplet"] == 1
+    assert audit["unprotected_target_edges_without_target_triplet"] == 0
 
 
 def test_staging_validates_content_and_does_not_overwrite_changes(tmp_path):
