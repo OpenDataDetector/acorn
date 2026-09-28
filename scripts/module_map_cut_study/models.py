@@ -1,0 +1,162 @@
+"""Small triplet classifiers with preprocessing fitted on training events only."""
+
+import copy
+
+import numpy as np
+import torch
+from torch import nn
+
+
+class Preprocessor:
+    def __init__(self, centre, scale, categories):
+        self.centre, self.scale, self.categories = centre, scale, categories
+
+    @classmethod
+    def fit(cls, physics, context):
+        low, centre, high = np.nanquantile(physics, [0.25, 0.5, 0.75], axis=0)
+        centre = np.nan_to_num(centre)
+        scale = np.nan_to_num(high - low, nan=1.0)
+        scale[scale < 1e-12] = 1.0
+        return cls(centre, scale, [np.unique(c) for c in context.T])
+
+    def transform(self, existing, physics, context, variant):
+        blocks = []
+        for column, categories in zip(context.T, self.categories):
+            indices = np.searchsorted(categories, column)
+            matched = categories[np.minimum(indices, len(categories) - 1)] == column
+            indices = np.where(matched, indices, len(categories))
+            blocks.append(np.eye(len(categories) + 1, dtype=np.float32)[indices])
+        if variant != "geometry":
+            blocks.append(existing)
+        if variant == "augmented":
+            blocks.extend(
+                (
+                    np.clip(
+                        np.nan_to_num((physics - self.centre) / self.scale), -20, 20
+                    ),
+                    (~np.isfinite(physics)).astype(np.float32),
+                )
+            )
+        return np.column_stack(blocks).astype(np.float32)
+
+    def state(self):
+        return dict(centre=self.centre, scale=self.scale, categories=self.categories)
+
+
+def network(n_inputs, variant):
+    if variant == "linear":
+        return nn.Sequential(nn.Linear(n_inputs, 1))
+    return nn.Sequential(
+        nn.Linear(n_inputs, 32),
+        nn.ReLU(),
+        nn.Linear(32, 32),
+        nn.ReLU(),
+        nn.Linear(32, 1),
+    )
+
+
+def fit_classifier(train, validation, variant, seed, device, epochs=30, patience=5):
+    """Use inverse-sampling weights and equal total weight for each loss class."""
+    torch.set_num_threads(1)
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    prep = Preprocessor.fit(train["physics"], train["context"])
+
+    def prepare(data):
+        selected = data["label"] != 2
+        x = prep.transform(
+            data["existing"][selected],
+            data["physics"][selected],
+            data["context"][selected],
+            variant,
+        )
+        y = data["label"][selected].astype(np.float32)
+        w = 1 / data["probability"][selected].astype(np.float64)
+        for value in (0, 1):
+            part = y == value
+            if not part.any():
+                raise ValueError("both target-true and fake examples required")
+            w[part] *= len(y) / (2 * w[part].sum())
+        return x, y, w.astype(np.float32)
+
+    x, y, weights = prepare(train)
+    vx, vy, vw = prepare(validation)
+    model = network(x.shape[1], variant).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    best, best_loss, stale, history = None, float("inf"), 0, []
+    for epoch in range(epochs):
+        model.train()
+        order = rng.permutation(len(x))
+        total = 0.0
+        for start in range(0, len(order), 4096):
+            idx = order[start : start + 4096]
+            bx = torch.as_tensor(x[idx], device=device)
+            by = torch.as_tensor(y[idx], device=device)
+            bw = torch.as_tensor(weights[idx], device=device)
+            optimizer.zero_grad(set_to_none=True)
+            loss = (
+                nn.functional.binary_cross_entropy_with_logits(
+                    model(bx).flatten(), by, reduction="none"
+                )
+                * bw
+            ).mean()
+            loss.backward()
+            optimizer.step()
+            total += loss.item() * len(idx)
+        model.eval()
+        val_loss = 0.0
+        with torch.no_grad():
+            for start in range(0, len(vx), 4096):
+                sl = slice(start, start + 4096)
+                logits = model(torch.as_tensor(vx[sl], device=device)).flatten()
+                loss = nn.functional.binary_cross_entropy_with_logits(
+                    logits, torch.as_tensor(vy[sl], device=device), reduction="none"
+                )
+                val_loss += (loss * torch.as_tensor(vw[sl], device=device)).sum().item()
+        val_loss /= len(vx)
+        history.append(
+            dict(epoch=epoch, train_loss=total / len(x), validation_loss=val_loss)
+        )
+        print(dict(variant=variant, seed=seed, **history[-1]), flush=True)
+        if val_loss < best_loss:
+            best_loss, stale = val_loss, 0
+            best = copy.deepcopy({k: v.cpu() for k, v in model.state_dict().items()})
+        else:
+            stale += 1
+            if stale >= patience:
+                break
+    return dict(
+        state_dict=best,
+        preprocessing=prep.state(),
+        n_inputs=x.shape[1],
+        variant=variant,
+        seed=seed,
+        history=history,
+    )
+
+
+class Classifier:
+    def __init__(self, checkpoint, device="cpu"):
+        self.device = device
+        self.variant = checkpoint["variant"]
+        self.prep = Preprocessor(**checkpoint["preprocessing"])
+        self.model = network(checkpoint["n_inputs"], self.variant).to(device)
+        self.model.load_state_dict(checkpoint["state_dict"])
+        self.model.eval()
+
+    def score(self, data):
+        x = self.prep.transform(
+            data["existing"], data["physics"], data["context"], self.variant
+        )
+        output = []
+        with torch.no_grad():
+            for start in range(0, len(x), 65536):
+                output.append(
+                    self.model(
+                        torch.as_tensor(x[start : start + 65536], device=self.device)
+                    )
+                    .flatten()
+                    .cpu()
+                    .numpy()
+                )
+        return np.concatenate(output) if output else np.empty(0)

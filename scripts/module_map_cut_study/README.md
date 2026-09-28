@@ -1,0 +1,121 @@
+# Frozen-map extra-cut study
+
+This study measures graph-edge reduction at independently calibrated target-edge
+retention. It keeps the existing 80,000-event meanrms4 map fixed. New windows and
+classifiers are trained using its accepted graphs; none of the original windows
+or module connections are retuned.
+
+## Dataset and population
+
+`manifest.py` freezes 2,000 training events (including a nested 200-event pilot),
+200 model-validation events, 200 threshold-calibration events and 1,000 final test
+events. Training comes from the map's original trainset. The other roles are
+disjoint from all 80,000 map-training events and from each other. Selection uses
+seed 42. The historical first 1,000 lexicographically sorted test files and the
+numerical-development validation event are excluded.
+
+Map-training provenance was confirmed by Benjamin against
+`eos-space/data_reading/dataset_split.csv` on 2026-09-28. The manifest records map
+and split hashes. This confirmation is not a recovered original build manifest.
+
+Target truth requires primary, non-electron particles with pT >= 1 GeV, at least
+three hits, production radius 0–260 mm, |d0| <= 2 mm, |z0| <= 150 mm and |eta| <= 3.
+A true triplet must have two consecutive truth edges with the same particle ID;
+both must meet the target selection to be a target triplet. Other truth is
+retained for evaluation and excluded from classifier loss.
+
+## What is measured
+
+All two-edge paths are matched to the frozen module-triplet map and its ten
+existing cuts. Their edge union must reproduce every saved baseline edge;
+otherwise processing stops. Matching uses double precision, scalar atan2/log,
+and the source implementation's arithmetic order. Edge-union agreement is a
+required consistency check, not proof of bitwise agreement for every triplet.
+
+Training caches contain all truth and a deterministic Bernoulli sample of fakes
+(default probability 0.005). Sampling probabilities accompany every example.
+Validation loss uses inverse-sampling weights; total positive and negative loss
+weights are balanced separately. Calibration and test always reconstruct complete
+triplet support, without fake sampling. An edge survives if any surviving triplet
+supports it. Calibration chooses inclusive score thresholds by exact target-edge
+order statistics, at nominal retentions 99.99%, 99.9%, 99.5% and 99%.
+
+For a pixel study, cuts affect only all-pixel triplets. Other triplets continue to
+support their edges. Calibration uses pixel target edges; reports distinguish
+pixel-scope retention/reduction from full-graph reduction and absolute efficiency.
+
+## Comparisons
+
+- New doublet variables: delta-r, mean-r times delta-phi/delta-r, delta-z/delta-r,
+  signed line impact parameter, and strip-endpoint widths/closest-to-zero values
+  of z0, phi slope, mean-r times phi slope and line impact parameter.
+- New triplet variables: signed transverse-circle impact parameter, signed
+  curvature, difference of beamspot-constrained doublet curvatures, and middle-hit
+  z residual against transverse-arc interpolation. Invalid circle coordinates are
+  kept uncut by windows and receive imputation plus missing-value flags for MLPs.
+- New-variable windows use module groups with >=32 target examples from >=5
+  training events, falling back to layer groups, then volume groups. Unsupported
+  groups remain uncut. Module-pair groups are used for doublets; module-triplet
+  groups for triplets. Training 0.5%/99.5% quantiles define centres and scales.
+  Calibration adjusts the common width. Lower-only, upper-only, symmetric windows
+  and joint cuts are all evaluated; these are heuristic families, not optimal-cut
+  or achievable-rejection upper bounds.
+- Geometry-only MLP, linear existing-input model, existing-input MLP, and
+  existing-plus-physics MLP. All share one-hot volume/layer context. Existing ten
+  inputs are normalized by the frozen map bounds; additional preprocessing is fit
+  on training events only. Unseen geometry categories have an explicit unknown
+  category. No truth identifier is an input.
+- MLPs have two 32-unit ReLU layers, Adam at 0.001, batch size 4096, at most 30
+  epochs, validation patience 5, and seeds 42/43/44. Model selection uses validation
+  loss. Calibration does not select models. Test outcomes do not select thresholds.
+
+Reports include absolute target/all-truth efficiency, baseline-relative retention,
+graph/fake reduction, triplet retention, kinematic/region breakdowns, invalid
+physics and fallback counts, and largest target-truth connected-component sizes.
+Uncertainty resamples whole events; seeds are shown separately. None of these
+measures is downstream GNN or reconstructed-track performance.
+
+## Running
+
+Run commands from the checkout root using `uv run --no-sync python -m
+scripts.module_map_cut_study.<module>`. Each module provides `--help`.
+
+1. `manifest`: requires `--split`, `--graphs`, `--map`, `--output`.
+   Optionally use `stage --manifest ... --output ... --budget-gb ...` to copy the
+   selected compressed graphs in event order, recording content hashes. The budget
+   must account for the pod quota and existing scratch usage; `df` is insufficient.
+2. `dataset`: requires `--manifest`, `--output`, `--role pilot|train|validation`.
+   Use `--limit 1` for a cache-cost probe and `--workers 1|2` for extraction.
+   Add `--graphs` to use a completed staged copy. Evaluation accepts it too.
+3. `train`: requires `--manifest`, `--samples`, `--output`, `--scope pixel|full`;
+   add `--pilot` for the 200-event pilot. `--device cuda` is the default.
+4. `graph_evaluation`: requires `--manifest`, `--models`, `--output`,
+   `--role calibration|test`; calibration must complete first. Pilot models are
+   prohibited from accessing final test events.
+5. `report`: requires `--manifest`, `--evaluation`; all final test events must exist.
+
+Use separate model/evaluation directories for pilot-pixel, full-training pixel,
+and full-detector runs. Cache directories are resumable under the same sampling
+configuration. Keep all run artifacts under ignored local study directories.
+
+The pixel pilot is a methodology/implementation gate. It may inspect validation
+and calibration, but cannot support final generalization claims. Freeze changes
+before evaluating final test events. Run all final model families before using
+test results to draw comparisons; do not tune on the test report.
+
+Training may use `ssh bhuth-mig47gb-1@ngt.cern.ch` or
+`ssh bhuth-mig47gb-2@ngt.cern.ch` when the local GPU is occupied. Check partition
+occupancy first; the checkout, environment and EOS inputs are shared. Benjamin
+authorized this fallback. Do not submit scheduler jobs. Extended local CPU/I/O
+extraction still requires the requested compute approval.
+
+Run targeted tests with:
+
+```bash
+uv run --no-sync python -m pytest -q tests/stages/graph_construction/test_cut_study.py
+```
+
+Strip corners do not solve joint feasible strip positions, and material/measurement
+uncertainty is not modeled explicitly. These remain possible follow-up studies.
+Production CUDA integration, GPU graph-building speedups, GNN retraining, final
+track reconstruction and a slide deck are outside this initial report.
