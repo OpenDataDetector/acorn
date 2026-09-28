@@ -89,7 +89,9 @@ The support audit counts target edges without a genuine target triplet, includin
 whether an out-of-scope triplet protects them. Otherwise, keeping these edges
 requires retaining triplets outside the positive training class; this is not an
 inevitable loss.
-Uncertainty resamples whole events; seeds are shown separately. None of these
+Uncertainty resamples whole final-test events; seeds are shown separately. These
+intervals do not include variability from choosing different training or
+calibration event splits. None of these
 measures is downstream GNN or reconstructed-track performance.
 
 ## Running

@@ -344,6 +344,7 @@ def main():
         "- Strip endpoint corners are descriptors, not a joint feasible-position fit along all three strips. The latter remains unstudied.",
         "- The circle variables assume point measurements and approximately uniform axial field; material and measurement uncertainty are not explicitly fitted.",
         "- Event bootstrap intervals describe this sample. Zero observed losses cannot establish zero population loss, especially at 99.99% retention.",
+        "- The intervals resample final-test events only, conditional on fitted models and calibrated thresholds. Training/calibration-split variability is not included.",
         "- This evaluates final graph edges and truth connectivity. GNN quality, reconstructed tracks, and integrated CUDA runtime remain unmeasured.",
         "",
         "Full counts, regional/kinematic efficiencies, other-truth retention, connectivity, seed-specific results, invalid geometry,",
