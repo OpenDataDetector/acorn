@@ -8,6 +8,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from atlasify import atlasify
+from matplotlib.lines import Line2D
 
 plt.rcParams.update(
     {
@@ -29,8 +30,8 @@ def tradeoffs(result, output):
             [
                 ("geometry", "Geometry only"),
                 ("linear", "Linear: existing cuts"),
-                ("existing", "MLP: existing cuts"),
-                ("augmented", "MLP: existing + physics"),
+                ("existing", "Neural network: existing cuts"),
+                ("augmented", "Neural network: existing + physics"),
             ],
         ),
         (
@@ -46,6 +47,7 @@ def tradeoffs(result, output):
     ]
     for filename, methods in definitions:
         fig, ax = plt.subplots(figsize=(8, 6))
+        seed_markers = {}
         for colour, (prefix, label) in enumerate(methods):
             names = [
                 name
@@ -53,6 +55,9 @@ def tradeoffs(result, output):
                 if name == prefix or name.rsplit("_", 1)[0] == prefix
             ]
             for index, name in enumerate(names):
+                marker = ["o", "s", "^"][index % 3]
+                if filename == "classifiers":
+                    seed_markers[name.rsplit("_", 1)[1]] = marker
                 points = data[name]
                 retention_key = (
                     "scoped_target_retention"
@@ -78,7 +83,7 @@ def tradeoffs(result, output):
                     y,
                     xerr=np.maximum(0, np.stack((x - x_bounds[0], x_bounds[1] - x))),
                     yerr=np.maximum(0, np.stack((y - y_bounds[0], y_bounds[1] - y))),
-                    fmt=["o", "s", "^"][index % 3],
+                    fmt=marker,
                     color=f"C{colour}",
                     label=label if index == 0 else None,
                     markersize=4,
@@ -91,7 +96,13 @@ def tradeoffs(result, output):
         )
         ax.set_xlim(left=0)
         ax.set_ylim(bottom=0)
-        ax.legend(loc="lower right")
+        handles, labels = ax.get_legend_handles_labels()
+        for seed, marker in sorted(seed_markers.items()):
+            handles.append(
+                Line2D([], [], marker=marker, color="grey", linestyle="none")
+            )
+            labels.append(f"Seed {seed}")
+        ax.legend(handles, labels, loc="lower right")
         atlasify(
             "Internal",
             subtext=f"ColliderML, {result['events']} test events",
