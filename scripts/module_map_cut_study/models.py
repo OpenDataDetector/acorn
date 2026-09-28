@@ -46,19 +46,28 @@ class Preprocessor:
         return dict(centre=self.centre, scale=self.scale, categories=self.categories)
 
 
-def network(n_inputs, variant):
+def network(n_inputs, variant, hidden_sizes=(32, 32)):
     if variant == "linear":
         return nn.Sequential(nn.Linear(n_inputs, 1))
-    return nn.Sequential(
-        nn.Linear(n_inputs, 32),
-        nn.ReLU(),
-        nn.Linear(32, 32),
-        nn.ReLU(),
-        nn.Linear(32, 1),
-    )
+    layers = []
+    for width in hidden_sizes:
+        if width < 1:
+            raise ValueError("hidden widths must be positive")
+        layers.extend([nn.Linear(n_inputs, width), nn.ReLU()])
+        n_inputs = width
+    return nn.Sequential(*layers, nn.Linear(n_inputs, 1))
 
 
-def fit_classifier(train, validation, variant, seed, device, epochs=30, patience=5):
+def fit_classifier(
+    train,
+    validation,
+    variant,
+    seed,
+    device,
+    epochs=30,
+    patience=5,
+    hidden_sizes=(32, 32),
+):
     """Use inverse-sampling weights and equal total weight for each loss class."""
     torch.set_num_threads(1)
     torch.manual_seed(seed)
@@ -84,7 +93,7 @@ def fit_classifier(train, validation, variant, seed, device, epochs=30, patience
 
     x, y, weights = prepare(train)
     vx, vy, vw = prepare(validation)
-    model = network(x.shape[1], variant).to(device)
+    model = network(x.shape[1], variant, hidden_sizes).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     best, best_loss, stale, history = None, float("inf"), 0, []
     for epoch in range(epochs):
@@ -134,6 +143,7 @@ def fit_classifier(train, validation, variant, seed, device, epochs=30, patience
         n_inputs=x.shape[1],
         variant=variant,
         seed=seed,
+        hidden_sizes=list(hidden_sizes),
         history=history,
     )
 
@@ -143,7 +153,11 @@ class Classifier:
         self.device = device
         self.variant = checkpoint["variant"]
         self.prep = Preprocessor(**checkpoint["preprocessing"])
-        self.model = network(checkpoint["n_inputs"], self.variant).to(device)
+        self.model = network(
+            checkpoint["n_inputs"],
+            self.variant,
+            checkpoint.get("hidden_sizes", (32, 32)),
+        ).to(device)
         self.model.load_state_dict(checkpoint["state_dict"])
         self.model.eval()
 

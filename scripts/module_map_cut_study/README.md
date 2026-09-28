@@ -122,6 +122,18 @@ scripts.module_map_cut_study.<module>`. Each module provides `--help`.
    independent events in spawned processes; each worker holds its own map, models
    and event scores. Allow roughly 6 GB RAM per worker in addition to other work.
 5. `report`: requires `--manifest`, `--evaluation`; all final test events must exist.
+6. `differential_report`: requires `--summary` (the saved report JSON) and
+   `--output`. Writes all-method tables at every operating point and a CSV with
+   regional graph/fake rejection, kinematic target retention, counts and intervals.
+   Region and kinematic projections are marginal, not joint distributions.
+
+For architecture studies, `fit_classifier(..., hidden_sizes=(8,))` selects one
+eight-neuron hidden layer; `(8, 8)` selects two. The default remains `(32, 32)`.
+Checkpoints record the widths, and `Classifier` also loads older checkpoints
+without that field using the original architecture. Keep the training population,
+preprocessing and optimization protocol fixed when comparing network sizes.
+Comparisons reusing previously inspected test events are exploratory; reserve a
+fresh holdout before making final claims about a model selected from those results.
 
 Use separate model/evaluation directories for pilot-pixel, full-training pixel,
 and full-detector runs. Cache directories are resumable under the same sampling

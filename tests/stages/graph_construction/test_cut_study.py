@@ -308,7 +308,8 @@ def test_connectivity_detects_broken_chain_even_when_all_hits_remain():
     np.testing.assert_array_equal(prepared(np.array([True, False, True, True])), cut)
 
 
-def test_tiny_classifier_training_and_reload():
+@pytest.mark.parametrize("hidden_sizes", [None, (4,), (8,), (16,), (8, 8)])
+def test_tiny_classifier_training_and_reload(hidden_sizes):
     from scripts.module_map_cut_study.models import fit_classifier, Classifier
 
     rng = np.random.default_rng(12)
@@ -319,11 +320,21 @@ def test_tiny_classifier_training_and_reload():
         "label": np.tile([0, 1], 40),
         "probability": np.tile([0.1, 1.0], 40),
     }
-    checkpoint = fit_classifier(data, data, "augmented", 42, "cpu", epochs=2)
-    scores = Classifier(checkpoint).score(data)
+    kwargs = {} if hidden_sizes is None else {"hidden_sizes": hidden_sizes}
+    checkpoint = fit_classifier(data, data, "augmented", 42, "cpu", epochs=2, **kwargs)
+    classifier = Classifier(checkpoint)
+    scores = classifier.score(data)
     assert np.isfinite(scores).all()
     assert scores.shape == (80,)
     assert len(checkpoint["history"]) == 2
+    widths = hidden_sizes or (32, 32)
+    dimensions = (checkpoint["n_inputs"], *widths, 1)
+    assert sum(p.numel() for p in classifier.model.parameters()) == sum(
+        (a + 1) * b for a, b in zip(dimensions[:-1], dimensions[1:])
+    )
+    if hidden_sizes is None:
+        checkpoint.pop("hidden_sizes", None)
+        np.testing.assert_array_equal(scores, Classifier(checkpoint).score(data))
 
 
 def test_complete_graph_scoring_preserves_baseline_and_shared_support(monkeypatch):
