@@ -283,6 +283,11 @@ def test_complete_graph_scoring_preserves_baseline_and_shared_support(monkeypatc
     )
     features = EventFeatures(event, module_map)
     doublets = features.doublets()
+    selected_doublets = features.doublets(np.array([0, 2]))
+    for name in doublets:
+        np.testing.assert_allclose(
+            selected_doublets[name], doublets[name][[0, 2]], equal_nan=True
+        )
     batches = list(reconstruct(edges, event.hit_module_id.numpy(), xyz, module_map))
     triplets = features.triplets(batches[0])
     study = Study.__new__(Study)

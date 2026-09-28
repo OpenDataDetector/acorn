@@ -72,16 +72,18 @@ class EventFeatures:
         self.edge_true = event.edge_y.numpy().astype(bool)
         self.edge_pixel = np.isin(self.volume[self.edges], [16, 17, 18]).all(axis=0)
 
-    def doublets(self):
+    def doublets(self, indices=None):
+        indices = slice(None) if indices is None else indices
+        edges = self.edges[:, indices]
         bottom, top = [
             np.column_stack(
                 [getattr(self.event, f"hit_{end}_{c}").numpy() for c in "xyz"]
             )
             for end in ("bottom", "top")
         ]
-        compact = np.searchsorted(self.module_map.modules, self.modules[self.edges.T])
+        compact = np.searchsorted(self.module_map.modules, self.modules[edges.T])
         module_keys = encode_context(compact, self.module_map.base)
-        volumes, layers = self.volume[self.edges.T], self.layer[self.edges.T]
+        volumes, layers = self.volume[edges.T], self.layer[edges.T]
         groups = np.column_stack(
             (
                 module_keys,
@@ -90,12 +92,12 @@ class EventFeatures:
             )
         )
         return dict(
-            values=doublet_features(self.xyz, self.edges, bottom, top),
+            values=doublet_features(self.xyz, edges, bottom, top),
             groups=groups,
-            label=np.where(self.edge_target, 1, np.where(self.edge_true, 2, 0)).astype(
-                np.int8
-            ),
-            pixel=self.edge_pixel,
+            label=np.where(
+                self.edge_target[indices], 1, np.where(self.edge_true[indices], 2, 0)
+            ).astype(np.int8),
+            pixel=self.edge_pixel[indices],
         )
 
     def triplets(self, batch):

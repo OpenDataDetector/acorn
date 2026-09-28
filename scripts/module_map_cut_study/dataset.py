@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .extract import MapIndex, load_event, reconstruct
+from .extract import MapIndex, classify_triplets, load_event, reconstruct
 from .features import EventFeatures
 from .manifest import sha256, source_hashes
 
@@ -44,25 +44,34 @@ def extract_sample(task):
     rng = np.random.default_rng(np.random.SeedSequence([42, event_id]))
     accum = {}
 
-    def append(data, prefix):
-        probability = np.where(data["label"] == 0, fake_probability, 1.0)
+    def sample(labels):
+        probability = np.where(labels == 0, fake_probability, 1.0)
         keep = rng.random(len(probability)) < probability
+        return keep, probability[keep]
+
+    def append(data, prefix, probability):
         data["probability"] = probability.astype(np.float32)
         for key, values in data.items():
-            accum.setdefault(prefix + key, []).append(values[keep])
+            accum.setdefault(prefix + key, []).append(values)
 
     counts = np.zeros(3, dtype=np.int64)
     for batch in reconstruct(features.edges, features.modules, features.xyz, _MAP):
         supported[batch["supports"].ravel()] = True
-        data = features.triplets(batch)
-        counts += np.bincount(data["label"], minlength=3)
-        append(data, "triplet_")
+        labels = classify_triplets(
+            batch["supports"], features.edge_pid, features.edge_target
+        )
+        counts += np.bincount(labels, minlength=3)
+        keep, probability = sample(labels)
+        data = features.triplets({name: values[keep] for name, values in batch.items()})
+        append(data, "triplet_", probability)
     missing = int((~supported).sum())
     if missing:
         raise ValueError(
             f"event {event_id}: {missing} baseline edges have no reconstructed support"
         )
-    append(features.doublets(), "doublet_")
+    labels = np.where(features.edge_target, 1, np.where(features.edge_true, 2, 0))
+    keep, probability = sample(labels)
+    append(features.doublets(np.flatnonzero(keep)), "doublet_", probability)
     arrays = {name: np.concatenate(parts) for name, parts in accum.items()}
     arrays.update(
         event_id=np.asarray(event_id), fake_probability=np.asarray(fake_probability)
