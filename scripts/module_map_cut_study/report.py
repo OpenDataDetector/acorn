@@ -1,6 +1,7 @@
 """Generate an event-bootstrap report from completed, independently calibrated tests."""
 
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -138,6 +139,36 @@ def main():
         },
     )
     (args.evaluation / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
+    table = []
+    retention_key = (
+        "scoped_target_retention" if config["scope"] == "pixel" else "target_retention"
+    )
+    for name, points in summary.items():
+        for nominal, point in zip(config["retentions"], points):
+            row = dict(
+                scope=config["scope"],
+                method=name,
+                nominal_retention_percent=100 * nominal,
+            )
+            for label, key in (
+                ("measured_retention", retention_key),
+                ("graph_reduction", "graph_reduction"),
+                ("scoped_graph_reduction", "scoped_graph_reduction"),
+                ("target_efficiency", "target_efficiency"),
+                ("all_truth_retention", "true_retention"),
+                ("component_preservation", "component_preservation"),
+            ):
+                metric = point[key]
+                for suffix, value in zip(
+                    ("percent", "lower95_percent", "upper95_percent"),
+                    [metric["value"]] + metric["interval95"],
+                ):
+                    row[f"{label}_{suffix}"] = None if value is None else 100 * value
+            table.append(row)
+    with (args.evaluation / "all_methods.csv").open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(table[0]))
+        writer.writeheader()
+        writer.writerows(table)
     from .plots import tradeoffs
 
     tradeoffs(result, args.evaluation)
@@ -154,6 +185,7 @@ def main():
         "![Extra-cut comparisons](cuts.png)",
         "",
         "Markers show separate seeds for classifiers; error bars show 95% event-bootstrap intervals.",
+        "[All methods and all four operating points, including one-sided cuts](all_methods.csv).",
         "",
         "## Primary comparison at 99.9% nominal retention",
         "",
