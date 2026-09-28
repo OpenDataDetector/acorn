@@ -139,6 +139,9 @@ def main():
         },
     )
     (args.evaluation / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
+    (args.evaluation / "METHODOLOGY.md").write_text(
+        Path(__file__).with_name("README.md").read_text()
+    )
     table = []
     retention_key = (
         "scoped_target_retention" if config["scope"] == "pixel" else "target_retention"
@@ -211,6 +214,8 @@ def main():
     lines[3:3] = [
         f"Training: 2,000 events; model validation: 200; threshold calibration: 200; final test: {len(events)}.",
         "The 2,000 events train only the additional windows/classifiers; the original map retains its 80,000-event training.",
+        "Target truth: primary non-electron particles with pT >= 1 GeV, >=3 hits, production radius 0–260 mm, |d0| <= 2 mm, |z0| <= 150 mm and |eta| <= 3. Efficiencies count truth edges, not reconstructed tracks.",
+        "[Methodology, feature definitions and remaining questions](METHODOLOGY.md).",
         "",
         f"Baseline: {counts['baseline_edges']:,} graph edges, {counts['target_baseline']:,}/{counts['target_total']:,} target truth edges "
         f"({100*baseline['baseline_target_efficiency']['value']:.4f}%), and "
