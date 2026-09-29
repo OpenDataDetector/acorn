@@ -32,10 +32,10 @@ LABELS = {
 }
 MARKERS = {"minmax": "o", "rms4": "s", "rms3": "^", "rms2": "D"}
 VARIANT_LABELS = {
-    "minmax": "Min/max",
-    "rms4": r"$4\times$RMS",
-    "rms3": r"$3\times$RMS",
-    "rms2": r"$2\times$RMS",
+    "minmax": "Observed min/max",
+    "rms4": r"Mean $\pm4\sigma$",
+    "rms3": r"Mean $\pm3\sigma$",
+    "rms2": r"Mean $\pm2\sigma$",
 }
 
 
@@ -73,7 +73,7 @@ def plot(summary, output):
     ax.axvline(0.1, color="0.6", linestyle="--", linewidth=1)
     ax.set_xlabel("Target-edge loss relative to baseline [%]")
     ax.set_ylabel("Graph-edge reduction [%]")
-    ax.set_title("Fixed native triplet cuts (2,000 training events)")
+    ax.set_title("Native cuts capped at min/max (2,000 training events)")
     ax.set_xlim(left=0)
     ax.set_ylim(bottom=0)
     handles = [
@@ -96,6 +96,7 @@ def plot(summary, output):
         ]
         + [Line2D([], [], color="0.6", linestyle="--", label="99.9% retention")],
         loc="upper right",
+        title=r"$\sigma$: standard deviation",
     )
     atlasify(
         "Internal",
@@ -135,11 +136,11 @@ def plot(summary, output):
             )
         ax.set_xlabel(label)
         ax.set_ylabel("Target-edge retention [%]")
-        ax.set_title("Joint native cuts (2,000 training events)")
+        ax.set_title("Joint cuts capped at min/max (2,000 training events)")
         ax.set_xlim(edges[0], edges[-1])
         if variable == "pt":
             ax.set_xscale("log")
-        ax.legend(loc="lower right")
+        ax.legend(loc="lower right", title=r"$\sigma$: standard deviation")
         atlasify(
             "Internal",
             subtext=dataset,
