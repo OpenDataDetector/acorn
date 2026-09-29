@@ -115,7 +115,7 @@ def plot(summary, output):
         "z0": (np.array([-150, -100, -50, 0, 50, 100, 150]), r"Particle $z_0$ [mm]"),
     }
     for variable, (edges, label) in axes.items():
-        fig, ax = plt.subplots(figsize=(8, 5.5))
+        fig, ax = plt.subplots(figsize=(10.5, 5.5))
         centres = (edges[:-1] + edges[1:]) / 2
         for i, variant in enumerate(MARKERS):
             entries = metrics[f"{variant}/joint"]["bins"][variable][: len(centres)]
@@ -140,7 +140,11 @@ def plot(summary, output):
         ax.set_xlim(edges[0], edges[-1])
         if variable == "pt":
             ax.set_xscale("log")
-        ax.legend(loc="lower right", title=r"$\sigma$: standard deviation")
+        ax.legend(
+            loc="center left",
+            bbox_to_anchor=(1.02, 0.5),
+            title=r"$\sigma$: standard deviation",
+        )
         atlasify(
             "Internal",
             subtext=dataset,
