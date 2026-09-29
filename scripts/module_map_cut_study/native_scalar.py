@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .extract import MapIndex, load_event, reconstruct
+from .extract import MapIndex, load_event, reconstruct, classify_triplets
 from .features import EventFeatures
 from .geometry import PHYSICS_NAMES
 from .graph_evaluation import metrics
@@ -51,6 +51,14 @@ def add_support(graph, supports, kept):
     for variant in range(kept.shape[1]):
         for method in range(kept.shape[2]):
             graph[supports[kept[:, variant, method]].ravel(), variant, method] = True
+
+
+def training_count_diagnostics(kept, indices, counts, target):
+    samples = counts[indices[target]].min(axis=1)
+    groups = np.searchsorted([0, 1, 4, 15, 31, 99, 999], samples)
+    failed = np.zeros((8, 4, 5), dtype=np.int64)
+    np.add.at(failed, groups, ~kept[target])
+    return np.bincount(groups, minlength=8), failed
 
 
 def read_bounds(directory, baseline):
@@ -139,6 +147,8 @@ def evaluate(task):
     graphs = np.zeros((features.edges.shape[1], 4, 5), dtype=bool)
     supported = np.zeros(len(graphs), dtype=bool)
     triplet_counts = np.zeros((4, 5), dtype=np.int64)
+    count_diagnostic = np.zeros(8, dtype=np.int64)
+    failed_diagnostic = np.zeros((8, 4, 5), dtype=np.int64)
     total = invalid = uncovered = 0
     for batch in reconstruct(
         features.edges, features.modules, features.xyz, BASELINE, geometry=GEOMETRY
@@ -147,6 +157,14 @@ def evaluate(task):
         supported[supports.ravel()] = True
         values = PHYSICS(features.xyz[batch["hits"]])
         kept = keep_triplets(values, indices, BOUNDS)
+        target = (
+            classify_triplets(supports, features.edge_pid, features.edge_target) == 1
+        )
+        count_bins, failed_bins = training_count_diagnostics(
+            kept, indices, COUNTS, target
+        )
+        count_diagnostic += count_bins
+        failed_diagnostic += failed_bins
         add_support(graphs, supports, kept)
         triplet_counts += kept.sum(axis=0)
         total += len(indices)
@@ -162,6 +180,8 @@ def evaluate(task):
         invalid_triplets=invalid,
         uncovered_triplets=uncovered,
         missing_baseline_edges=0,
+        target_triplets_by_training_count=count_diagnostic.tolist(),
+        target_triplet_failures_by_training_count=failed_diagnostic.tolist(),
         methods={},
     )
     for v, variant in enumerate(VARIANTS):

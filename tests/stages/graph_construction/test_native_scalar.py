@@ -4,7 +4,23 @@ from scripts.module_map_cut_study.native_scalar import (
     fixed_bounds,
     keep_triplets,
     add_support,
+    training_count_diagnostics,
 )
+
+
+def test_training_count_diagnostic_excludes_fake_triplets():
+    counts = np.repeat(np.array([0, 1, 5, 100])[:, None], 4, axis=1)
+    kept = np.ones((4, 4, 5), dtype=bool)
+    kept[1, :, 0] = False
+    kept[1, :, 4] = False
+    kept[3] = False
+    total, failed = training_count_diagnostics(
+        kept, np.arange(4), counts, np.array([True, True, True, False])
+    )
+    np.testing.assert_array_equal(total, [1, 1, 0, 1, 0, 0, 0, 0])
+    assert failed[1, :, 0].sum() == 4
+    assert failed[1, :, 4].sum() == 4
+    assert failed.sum() == 8
 
 
 def test_fixed_bounds_caps_rms_and_leaves_missing_uncut():
