@@ -163,3 +163,30 @@ fixed efficiency. Hard-negative mining, tail-focused losses and training through
 the edge-support union are further open comparisons.
 Production CUDA integration, GPU graph-building speedups, GNN retraining, final
 track reconstruction and a slide deck are outside this initial report.
+
+## Fixed native scalar bounds
+
+`native_scalar` evaluates min/max and capped mean +/- N*RMS (N=2,3,4) from a
+single ModuleMapGraph native training pass. It does not calibrate N. It applies
+the four additional triplet coordinates individually and jointly to the frozen
+baseline, then reconstructs the surviving edge union. Missing module statistics
+and invalid coordinates remain uncut; there is no hierarchical fallback.
+
+Training coordinates must match the saved graph coordinates. The evaluator uses
+the native `ModuleMapGraphScalarPhysics` batch library to avoid numerical
+differences at min/max boundaries. Place the library at
+`NATIVE_RUN/libtriplet_physics.so`, the native merged map at
+`NATIVE_RUN/native_2000.triplets.root`, and converter outputs under
+`NATIVE_RUN/variants/{minmax,rms2,rms3,rms4}.triplets.root`. The run also requires
+the training completion/checksum manifest.
+
+```bash
+bash run_in_env.sh python -m scripts.module_map_cut_study.native_scalar \
+  --study STUDY_DIRECTORY --native NATIVE_RUN --graphs VERIFIED_GRAPH_CACHE \
+  --workers 2
+```
+
+The native truth-particle selection and consecutive-hit construction differ from
+the earlier baseline-conditioned window study. Keep that population distinction,
+sparse-module coverage, and achieved retention explicit when comparing results.
+The existing MLPs do not depend on scalar-window fitting and are unchanged.
