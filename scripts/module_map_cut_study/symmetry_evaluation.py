@@ -19,6 +19,7 @@ from .manifest import sha256
 from .native_comparison import build_edges, truth_mapping, efficiency_profiles
 from .native_physics import NativePhysics
 from .spatial_cuts import edge_bins, histogram, R_EDGES, Z_EDGES
+from .symmetry_root_export import validate_native_schema
 
 
 def variant_masks(values, indices, low, high, present):
@@ -194,12 +195,15 @@ def main():
     (output / "events").mkdir(parents=True, exist_ok=True)
     original = Path(json.loads((run / "maps.json").read_text())["original"])
     config = json.loads((original / "comparison.json").read_text())
+    for path in (run / "maps").glob("*.root"):
+        validate_native_schema(path)
     provenance = dict(
         maps={p.name: sha256(p) for p in sorted((run / "maps").glob("*"))},
         sources={
             name: sha256(Path(__file__).with_name(name))
             for name in (
                 "symmetry_evaluation.py",
+                "symmetry_root_export.py",
                 "extract.py",
                 "geometry.py",
                 "core.py",

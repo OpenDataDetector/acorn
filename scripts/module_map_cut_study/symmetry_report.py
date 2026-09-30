@@ -139,6 +139,8 @@ def plots(run, summary, spatial):
             if variable == "pt":
                 ax.set_xscale("log")
             stamp(ax, summary["events"])
+            if ax.get_legend() is not None:
+                ax.get_legend().remove()
         axes[1].sharey(axes[0])
         edge_values = np.concatenate([summary["methods"][m]["edges"] for m in methods])
         boundaries = np.linspace(edge_values.min() * 0.95, edge_values.max() * 1.05, 41)
@@ -152,6 +154,8 @@ def plots(run, summary, spatial):
         axes[2].set_xlabel(r"Graph edges [$10^6$]")
         axes[2].set_ylabel("Events")
         stamp(axes[2], summary["events"])
+        if axes[2].get_legend() is not None:
+            axes[2].get_legend().remove()
         handles, labels = axes[2].get_legend_handles_labels()
         fig.legend(handles, labels, loc="lower center", ncol=4)
         fig.subplots_adjust(bottom=0.22, wspace=0.3)
@@ -176,17 +180,21 @@ def plots(run, summary, spatial):
                     label = r"$\epsilon_{\mathrm{sym}}/\epsilon_{\mathrm{unpooled}}$"
                 else:
                     values = retention_ratio(numerator, denominator, minimum=100)
-                    norm = TwoSlopeNorm(vmin=0.5, vcenter=1, vmax=1.5)
+                    norm = TwoSlopeNorm(vmin=0, vcenter=1, vmax=3)
                     label = r"$N_{\mathrm{sym}}/N_{\mathrm{unpooled}}$"
+                cmap = plt.get_cmap("RdBu_r").copy()
+                cmap.set_bad("0.93")
                 artist = ax.pcolormesh(
-                    Z_EDGES, R_EDGES, values, cmap="RdBu_r", norm=norm, rasterized=True
+                    Z_EDGES, R_EDGES, values, cmap=cmap, norm=norm, rasterized=True
                 )
                 fig.colorbar(artist, ax=ax, label=label, extend="both")
-                ax.set_title(LABELS[name])
+                ax.set_title(LABELS[name], pad=45)
                 ax.set_xlabel("z [mm]")
                 ax.set_ylabel("r [mm]")
                 stamp(ax, summary["events"], outside=True)
-        fig.subplots_adjust(hspace=0.48, wspace=0.32)
+        axes[0, 0].set_xlim(-3200, 3200)
+        axes[0, 0].set_ylim(0, 1150)
+        fig.subplots_adjust(top=0.87, hspace=0.65, wspace=0.32)
         fig.savefig(out / f"{mode}_spatial_ratios.png", dpi=160, bbox_inches="tight")
         plt.close(fig)
 

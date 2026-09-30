@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from scripts.module_map_cut_study.symmetry import pool_statistics, rms_bounds
 from scripts.module_map_cut_study.symmetry_geometry import (
@@ -16,6 +17,7 @@ from scripts.module_map_cut_study.symmetry_evaluation import variant_masks
 from scripts.module_map_cut_study.geometry import existing_features, circle_features
 from scripts.module_map_cut_study.symmetry_maps import write_maps
 from scripts.module_map_cut_study.extract import MapIndex
+from scripts.module_map_cut_study.symmetry_root_export import validate_native_schema
 
 
 def test_reflected_pool_matches_explicit_samples():
@@ -114,6 +116,11 @@ def test_canonical_sign_handles_a_first_module_on_the_reflection_plane():
     np.testing.assert_array_equal(canonical_sign(z), [1, -1, 0, -1])
 
 
+def test_canonical_sign_ignores_geometry_roundoff_on_the_reflection_plane():
+    z = np.array([[1e-16, -108.5, -217], [-1e-16, -108.5, -217], [1e-16, 0, -1e-16]])
+    np.testing.assert_array_equal(canonical_sign(z), [-1, -1, 0])
+
+
 def test_all_four_new_features_and_existing_features_transform_as_expected():
     xyz = np.array([[[40.0, 5, 10], [80, 15, 40], [140, 38, 85]]])
     original, physics = existing_features(xyz), circle_features(xyz)
@@ -149,3 +156,5 @@ def test_root_export_roundtrip_and_unified_doublet_windows(tmp_path):
     selected = (rows["Module1"] == 1) & (rows["Module2"] == 2)
     np.testing.assert_array_equal(rows["z0min_12"][selected], [-2])
     np.testing.assert_array_equal(rows["z0max_12"][selected], [3])
+    with pytest.raises(ValueError, match="native ROOT export"):
+        validate_native_schema(str(prefix) + ".triplets.root")

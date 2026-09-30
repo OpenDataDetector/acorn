@@ -4,6 +4,22 @@ import argparse
 from pathlib import Path
 
 
+def validate_native_schema(path):
+    import uproot
+
+    with uproot.open(path) as source:
+        tree = source[source.keys()[0]]
+        for name in ("Module1", "Module2", "Module3"):
+            if name in tree and tree[name].member("fLeaves")[0].classname != "TLeafG":
+                raise ValueError(
+                    f"Run native ROOT export before evaluation: {path}: {name}"
+                )
+        if "Module3" in tree and "Occurence" not in tree:
+            raise ValueError(
+                f"Run native ROOT export before evaluation: {path}: Occurence"
+            )
+
+
 def convert(path):
     import numpy as np
     import ROOT

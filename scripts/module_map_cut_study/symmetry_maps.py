@@ -36,9 +36,9 @@ def locate(keys, query):
 
 def canonical_sign(z):
     z = np.asarray(z)
-    nonzero = z != 0
+    nonzero = np.abs(z) > 0.001
     first = np.argmax(nonzero, axis=1)
-    return np.sign(z[np.arange(len(z)), first])
+    return np.where(nonzero.any(axis=1), np.sign(z[np.arange(len(z)), first]), 0)
 
 
 @njit
@@ -189,6 +189,7 @@ def main():
         good = np.flatnonzero(valid)
         target, present = locate(universe, encode(mapped[good], base))
         left, right = good[present], target[present]
+        np.testing.assert_array_equal(sign[right], sign[left] * transform["reflection"])
         mode = "rotation" if transform["reflection"] == 1 else "reflection"
         for key in (mode, "combined"):
             merge_links(parents[key], left, right)
