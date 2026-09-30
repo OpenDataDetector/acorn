@@ -58,7 +58,7 @@ def coordinates(ax):
             ],
             [
                 "Units and origin",
-                "Lengths in mm; angles in radians; beamspot O = (0,0) in the transverse plane",
+                "Lengths in mm; angles in radians; beamspot at (0,0) in the transverse plane",
             ],
         ],
         ["Quantity", "Definition"],
