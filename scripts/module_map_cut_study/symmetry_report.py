@@ -161,7 +161,12 @@ def plots(run, summary, spatial):
             stamp(ax, summary["events"])
             if ax.get_legend() is not None:
                 ax.get_legend().remove()
+        profile_limits = [ax.get_ylim() for ax in axes[:2]]
         axes[1].sharey(axes[0])
+        axes[0].set_ylim(
+            min(bounds[0] for bounds in profile_limits),
+            max(bounds[1] for bounds in profile_limits),
+        )
         edge_values = np.concatenate([summary["methods"][m]["edges"] for m in methods])
         boundaries = np.linspace(edge_values.min() * 0.95, edge_values.max() * 1.05, 41)
         for method, color in zip(methods, ("0.65", "black", "C0", "C3")):
@@ -220,10 +225,25 @@ def plots(run, summary, spatial):
 
 
 def report(run, summary, maps, audit):
+    baseline = summary["methods"]["baseline"]
+    current = summary["methods"]["old_rms4"]
+    rotation = summary["methods"]["rotation"]
+    combined = summary["methods"]["combined"]
+    expansion = summary["topology_effects"]["combined"]
     lines = [
         "# ODD module-map symmetry study",
         "",
         "80,000 training events; 1,000 independent validation events; 4RMS windows clipped to training extrema. All existing cuts and all four new cuts are included. No retraining.",
+        "",
+        "## Interpretation",
+        "",
+        f"Pooling increases statistical support and recovers target-edge efficiency, but the evaluated 4RMS operating points produce larger graphs. Combined pooling on existing connections changes efficiency from {baseline['efficiency']:.5f}% to {combined['efficiency']:.5f}% while increasing graph size by {100*(combined['graph_ratio']-1):.1f}%. Compared with the current map, its efficiency is {combined['efficiency']-current['efficiency']:+.5f} percentage points different and its graph is {100*(combined['mean_edges']/current['mean_edges']-1):+.1f}% different. It is therefore not an improvement over the current map on these two aggregate metrics at this operating point.",
+        "",
+        f"Rotation pooling on existing connections is the more promising tested compromise: {rotation['efficiency']:.5f}% efficiency with {rotation['mean_edges']:,.0f} edges/event, or {100*(1-rotation['mean_edges']/current['mean_edges']):.1f}% fewer edges than the current map at {current['efficiency']-rotation['efficiency']:.5f} percentage points lower efficiency. The eta and pT profiles cross the current-map profiles, so the aggregate number does not describe a uniform loss. This does not yet establish an improvement at matched efficiency.",
+        "",
+        f"Missing-connection expansion contributes little beyond pooling existing connections. For combined pooling it adds {expansion['mean_added_target_edges']:.3f} target edges/event ({expansion['efficiency_gain_pp']:.6f} percentage points) at a cost of {expansion['mean_added_edges']:,.0f} graph edges/event. This result covers only additions with exactly transferable cuts; broader additions blocked by diff_dydx remain untested.",
+        "",
+        "The next useful comparison would vary window settings using the saved pooled moments and compare graph size at matched achieved efficiency, starting with rotation pooling on existing connections. No retraining is needed for that comparison, but it has not been run here. Pooling changes both moments and sampled extrema; this study does not separately attribute widening to those two effects or to each individual cut. Full distribution agreement and detector-response symmetry also remain open beyond the geometry and moment checks below.",
         "",
         "## Graph results",
         "",
@@ -333,8 +353,8 @@ def report(run, summary, maps, audit):
     lines += [
         "## Validation and limitations",
         "",
-        "- Unpooled graph edges, target counts and accepted triplet counts must match the previous study on every event.",
-        "- On the first event, every variant must match a separate graph build exactly, including edge identities.",
+        "- Unpooled graph edges, target counts and accepted triplet counts matched the previous study on all 1,000 events.",
+        "- On the first event, every variant matched a separate graph build exactly, including edge identities.",
         "- Pooled moments were independently checked for 40 sampled rows per feature per family; exported bounds were checked against saved arrays.",
         "- ROOT module identifiers use native ULong_t. Occurence=0 in inference-only ROOT files is a schema placeholder, not a training count. Actual feature-wise statistics are in statistics/*.npz, indexed by topology.npz. Do not feed the inference-only ROOT files into a mean/RMS converter.",
         "- r–z coordinates use cylindrical edge midpoints. Efficiency ratios use common target-truth denominators; bins with fewer than 100 target edges or no retained reference target edges are masked. Edge ratios mask fewer than 100 reference graph edges.",
