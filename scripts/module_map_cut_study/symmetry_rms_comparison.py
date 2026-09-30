@@ -161,6 +161,21 @@ def main():
             f"| {label} | {b['efficiency']:.5f} | {a['efficiency']:.5f} | {change['efficiency_change_pp']:+.5f} [{lo:+.5f}, {hi:+.5f}] | {b['mean_edges']:,.0f} | {a['mean_edges']:,.0f} | {100*(1-change['edge_ratio']):.2f} |"
         )
     old = summaries["rms4"]["methods"]["old_rms4"]
+    reference = summaries["rms4"]["methods"]["baseline"]
+    pooled = [
+        data
+        for name, data in summaries["rms3"]["methods"].items()
+        if name not in ("baseline", "old_rms4")
+    ]
+    if all(
+        data["efficiency"] < reference["efficiency"]
+        and data["mean_edges"] > reference["mean_edges"]
+        for data in pooled
+    ):
+        lines += [
+            "",
+            f"On these events, every pooled 3RMS variant has lower aggregate efficiency and more graph edges than unpooled 4RMS ({reference['efficiency']:.5f}%, {reference['mean_edges']:,.0f} edges/event). Uniform 3RMS symmetry pooling therefore does not improve this measured aggregate tradeoff. This does not exclude a benefit from other window settings or selective pooling; those remain untested.",
+        ]
     lines += [
         "",
         f"Current-map reference on these events: {old['efficiency']:.5f}% efficiency; {old['mean_edges']:,.0f} edges/event.",
