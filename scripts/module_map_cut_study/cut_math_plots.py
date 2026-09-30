@@ -168,8 +168,8 @@ def window_math(ax):
                 r"$L=\max(v_{\min},\mu-N\sigma),\quad U=\min(v_{\max},\mu+N\sigma)$",
             ],
             [
-                "Study settings",
-                r"$N=2,3,4;\quad N=4\ \mathrm{for\ the\ combination\ and\ spatial\ studies}$",
+                "Shown settings",
+                r"$N=3,4;\quad N=4\ \mathrm{for\ the\ combination\ and\ spatial\ studies}$",
             ],
             [
                 "Grouping",

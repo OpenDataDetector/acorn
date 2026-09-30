@@ -1,0 +1,25 @@
+import numpy as np
+
+from scripts.module_map_cut_study.spatial_efficiency import efficiency_values
+
+
+def test_absolute_efficiency_includes_truth_edges_missing_from_both_graphs():
+    data = dict(
+        methods=np.array(["old_rms4", "15"]),
+        target=np.array([[[90, 0, 1]], [[80, 2, 1]]]),
+        target_total=np.array([[100, 10, 1]]),
+    )
+    values = efficiency_values(data, "15", minimum=2)
+    np.testing.assert_allclose(values.compressed(), [0.8, 0.2])
+    assert values.mask.tolist() == [[False, False, True]]
+
+
+def test_efficiency_masks_zero_truth_and_keeps_zero_efficiency():
+    data = dict(
+        methods=np.array(["old_rms4", "15"]),
+        target=np.array([[[80, 0, 0, 1]], [[90, 0, 0, 1]]]),
+        target_total=np.array([[100, 10, 0, 1]]),
+    )
+    values = efficiency_values(data, "15", minimum=2)
+    np.testing.assert_allclose(values.compressed(), [0.9, 0])
+    assert values.mask.tolist() == [[False, False, True, True]]

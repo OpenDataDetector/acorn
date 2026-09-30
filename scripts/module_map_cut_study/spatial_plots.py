@@ -142,12 +142,20 @@ def definitions(ax):
                 "All four new cuts / old-current 4 RMS; ratios above 1 are allowed",
             ],
             [
-                "Grey bins",
+                "Grey graph-retention bins",
                 f"Fewer than {MINIMUM} reference edges, including empty bins",
             ],
             [
-                "Interpretation",
-                "Spatial graph retention; not tracking efficiency or a histogram of hit positions",
+                "Absolute edge efficiency",
+                "Retained target truth edges / all target truth edges in each midpoint bin",
+            ],
+            [
+                "Grey efficiency bins",
+                f"Fewer than {MINIMUM} target truth edges; colour scale 90–100%, underflow indicated",
+            ],
+            [
+                "Efficiency interpretation",
+                "Graph-construction edge efficiency, not downstream tracking efficiency",
             ],
             [
                 "Validation",
@@ -157,7 +165,7 @@ def definitions(ax):
         ["Quantity", "Definition"],
         [0.23, 0.77],
         fontsize=11,
-        scale=2.7,
+        scale=2.4,
     )
 
 

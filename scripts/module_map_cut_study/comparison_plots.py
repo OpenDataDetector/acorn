@@ -114,6 +114,35 @@ def tradeoff(ax, summary):
     stamp(ax, summary)
 
 
+def comparison_overview(ax, summary):
+    """Overlay the four displayed maps in three aligned comparison panels."""
+    fig = ax.figure
+    ax.remove()
+    models = ["old_rms4", "minmax", "rms3", "rms4"]
+    axes = [fig.add_axes([left, 0.22, 0.255, 0.60]) for left in (0.065, 0.39, 0.715)]
+    for panel, variable in zip(axes[:2], ("eta", "pt")):
+        efficiency(panel, summary, models, variable)
+    limits = (
+        min(panel.get_ylim()[0] for panel in axes[:2]),
+        max(panel.get_ylim()[1] for panel in axes[:2]),
+    )
+    axes[1].sharey(axes[0])
+    axes[0].set_ylim(*limits)
+    graph_distribution(axes[2], summary, models)
+    handles, labels = axes[0].get_legend_handles_labels()
+    for panel in axes:
+        panel.get_legend().remove()
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.10),
+        ncol=4,
+        frameon=False,
+        fontsize=11,
+    )
+
+
 def standalone(summary, output):
     output.mkdir(parents=True, exist_ok=True)
     for group, models in GROUPS.items():
