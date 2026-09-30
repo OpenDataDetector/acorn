@@ -20,12 +20,23 @@ plt.rcParams.update(
 
 def equations(ax, lines, unit):
     ax.axis("off")
-    for y, line in zip(np.linspace(0.87, 0.27, len(lines)), lines):
-        ax.text(0.03, y, line, fontsize=19, va="center", transform=ax.transAxes)
-    ax.text(0.03, 0.09, unit, fontsize=13, transform=ax.transAxes)
+    top = 0.68 + 0.025 * (len(lines) - 2)
+    for index, line in enumerate(lines):
+        ax.text(
+            0.03,
+            top - 0.105 * index,
+            line,
+            fontsize=22 if index == 0 else 17,
+            va="center",
+            transform=ax.transAxes,
+        )
+    bottom = top - 0.105 * (len(lines) - 1)
+    ax.text(
+        0.03, bottom - 0.085, unit, fontsize=12, color="0.3", transform=ax.transAxes
+    )
     ax.text(
         0.03,
-        0.02,
+        bottom - 0.15,
         r"$L_{M,v}\leq v\leq U_{M,v}$  (per module triplet)",
         fontsize=15,
         transform=ax.transAxes,
@@ -156,8 +167,8 @@ NEW_CUTS = [
     (
         r"Circle impact parameter $d_0$",
         [
-            r"$d_0=h\,(R-|\mathbf{C}|)$",
-            r"$h=\operatorname{sign}(\kappa)$",
+            r"$d_0=\operatorname{sign}(\kappa)\,(R-|\mathbf{C}|)$",
+            r"$\kappa=\pm1/R:\ \mathrm{signed\ circle\ curvature}$",
             r"$\mathbf{C}:\ \mathrm{circle\ centre},\quad R:\ \mathrm{radius}$",
             r"$|d_0|:\ \mathrm{closest\ transverse\ approach}$",
         ],
@@ -167,10 +178,10 @@ NEW_CUTS = [
     (
         "Circle curvature",
         [
-            r"$\kappa=\frac{2(a_xc_y-a_yc_x)}{\ell_{12}\ell_{23}\ell_{13}}=\frac{h}{R}$",
+            r"$\kappa=\frac{2(a_xc_y-a_yc_x)}{\ell_{12}\ell_{23}\ell_{13}}=\pm\frac{1}{R}$",
             r"$\mathbf{a}=\mathbf{p}_2-\mathbf{p}_1,\quad \mathbf{c}=\mathbf{p}_3-\mathbf{p}_1$",
             r"$\ell_{ij}=|\mathbf{p}_j-\mathbf{p}_i|$",
-            r"$\mathbf{p}_i=(x_i,y_i),\quad h=\pm1$",
+            r"$\mathbf{p}_i=(x_i,y_i),\quad R:\ \mathrm{circle\ radius}$",
         ],
         r"Signed inverse radius [mm$^{-1}$]",
         lambda ax: circle_geometry(ax, "curvature"),
