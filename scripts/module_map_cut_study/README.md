@@ -190,3 +190,46 @@ The native truth-particle selection and consecutive-hit construction differ from
 the earlier baseline-conditioned window study. Keep that population distinction,
 sparse-module coverage, and achieved retention explicit when comparing results.
 The existing MLPs do not depend on scalar-window fitting and are unchanged.
+
+## ODD symmetry study
+
+The symmetry study reuses raw 80k statistics, including the four new triplet
+coordinates. It validates sensor footprints and readout axes under common rigid
+rotations/reflections, pools each feature with its own count, and compares 4RMS
+windows on the existing 1,000-event validation manifest. Existing connections and
+eligible symmetry-generated connections are evaluated separately. General
+rotations cannot transport `diff_dydx` moments; its groups use only exact
+half-turn/reflection transformations. Added triplets requiring an unsupported
+transport are excluded. All-z=0 module triplets are excluded from reflection
+pooling because the chosen canonical z orientation is undefined.
+
+Run the following in sequence, using a fresh ignored output directory:
+
+```bash
+uv run --no-sync -m scripts.module_map_cut_study.symmetry_geometry --output RUN
+uv run --no-sync -m scripts.module_map_cut_study.symmetry_maps --run RUN --original ORIGINAL_80K_RUN
+bash /shared/run_in_env.sh /shared/.local/bin/uv run --no-project --python /cvmfs/sft.cern.ch/lcg/views/LCG_107/x86_64-el9-gcc13-opt/bin/python3 -m scripts.module_map_cut_study.symmetry_root_export --run RUN
+bash run_in_env.sh python -m scripts.module_map_cut_study.symmetry_evaluation --run RUN --cache VERIFIED_GRAPH_CACHE --workers 2 --limit 2
+```
+
+Inspect the pilot's exact baseline and independent-build parity before repeating
+the evaluation command without `--limit`. Choose concurrency from measured worker
+memory and available CPU/GPU resources. Evaluations checkpoint atomic event JSONs;
+changed inputs invalidate resume. Once all 1,000 events and the independent pooling
+audit are available, run:
+
+```bash
+uv run --no-sync -m scripts.module_map_cut_study.symmetry_report --run RUN
+```
+
+The native export step is mandatory: MMG requires `ULong_t` module identifiers,
+whereas uproot writes `ULong64_t`. These ROOT files are inference-only and contain
+`Occurence=0` as a required schema placeholder. Actual feature-wise statistics are
+in `statistics/*.npz`, with rows indexed by `topology.npz`; do not recompute RMS
+windows from the exported ROOT files. The candidate ROOT map encloses every
+variant's bounds/topology, and the evaluator applies all four new cuts explicitly
+before forming the accepted edge union.
+
+The report includes paired event-bootstrap intervals, region/kinematic profiles
+and cylindrical edge-midpoint r-z ratios. Geometry equivalence is not a claim of
+full simulation-response symmetry or independent-event multiplication.
