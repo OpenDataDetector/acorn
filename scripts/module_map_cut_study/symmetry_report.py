@@ -270,6 +270,7 @@ def report(run, summary, maps, audit):
         "Missing counts are unique within each family, not additive between families. Only additions with an exactly transferable global diff_dydx cut enter evaluated maps. Broader rotations retain that cut's separately pooled half-turn statistics. Reflection classes include compositions of valid reflected transformations; these compositions can themselves be rotations.",
         "",
         "Geometry matching requires a common rigid transformation of all modules in a connection, compatible sensor corners, local readout axes and technology. Accepted transforms are unchanged when matching tolerances are varied tenfold. Sensor-centre agreement alone is insufficient.",
+        "Canonical z orientation uses the first module centre with |z| > 0.001 mm; smaller values are treated as nominal zero for this orientation decision only. Hit coordinates and training statistics are not rounded. Pair preselection windows enclose both legs of the triplet windows, as in the unpooled reference construction.",
         "",
         "## Statistical support",
         "",
