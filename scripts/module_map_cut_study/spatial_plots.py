@@ -146,16 +146,16 @@ def definitions(ax):
                 f"Fewer than {MINIMUM} reference edges, including empty bins",
             ],
             [
-                "Absolute edge efficiency",
-                "Retained target truth edges / all target truth edges in each midpoint bin",
+                "Efficiency ratio",
+                r"$\epsilon_{\mathrm{new}}/\epsilon_{\mathrm{current}}=N^{\mathrm{target}}_{\mathrm{new}}/N^{\mathrm{target}}_{\mathrm{current}}$ (common truth denominator)",
             ],
             [
                 "Grey efficiency bins",
-                f"Fewer than {MINIMUM} target truth edges; colour scale 90–100%, underflow indicated",
+                f"Fewer than {MINIMUM} target truth edges, or zero current-map efficiency",
             ],
             [
                 "Efficiency interpretation",
-                "Graph-construction edge efficiency, not downstream tracking efficiency",
+                "1 = equal efficiency; below 1 = loss; above 1 = gain (scale 0.95–1.05, overflows shown)",
             ],
             [
                 "Validation",
