@@ -234,3 +234,28 @@ before forming the accepted edge union.
 The report includes paired event-bootstrap intervals, region/kinematic profiles
 and cylindrical edge-midpoint r-z ratios. Geometry equivalence is not a claim of
 full simulation-response symmetry or independent-event multiplication.
+
+### Narrower windows from saved symmetry statistics
+
+The 3RMS follow-up reuses `statistics/*.npz` from a completed 4RMS study.
+Geometry matching and pooling are not repeated. All existing and new cuts use
+3RMS, clipped to their training extrema. The validated 4RMS candidate union is
+reused; narrower bounds must be contained in its windows. The original unpooled
+3RMS map supplies the baseline, checked against its previous event results.
+
+```bash
+uv run --no-sync -m scripts.module_map_cut_study.symmetry_rewindow --source RMS4_RUN --run RMS3_RUN --rms 3
+bash /shared/run_in_env.sh /shared/.local/bin/uv run --no-project --python /cvmfs/sft.cern.ch/lcg/views/LCG_107/x86_64-el9-gcc13-opt/bin/python3 -m scripts.module_map_cut_study.symmetry_root_export --run RMS3_RUN
+bash run_in_env.sh python -m scripts.module_map_cut_study.symmetry_evaluation --run RMS3_RUN --workers 12 --limit 100
+uv run --no-sync -m scripts.module_map_cut_study.symmetry_rms_comparison --run RMS3_RUN --events 100
+bash run_in_env.sh python -m scripts.module_map_cut_study.symmetry_evaluation --run RMS3_RUN --workers 12
+uv run --no-sync -m scripts.module_map_cut_study.symmetry_rms_comparison --run RMS3_RUN --events 1000
+```
+
+Choose worker count for the available resources. The full evaluation reuses the
+first 100 results. Reports under `report_100` and `report_1000` compare identical
+events at both RMS settings, including existing and expanded topology separately.
+The first event independently checks graph identities for all variants; every
+event checks that 3RMS edge/truth/triplet counts do not exceed the corresponding
+4RMS counts. A fresh output directory and several GB of free disk are required;
+the compressed derived arrays do not duplicate the pooled statistics.

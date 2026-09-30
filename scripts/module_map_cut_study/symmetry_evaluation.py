@@ -35,11 +35,13 @@ def initialize(run_path):
     import torch
     from pymmg import GraphBuilder
 
-    global RUN, ORIGINAL, CONFIG, METHODS, INDEX, BUILDER, LOW, HIGH, PRESENT, PHYSICS, GEOMETRY
+    global RUN, ORIGINAL, CONFIG, METHODS, INDEX, BUILDER, LOW, HIGH, PRESENT, PHYSICS, GEOMETRY, BASELINE, WIDER
     torch.set_num_threads(1)
     RUN = Path(run_path)
     specification = json.loads((RUN / "maps.json").read_text())
     ORIGINAL = Path(specification["original"])
+    BASELINE = specification.get("baseline_variant", "rms4")
+    WIDER = specification.get("wider_run")
     CONFIG = json.loads((ORIGINAL / "comparison.json").read_text())
     METHODS = specification["variants"]
     INDEX = MapIndex.read(RUN / "maps/candidate.triplets.root")
@@ -64,7 +66,9 @@ def direct_graph(event, method_index):
     from pymmg import GraphBuilder
 
     name = METHODS[method_index]
-    prefix = ORIGINAL / "variants/rms4" if name == "baseline" else RUN / "maps" / name
+    prefix = (
+        ORIGINAL / "variants" / BASELINE if name == "baseline" else RUN / "maps" / name
+    )
     index = MapIndex.read(str(prefix) + ".triplets.root")
     builder = GraphBuilder(str(prefix))
     edges = build_edges(builder, index, event)
@@ -162,8 +166,16 @@ def evaluate(task):
         graph_counts.append(histogram(bins, size, graphs[:, i]))
         target_counts.append(histogram(truth_bins, size, target & kept))
     for name in ("edges", "target_kept", "target_total", "triplets_kept"):
-        if result["methods"]["baseline"][name] != previous["methods"]["rms4"][name]:
+        if result["methods"]["baseline"][name] != previous["methods"][BASELINE][name]:
             raise ValueError(f"Unpooled baseline parity failed: {name}")
+    if WIDER:
+        wider = json.loads(
+            (Path(WIDER) / "evaluation/events" / f"{event_id}.json").read_text()
+        )
+        for method in METHODS:
+            for name in ("edges", "target_kept", "triplets_kept"):
+                if result["methods"][method][name] > wider["methods"][method][name]:
+                    raise ValueError(f"Narrower windows increased {method}: {name}")
     result["seconds"] = time.monotonic() - start
     result["peak_rss_mib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     spatial_path = output.with_suffix(".npz")
