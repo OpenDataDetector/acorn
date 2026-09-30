@@ -67,12 +67,12 @@ def combination_matrix(ax, summary):
     ax.set_yticks(range(4), ["Neither", r"Circle $d_0$", "Circle curvature", "Both"])
     ax.set_xlabel("Additional cuts")
     ax.set_ylabel("Additional cuts")
-    ax.set_xticks(np.arange(-0.5, 4, 1), minor=True)
-    ax.set_yticks(np.arange(-0.5, 4, 1), minor=True)
-    ax.grid(which="minor", color="white", linewidth=2)
-    ax.tick_params(which="both", length=0)
+    for boundary in np.arange(-0.5, 4, 1):
+        ax.axvline(boundary, color="white", linewidth=2)
+        ax.axhline(boundary, color="white", linewidth=2)
+    ax.set_position([0.15, 0.16, 0.76, 0.61])
     ax.set_title(
-        "Efficiency loss [percentage points] / graph-size reduction [%]", pad=56
+        "Efficiency loss [percentage points] / graph-size reduction [%]", pad=44
     )
     atlasify(
         "Internal",
@@ -86,6 +86,8 @@ def combination_matrix(ax, summary):
     )
     # Restore the cell extent after atlasify's generic axis expansion.
     ax.set_ylim(3.5, -0.5)
+    ax.minorticks_off()
+    ax.tick_params(which="both", length=0)
     ax.figure.colorbar(mesh, ax=ax, label="Graph-size reduction [%]", pad=0.025)
 
 
