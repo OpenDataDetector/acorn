@@ -259,3 +259,16 @@ The first event independently checks graph identities for all variants; every
 event checks that 3RMS edge/truth/triplet counts do not exceed the corresponding
 4RMS counts. A fresh output directory and several GB of free disk are required;
 the compressed derived arrays do not duplicate the pooled statistics.
+
+### Active-bound audit
+
+```bash
+uv run --no-sync -m scripts.module_map_cut_study.symmetry_bound_activity --run RMS4_RUN --output BOUND_AUDIT
+```
+
+This reads the original and saved pooled moments without evaluating events.
+For 3RMS and 4RMS it classifies each lower/upper bound as RMS-limited,
+extremum-limited, or tied. It compares the same original module triplets, using
+equal-row and original-occurrence weights, and separately reports connections
+with at least 100 original observations. JSON output includes endpoint transitions
+and RMS-ratio quantiles. These weights do not measure candidate-edge rejection.
