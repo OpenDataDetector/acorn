@@ -209,6 +209,7 @@ Run the following in sequence, using a fresh ignored output directory:
 uv run --no-sync -m scripts.module_map_cut_study.symmetry_geometry --output RUN
 uv run --no-sync -m scripts.module_map_cut_study.symmetry_maps --run RUN --original ORIGINAL_80K_RUN
 bash /shared/run_in_env.sh /shared/.local/bin/uv run --no-project --python /cvmfs/sft.cern.ch/lcg/views/LCG_107/x86_64-el9-gcc13-opt/bin/python3 -m scripts.module_map_cut_study.symmetry_root_export --run RUN
+uv run --no-sync -m scripts.module_map_cut_study.symmetry_audit --run RUN
 bash run_in_env.sh python -m scripts.module_map_cut_study.symmetry_evaluation --run RUN --cache VERIFIED_GRAPH_CACHE --workers 2 --limit 2
 ```
 

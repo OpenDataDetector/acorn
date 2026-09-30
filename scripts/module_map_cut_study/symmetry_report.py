@@ -86,7 +86,25 @@ def aggregate(rows):
             profiles=profiles,
             regions=regional,
         )
-    return dict(events=len(rows), methods=result)
+    effects = {}
+    for mode in ("rotation", "reflection", "combined"):
+        if mode not in result:
+            continue
+        before = [r["methods"][mode] for r in rows]
+        after = [r["methods"][mode + "_expanded"] for r in rows]
+        added_edges = np.array([a["edges"] - b["edges"] for a, b in zip(after, before)])
+        added_truth = np.array(
+            [a["target_kept"] - b["target_kept"] for a, b in zip(after, before)]
+        )
+        total = np.array([b["target_total"] for b in before])
+        intervals = 100 * added_truth[draws].sum(axis=1) / total[draws].sum(axis=1)
+        effects[mode] = dict(
+            efficiency_gain_pp=100 * float(added_truth.sum() / total.sum()),
+            efficiency_gain_ci95=np.quantile(intervals, [0.025, 0.975]).tolist(),
+            mean_added_edges=float(added_edges.mean()),
+            mean_added_target_edges=float(added_truth.mean()),
+        )
+    return dict(events=len(rows), methods=result, topology_effects=effects)
 
 
 def stamp(ax, events, outside=False):
@@ -222,6 +240,20 @@ def report(run, summary, maps, audit):
         "",
         "Paired event-bootstrap 95% intervals (1,000 resamples, seed 42) are in summary.json. Profile bars show marginal binomial Clopper-Pearson 95% intervals; they do not model correlations between edges from the same event.",
         "",
+        "### Isolated effect of adding connections",
+        "",
+        "Each expanded map uses exactly the same cut windows as its existing-connection counterpart; only permitted topology changes.",
+        "",
+        "| Family | Additional efficiency [pp, 95% CI] | Additional target edges/event | Additional graph edges/event |",
+        "|---|---:|---:|---:|",
+    ]
+    for mode, effect in summary["topology_effects"].items():
+        ci = effect["efficiency_gain_ci95"]
+        lines.append(
+            f"| {mode} | {effect['efficiency_gain_pp']:.6f} [{ci[0]:.6f}, {ci[1]:.6f}] | {effect['mean_added_target_edges']:.3f} | {effect['mean_added_edges']:,.0f} |"
+        )
+    lines += [
+        "",
         "## Geometry and topology",
         "",
         f"The input has {maps['original_triplets']:,} module triplets. The evaluated candidate union has {maps['candidate_triplets']:,}. Reflection excludes {maps['reflection_plane_excluded']:,} triplets whose three module centres all lie at z=0 because their reflection orientation is ambiguous.",
@@ -254,6 +286,21 @@ def report(run, summary, maps, audit):
     lines += [
         "",
         "All four new features share these counts in this training sample. Signed d0, circle curvature and beamspot-doublet curvature difference are invariant under the tested rotations/reflections; longitudinal residual changes sign under z reflection. Reflected extrema are swapped and negated. Each feature has its own denominator, and each original source row contributes once per symmetry class.",
+        "",
+        "### Cut-window changes under combined pooling",
+        "",
+        "Width ratios below exclude originally zero-width/non-finite windows. Mean shifts are descriptive, not significance tests; they are expressed in pooled RMS units for original connections with at least 100 observations.",
+        "",
+        "| Cut | Median width ratio | Median absolute mean shift/RMS | 99th percentile mean shift/RMS |",
+        "|---|---:|---:|---:|",
+    ]
+    distributions = json.loads((run / "distribution_diagnostics.json").read_text())
+    for name, diagnostic in maps["diagnostics"]["combined"].items():
+        shift = distributions["combined"][name]["mean_shift_in_pooled_rms_n_ge_100"]
+        lines.append(
+            f"| {name} | {diagnostic['width_ratio_quantiles'][2]:.3f} | {shift[0]:.4f} | {shift[2]:.4f} |"
+        )
+    lines += [
         "",
         "## Detector-region results",
         "",
@@ -292,6 +339,7 @@ def report(run, summary, maps, audit):
         "- r–z coordinates use cylindrical edge midpoints. Efficiency ratios use common target-truth denominators; bins with fewer than 100 target edges or no retained reference target edges are masked. Edge ratios mask fewer than 100 reference graph edges.",
         "- Geometry/readout equivalence does not prove full simulation symmetry. The available digitization configuration has side-dependent reported covariance values; field/material/beamspot equivalence is not established from the map. Validation measures the actual consequence of pooling.",
         "- Aggregate moments cannot establish equality of full distributions or reproduce arbitrary rotations of global slope differences. No result here establishes downstream tracking performance or production-kernel timing.",
+        "- This is a fixed-4RMS comparison, not a comparison at fixed achieved efficiency. Pooling changes the operating point; a claim of improved graph size at matched efficiency would require a separate window-setting comparison.",
         "",
         "## Reproduction",
         "",
