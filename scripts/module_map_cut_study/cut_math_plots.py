@@ -25,6 +25,9 @@ def table(ax, rows, headings, widths, fontsize=12, scale=3.0):
     )
     artist.auto_set_font_size(False)
     artist.set_fontsize(fontsize)
+    for row_index, row in enumerate(rows, start=1):
+        if "$" in row[1]:
+            artist[row_index, 1].get_text().set_fontsize(16)
     artist.scale(1, scale)
 
 
