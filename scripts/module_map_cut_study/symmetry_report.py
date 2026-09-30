@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import TwoSlopeNorm
 import numpy as np
 from atlasify import atlasify
+from scipy.stats import beta
 
 from .spatial_cuts import R_EDGES, Z_EDGES, retention_ratio
 
@@ -119,14 +120,15 @@ def plots(run, summary, spatial):
                     out=np.full_like(kept, np.nan, dtype=float),
                     where=total > 0,
                 )
-                error = np.sqrt(
-                    np.maximum(0, value * (1 - value)) / np.maximum(total, 1)
+                lower = np.where(kept > 0, beta.ppf(0.025, kept, total - kept + 1), 0)
+                upper = np.where(
+                    kept < total, beta.ppf(0.975, kept + 1, total - kept), 1
                 )
                 ax.errorbar(
                     (edges[:-1] + edges[1:]) / 2,
                     100 * value,
                     xerr=np.diff(edges) / 2,
-                    yerr=100 * error,
+                    yerr=100 * np.maximum(0, np.stack((value - lower, upper - value))),
                     fmt="none",
                     color=color,
                     label=LABELS[method],
@@ -218,7 +220,7 @@ def report(run, summary, maps, audit):
         )
     lines += [
         "",
-        "Paired event-bootstrap 95% intervals (1,000 resamples, seed 42) are in summary.json. Profile bars show marginal binomial standard errors; they do not model correlations between edges from the same event.",
+        "Paired event-bootstrap 95% intervals (1,000 resamples, seed 42) are in summary.json. Profile bars show marginal binomial Clopper-Pearson 95% intervals; they do not model correlations between edges from the same event.",
         "",
         "## Geometry and topology",
         "",
