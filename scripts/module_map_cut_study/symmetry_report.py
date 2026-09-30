@@ -29,8 +29,8 @@ LABELS = {
     "baseline": "Unpooled new 4RMS",
     "rotation": "Rotation: existing",
     "rotation_expanded": "Rotation: expanded",
-    "reflection": "Reflection: existing",
-    "reflection_expanded": "Reflection: expanded",
+    "reflection": "z-flip family: existing",
+    "reflection_expanded": "z-flip family: expanded",
     "combined": "Combined: existing",
     "combined_expanded": "Combined: expanded",
 }
