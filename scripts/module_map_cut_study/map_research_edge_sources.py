@@ -17,14 +17,16 @@ from .symmetry_bound_activity import bound_activity
 from .manifest import sha256
 
 
-def initialize(original):
+def initialize(original, pooling=None, reference_folder=None):
     import torch
     from pymmg import GraphBuilder
 
-    global ORIGINAL, INDEX, BUILDER, BOUNDS, STATES, GEOMETRY, PHYSICS
+    global ORIGINAL, INDEX, BUILDER, BOUNDS, STATES, GEOMETRY, PHYSICS, HISTORY, REFERENCES
     torch.set_num_threads(1)
     ORIGINAL = Path(original)
-    prefix = ORIGINAL / "variants/rms4"
+    prefix = Path(pooling) / "maps/combined" if pooling else ORIGINAL / "variants/rms4"
+    HISTORY = Path(reference_folder) if pooling else ORIGINAL / "combinations_rms4"
+    REFERENCES = ("c4_newmask0", "c4_newmask15") if pooling else ("0", "15")
     INDEX = MapIndex.read(str(prefix) + ".triplets.root")
     BUILDER = GraphBuilder(str(prefix))
     with uproot.open(str(prefix) + ".triplets.root") as f:
@@ -43,14 +45,25 @@ def initialize(original):
         axis=1,
     )
     del data
-    with uproot.open(ORIGINAL / "merged/through_1000.triplets.root") as f:
-        raw = f["TreeModuleTriplet"].arrays(library="np")
-    rawmods = np.column_stack([raw[f"Module{i}"] for i in (1, 2, 3)])
-    order = np.lexsort(rawmods.T[::-1])
-    np.testing.assert_array_equal(rawmods[order], mods)
-    STATES = np.stack(
-        [bound_activity(statistics(raw, n)[order], 4)[0] for n in FEATURES], axis=1
-    ).astype(np.int8)
+    if pooling:
+        with np.load(Path(pooling) / "topology.npz") as topology:
+            index = topology["source_index"]
+            rawmods = topology["modules"][index]
+        order = np.lexsort(rawmods.T[::-1])
+        np.testing.assert_array_equal(rawmods[order], mods)
+        with np.load(Path(pooling) / "statistics/combined.npz") as raw:
+            STATES = np.stack(
+                [bound_activity(raw[n][index[order]], 4)[0] for n in FEATURES], axis=1
+            ).astype(np.int8)
+    else:
+        with uproot.open(ORIGINAL / "merged/through_1000.triplets.root") as f:
+            raw = f["TreeModuleTriplet"].arrays(library="np")
+        rawmods = np.column_stack([raw[f"Module{i}"] for i in (1, 2, 3)])
+        order = np.lexsort(rawmods.T[::-1])
+        np.testing.assert_array_equal(rawmods[order], mods)
+        STATES = np.stack(
+            [bound_activity(statistics(raw, n)[order], 4)[0] for n in FEATURES], axis=1
+        ).astype(np.int8)
     STATES[STATES < 0] = 3
     del raw
     training = json.loads((ORIGINAL.parent / "full_models/training.json").read_text())
@@ -110,11 +123,11 @@ def evaluate(task):
                         triplet_counts[name][j, side, code] += int(mask.sum())
                         buckets[name][j, side, code, support[mask].ravel()] = True
     assert graphs["old_only"].all()
-    historical = json.loads(
-        (ORIGINAL / "combinations_rms4/events" / f"{event_id}.json").read_text()
-    )["methods"]
+    historical = json.loads((HISTORY / "events" / f"{event_id}.json").read_text())[
+        "methods"
+    ]
     result = {}
-    for name, reference in [("old_only", "0"), ("all_new", "15")]:
+    for name, reference in zip(("old_only", "all_new"), REFERENCES):
         graph = graphs[name]
         b = buckets[name]
         counts = dict(
@@ -155,7 +168,7 @@ def evaluate(task):
     return {k: v for k, v in result.items() if k != "methods"}
 
 
-def summarize(folder, ids):
+def summarize(folder, ids, pooled=False):
     rows = [json.loads((folder / "events" / f"{i}.json").read_text()) for i in ids]
     result = {}
     for name in rows[0]["methods"]:
@@ -226,6 +239,14 @@ def summarize(folder, ids):
                     + " |"
                 )
     (folder / "REPORT.md").write_text("\n".join(lines) + "\n")
+    if pooled:
+        text = (
+            (folder / "REPORT.md")
+            .read_text()
+            .replace("Unpooled 4RMS bounds", "Combined-symmetry-pooled 4RMS bounds")
+            .replace("(u4_newmask0)", "and then pooled (c4_newmask0)")
+        )
+        (folder / "REPORT.md").write_text(text)
 
 
 def main():
@@ -234,6 +255,12 @@ def main():
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--limit", type=int, default=100)
+    p.add_argument("--pooling", type=Path, help="Saved combined 4RMS symmetry-map run")
+    p.add_argument(
+        "--reference-folder",
+        type=Path,
+        default=Path("agent_doc/module_map_research_20261001/sweep100"),
+    )
     p.add_argument(
         "--cache",
         type=Path,
@@ -245,8 +272,18 @@ def main():
     config = dict(
         ids=ids,
         code_sha256=sha256(Path(__file__)),
-        map_sha256=sha256(a.original / "variants/rms4.triplets.root"),
-        stats_sha256=sha256(a.original / "merged/through_1000.triplets.root"),
+        map_sha256=sha256(
+            a.pooling / "maps/combined.triplets.root"
+            if a.pooling
+            else a.original / "variants/rms4.triplets.root"
+        ),
+        stats_sha256=sha256(
+            a.pooling / "statistics/combined.npz"
+            if a.pooling
+            else a.original / "merged/through_1000.triplets.root"
+        ),
+        pooling=str(a.pooling) if a.pooling else None,
+        reference_folder=str(a.reference_folder) if a.pooling else None,
     )
     path = a.output / "config.json"
     if path.exists():
@@ -256,13 +293,17 @@ def main():
         max_workers=a.workers,
         mp_context=multiprocessing.get_context("spawn"),
         initializer=initialize,
-        initargs=(str(a.original.resolve()),),
+        initargs=(
+            str(a.original.resolve()),
+            str(a.pooling.resolve()) if a.pooling else None,
+            str(a.reference_folder.resolve()),
+        ),
     ) as pool:
         for future in as_completed(
             [pool.submit(evaluate, (i, str(a.output), str(a.cache))) for i in ids]
         ):
             print(json.dumps(future.result()), flush=True)
-    summarize(a.output, ids)
+    summarize(a.output, ids, pooled=bool(a.pooling))
     (a.output / "complete.json").write_text(json.dumps(dict(events=len(ids))))
 
 
