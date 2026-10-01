@@ -108,6 +108,7 @@ def collect():
     for run, folder in [
         (ROOT, ROOT / "sweep100"),
         (ROOT / "refinement", ROOT / "refinement/sweep100"),
+        (ROOT / "old_only", ROOT / "old_only"),
     ]:
         cfgpath = run / "study.json"
         if cfgpath.exists():
@@ -142,6 +143,8 @@ def collect():
 def category(name):
     if name == "old_rms4":
         return "Original old cuts, unpooled 4RMS"
+    if name.startswith("old_"):
+        return "Legacy ten-cut pooling / RMS scan"
     if name.startswith("u4_newmask"):
         return "New-cut subsets, unpooled 4RMS"
     if name.startswith(("rotation", "reflection", "combined")) or name in {
@@ -187,6 +190,7 @@ def render(data, output):
         }
     )
     styles = {
+        "Legacy ten-cut pooling / RMS scan": ("#CC79A7", "v", 40),
         "Uniform unpooled cuts": ("#0072B2", "o", 48),
         "Uniform symmetry pooling": ("#E69F00", "s", 40),
         "New-cut subsets, unpooled 4RMS": ("#009E73", "^", 36),
@@ -311,6 +315,15 @@ def render_selected(data, output):
         (["u4_newmask0"], "Rebuilt old cuts only, unpooled 4RMS", "#777777", "s", 65),
         (["old_rms4"], "Original old cuts, unpooled 4RMS", "black", "*", 180),
     ]
+    old_summary = ROOT / "old_only/summary.json"
+    if old_summary.exists():
+        old = json.loads(old_summary.read_text())
+        assert old["ids"] == data["ids"]
+        names = list(dict.fromkeys(p["method"] for p in old["selections"]))
+        if all(n in points for n in names):
+            groups.insert(
+                1, (names, "Legacy ten-cut selected points", "#CC79A7", "v", 65)
+            )
     for names, label, color, marker, size in groups:
         rows = [points[n] for n in names]
         ax.scatter(
