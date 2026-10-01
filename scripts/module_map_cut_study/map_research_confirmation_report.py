@@ -82,16 +82,25 @@ def main():
     lines = [
         "# Disjoint validation confirmation",
         "",
-        f"{n} frozen validation events, disjoint from the 100-event tuning sample. The maps were selected before their outcomes on these events were evaluated. This is not the untouched test set.",
+        f"{n} frozen validation events, disjoint from the 100-event tuning sample. New recipes were selected before their outcomes on these events were evaluated; historical reference maps have earlier results. This is not the untouched test set.",
         "",
         "Reference: original old-cuts-only unpooled 4RMS map. Efficiency is target-edge efficiency, not reconstructed-track efficiency.",
+        "u4_newmask0 is the old-cuts-only map rebuilt from the new training statistics; u4_newmask10 adds curvature and z_residual at 4RMS. u3/u35/u4 apply all fourteen cuts at 3/3.5/4RMS.",
         "",
         "| Method | Efficiency [%] | Mean edges/event | Edge reduction [%], 95% CI | Efficiency change [pp], 95% CI |",
         "|---|---:|---:|---|---|",
     ]
     names = list(
         dict.fromkeys(
-            ["old_rms4", "u3", "u35", "u4", "u4_newmask10", *cfg["selected_methods"]]
+            [
+                "old_rms4",
+                "u3",
+                "u35",
+                "u4",
+                "u4_newmask0",
+                "u4_newmask10",
+                *cfg["selected_methods"],
+            ]
         )
     )
     for name in names:
