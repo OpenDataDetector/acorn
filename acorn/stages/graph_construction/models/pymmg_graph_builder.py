@@ -18,6 +18,7 @@ import logging
 from functools import partial
 import numpy as np
 import torch
+import uproot
 from tqdm import tqdm
 
 # Local imports
@@ -39,10 +40,35 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 _graph_builder = None
 
+NEW_TRIPLET_CUTS = ("circle_d0", "curvature", "delta_curvature", "z_residual")
+
+
+def validate_native_cut_support(map_path, backend):
+    """Reject backends that would silently ignore inference-map scalar bounds."""
+    with uproot.open(map_path) as source:
+        branches = set(source["TreeModuleTriplet"].keys())
+    required = []
+    for name in NEW_TRIPLET_CUTS:
+        present = [name + suffix in branches for suffix in ("_min", "_max")]
+        if any(present) and not all(present):
+            raise ValueError(f"Incomplete module-map bounds for {name}")
+        if all(present):
+            required.append(name)
+    missing = set(required) - set(getattr(backend, "supported_triplet_cuts", ()))
+    if missing:
+        raise RuntimeError(
+            "Installed PyMMG cannot apply module-map cuts "
+            f"{sorted(missing)}. Rebuild PyMMG against MMG with native triplet "
+            "physics support; these cuts must not be silently ignored."
+        )
+    return required
+
 
 def _init_graph_builder(mm_pattern, device_index=0, nb_blocks=512):
+    import pymmg
     from pymmg import GraphBuilder
 
+    validate_native_cut_support(mm_pattern + ".triplets.root", pymmg)
     global _graph_builder
     _graph_builder = GraphBuilder(mm_pattern, device=device_index, nb_blocks=nb_blocks)
     # Reset color state from MMG
@@ -74,7 +100,7 @@ class PyMMGGraphBuilder(GraphConstructionStage):
             raise ValueError(f"Unknown logging level {log_level}")
 
         try:
-            import pymmg  # noqa: F401  (fail fast here if pymmg isn't installed)
+            import pymmg
         except ImportError:
             self.log.error("Failed to import pymmg. Please ensure pymmg is installed.")
             raise
@@ -88,6 +114,9 @@ class PyMMGGraphBuilder(GraphConstructionStage):
         if not all(os.path.exists(module_map_path + suffix)
                    for suffix in (".doublets.root", ".triplets.root")):
             raise ValueError(f"Module map pattern path {module_map_path} is missing triplets and/or doublets module map")
+        self._native_triplet_cuts = validate_native_cut_support(
+            self.hparams["module_map_pattern_path"] + ".triplets.root", pymmg
+        )
 
         # PyMMG (the compiled ModuleMapGraph library) has an unresolved crash
         # when a hit's module_id is not covered by the module map: on real

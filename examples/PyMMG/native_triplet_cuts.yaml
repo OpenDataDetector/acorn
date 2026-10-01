@@ -1,0 +1,11 @@
+# Generate the ROOT pair using ModuleMapGraph's selected_996.yaml recipe first.
+# PyMMG must be built against the native-triplet-cut MMG branch.
+stage: graph_construction
+model: PyMMGGraphBuilder
+input_dir: /path/to/input_graphs
+stage_dir: /path/to/module_map_graphs
+data_split: [0, 200, 0]
+module_map_pattern_path: /path/to/maps/selected_996
+max_workers: 2
+variable_with_prefix: true
+log_level: INFO
