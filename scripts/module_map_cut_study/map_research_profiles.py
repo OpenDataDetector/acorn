@@ -187,10 +187,10 @@ def tradeoff(ax, data):
     ax.set_xlabel("Mean edges/event [million]")
     ax.set_ylabel("Target-edge efficiency [%]")
     ax.set_title("95% event-bootstrap intervals", loc="right", fontsize=10)
-    ax.legend(loc="lower right", frameon=False)
     stamp(ax)
     ax.set_ylim(98.9, 100.02)
     ax.set_xlim(0.87, 2.35)
+    ax.legend(loc="lower right", frameon=False)
 
 
 def profile(ax, data, variable, legend=True):
@@ -218,6 +218,8 @@ def profile(ax, data, variable, legend=True):
     ax.set_ylim(*data["profile_ylim"])
     if legend:
         ax.legend(loc="lower left", frameon=False)
+    elif ax.get_legend() is not None:
+        ax.get_legend().remove()
 
 
 def graph_histogram(ax, data, legend=True):
@@ -238,6 +240,8 @@ def graph_histogram(ax, data, legend=True):
     )
     if legend:
         ax.legend(loc="upper right", frameon=False, fontsize=8)
+    elif ax.get_legend() is not None:
+        ax.get_legend().remove()
 
 
 def main():
