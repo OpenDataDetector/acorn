@@ -1,6 +1,7 @@
 """Publish matched 200-event profiles for six frozen module-map candidates."""
 import argparse
 from datetime import datetime, timezone
+import html
 import json
 from pathlib import Path
 import shutil
@@ -270,6 +271,40 @@ def main():
             fig.savefig(path, dpi=180)
             shutil.copy2(path, args.output / f"module_map_200ev_{name}_latest.{ext}")
         plt.close(fig)
+    table = "".join(
+        f"<tr><td>{html.escape(name)}</td><td>{m['efficiency']:.6f}</td>"
+        f"<td>{m['mean_edges']:,.0f}</td></tr>"
+        for name, m in data["methods"].items()
+    )
+    panels = "".join(
+        f'<h2>{title}</h2><p><a href="module_map_200ev_{name}_latest.pdf">PDF</a>'
+        f' · <a href="module_map_200ev_{name}_latest.svg">SVG</a></p>'
+        f'<img src="module_map_200ev_{name}_latest.png" alt="{title}">'
+        for name, title in (
+            ("tradeoff", "Efficiency and graph size"),
+            ("eff_eta", "Efficiency versus eta"),
+            ("eff_pt", "Efficiency versus transverse momentum"),
+            ("nedges", "Graph-size distribution"),
+        )
+    )
+    (args.output / "profiles_200ev.html").write_text(
+        '<!doctype html><meta charset="utf-8"><title>Module maps: 200 events</title>'
+        "<style>body{font:16px system-ui;max-width:1100px;margin:30px auto;}"
+        "img{max-width:100%}td,th{padding:6px;text-align:left}</style>"
+        "<h1>Module-map comparison: 200 events</h1>"
+        '<p><a href="module_map_comparison_200ev_latest.pdf">Three-slide deck</a>'
+        ' · <a href="module_map_profiles_200ev_latest.json">Data and provenance</a></p>'
+        "<p>All six candidates use the same 200 confirmation events. Working-point "
+        "labels refer to selection on the separate 100-event sample. Efficiencies "
+        "are target-edge efficiencies; sigma denotes standard deviation. The "
+        "original map uses ten cuts; the other five use all fourteen.</p>"
+        "<p>Error bars are pointwise 95% intervals from 4,000 whole-event bootstrap "
+        "resamples. Momentum bins are merged using their counts, with a final "
+        "39.81–100 GeV bin. Every graph-size histogram contains 200 events with "
+        "identical bin edges. The four-new-cut triplet filter is included.</p>"
+        "<table><tr><th>Configuration</th><th>Measured efficiency [%]</th>"
+        f"<th>Mean edges/event</th></tr>{table}</table>{panels}"
+    )
     print(args.output / "module_map_profiles_200ev_latest.json")
 
 
