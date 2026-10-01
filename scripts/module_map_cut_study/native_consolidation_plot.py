@@ -87,6 +87,14 @@ def main():
             sub_font_size=9,
             enlarge=1.5,
         )
+    # atlasify enlarges each shared axis; apply the common range once.
+    axes[0].set_ylim(
+        0,
+        1.5
+        * max(
+            max(cases[n]["triplet_stage_ms"]["per_event_medians"]) for n, *_ in MODES
+        ),
+    )
     save(fig, a.output, "module_map_native_triplet_latency", stamp)
     names = ["original_baseline", "installed_original", "installed_selected"]
     labels = [
