@@ -79,6 +79,10 @@ def main():
         interpretation="Fixed recipes selected on separate tuning events. Paired event-bootstrap percentile 95% intervals; regional intervals are pointwise and not multiplicity-adjusted.",
     )
     (a.folder / "confirmation_summary.json").write_text(json.dumps(result, indent=2))
+    primary = json.loads((a.run / "selection.json").read_text())["primary_method"]
+    comparison = stats[primary]["comparisons"]["u4_newmask10"]
+    efficiency_low, efficiency_high = comparison["efficiency_change_ci95"]
+    edges_low, edges_high = comparison["edge_reduction_ci95"]
     lines = [
         "# Disjoint validation confirmation",
         "",
@@ -86,6 +90,8 @@ def main():
         "",
         "Reference: original old-cuts-only unpooled 4RMS map. Efficiency is target-edge efficiency, not reconstructed-track efficiency.",
         "u4_newmask0 is the old-cuts-only map rebuilt from the new training statistics; u4_newmask10 adds curvature and z_residual at 4RMS. u3/u35/u4 apply all fourteen cuts at 3/3.5/4RMS.",
+        "",
+        f"Frozen primary choice: `{primary}`. Against the predeclared selective-new-cut comparator `u4_newmask10`, edge reduction is {comparison['edge_reduction_percent']:.4f}% (paired 95% CI {edges_low:.4f} to {edges_high:.4f}%), and efficiency change is {comparison['efficiency_change_pp']:+.6f} percentage points (95% CI {efficiency_low:+.6f} to {efficiency_high:+.6f}).",
         "",
         "| Method | Efficiency [%] | Mean edges/event | Edge reduction [%], 95% CI | Efficiency change [pp], 95% CI |",
         "|---|---:|---:|---|---|",
