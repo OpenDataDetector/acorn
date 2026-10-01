@@ -122,7 +122,7 @@ def collect():
             and (q["efficiency"] > p["efficiency"] or q["mean_edges"] < p["mean_edges"])
             for q in points.values()
         )
-    return dict(
+    result = dict(
         ids=ids,
         events=100,
         included=included,
@@ -131,6 +131,12 @@ def collect():
         reference="old_rms4",
         sample="Fixed tuning validation sample, not independent confirmation",
     )
+    decision = ROOT / "selection_decision.json"
+    if decision.exists():
+        selected = json.loads(decision.read_text())
+        assert selected["tuning_ids"] == ids
+        result["selected_operating_points"] = selected["selections"]
+    return result
 
 
 def category(name):
@@ -275,6 +281,79 @@ def render(data, output):
         tree.write(svg, encoding="unicode")
 
 
+def render_selected(data, output):
+    if not data.get("selected_operating_points"):
+        return
+    points = {p["name"]: p for p in data["points"]}
+    fig, ax = plt.subplots(figsize=(10, 6.5))
+    groups = [
+        (
+            [p["method"] for p in data["selected_operating_points"]],
+            "Selected operating points",
+            "#D55E00",
+            "o",
+            65,
+        ),
+        (
+            ["historical_u3", "u4", "uminmax"],
+            "All fourteen cuts, unpooled",
+            "#0072B2",
+            "^",
+            65,
+        ),
+        (
+            ["u4_newmask10"],
+            "Old cuts + curvature / longitudinal, 4RMS",
+            "#009E73",
+            "D",
+            75,
+        ),
+        (["u4_newmask0"], "Rebuilt old cuts only, unpooled 4RMS", "#777777", "s", 65),
+        (["old_rms4"], "Original old cuts, unpooled 4RMS", "black", "*", 180),
+    ]
+    for names, label, color, marker, size in groups:
+        rows = [points[n] for n in names]
+        ax.scatter(
+            [r["mean_edges"] / 1e6 for r in rows],
+            [r["efficiency"] for r in rows],
+            c=color,
+            marker=marker,
+            s=size,
+            label=label,
+        )
+    for name, label in [
+        ("historical_u3", "3RMS"),
+        ("u4", "4RMS"),
+        ("uminmax", "min/max"),
+    ]:
+        r = points[name]
+        ax.annotate(
+            label,
+            (r["mean_edges"] / 1e6, r["efficiency"]),
+            xytext=(7, -14),
+            textcoords="offset points",
+            fontsize=9,
+        )
+    ax.set_xlabel(r"Mean graph edges [$10^6$]")
+    ax.set_ylabel("Target-edge efficiency [%]")
+    ax.set_ylim(99, 100)
+    atlasify(
+        "Internal",
+        subtext="ODD · 100 fixed validation events",
+        axes=ax,
+        font_size=13,
+        label_font_size=11,
+        sub_font_size=9,
+    )
+    ax.set_ylim(99, 100)
+    ax.grid(alpha=0.16)
+    ax.legend(loc="lower right", frameon=False)
+    fig.tight_layout()
+    for ext in ("pdf", "png", "svg"):
+        fig.savefig(output / f"efficiency_graph_size_selected.{ext}", dpi=180)
+    plt.close(fig)
+
+
 def publish(destination):
     data = collect()
     data["plot_code_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
@@ -298,6 +377,7 @@ def publish(destination):
         plot_code_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
     )
     render(data, local)
+    render_selected(data, local)
     (local / "data.json").write_text(json.dumps(data, indent=2))
     out = io.StringIO()
     writer = csv.DictWriter(
@@ -321,6 +401,13 @@ def publish(destination):
         "Fixed 100-event tuning sample. Only complete configurations are shown. Efficiency counts selected truth edges, not reconstructed tracks. Reference: original old-cuts-only unpooled 4RMS map. Black outlines mark nondominated tested points; no interpolation. All points, event IDs, recipes and source directories are in the JSON/CSV. Partial runs are excluded.\n"
     )
     svg = (local / "efficiency_graph_size.svg").read_text()
+    selected_section = ""
+    if data.get("selected_operating_points"):
+        selected_rows = "".join(
+            f"<tr><td>{p['threshold']:.2f}</td><td>{html.escape(p['method'])}</td><td>{p['efficiency']:.6f}</td><td>{p['mean_edges']:,.0f}</td><td>{p['edge_reduction_percent']:+.2f}</td></tr>"
+            for p in data["selected_operating_points"]
+        )
+        selected_section = f'<h2>Selected operating points</h2><p><a href="module_map_tradeoff_latest_selected.pdf">Selected-point PDF</a> · <a href="module_map_tradeoff_latest_selected.png">PNG</a></p><img style="width:100%" src="module_map_tradeoff_latest_selected.png"><table><thead><tr><th>Nominal threshold [%]</th><th>Configuration</th><th>Measured efficiency [%]</th><th>Edges/event</th><th>Edge reduction [%]</th></tr></thead><tbody>{selected_rows}</tbody></table><h2>Full scan</h2>'
     table = "".join(
         f"<tr><td>{html.escape(p['name'])}</td><td>{p['efficiency']:.6f}</td><td>{p['mean_edges']:,.0f}</td><td>{p['edge_reduction_percent']:+.2f}</td><td>{html.escape(', '.join(p['recipe'] or []))}</td></tr>"
         for p in sorted(data["points"], key=lambda p: p["mean_edges"])
@@ -328,9 +415,9 @@ def publish(destination):
     page = f"""<!doctype html><meta charset="utf-8"><title>Module-map study: 100 events</title>
 <style>body{{font:16px system-ui;max-width:1200px;margin:30px auto;padding:0 20px}}svg{{width:100%;height:auto}}table{{border-collapse:collapse;font-size:13px}}td,th{{padding:6px;border-bottom:1px solid #ddd;text-align:left}}input{{padding:8px;width:95%}}</style>
 <h1>Efficiency versus graph size</h1><p>100 fixed validation events. Updated {stamp} UTC. Tuning results; independent confirmation remains separate. Only complete 100-event configurations enter this plot.</p>
-<p>Reference: original old-cuts-only unpooled 4RMS map. Hover over a point for its configuration and values. Black outlines identify nondominated tested points.</p>
+<p>Reference: original old-cuts-only unpooled 4RMS map. Hover over a point in the full scan for its configuration and values. Black outlines identify nondominated tested points.</p>
 <p><a href="module_map_tradeoff_latest.pdf">PDF</a> · <a href="module_map_tradeoff_latest.png">PNG</a> · <a href="module_map_tradeoff_latest.svg">SVG</a> · <a href="module_map_tradeoff_latest_points.csv">CSV</a> · <a href="module_map_tradeoff_latest.json">Full data</a> · <a href="module_map_tradeoff_latest_high_efficiency.pdf">High-efficiency zoom</a></p>
-{svg}<h2>Configurations</h2><p>Recipe order: z0_12, dphi_12, phiSlope_12, deta_12, z0_23, dphi_23, phiSlope_23, deta_23, diff_dydx, diff_dzdr, circle_d0, curvature, delta_curvature, z_residual. u/r/f/c denote unpooled/rotation/reflection/combined; minmax denotes observed extrema; off disables a cut. For fractional multiplier codes and caps, consult the source study.json listed in the full data.</p>
+{selected_section}{svg}<h2>Configurations</h2><p>Recipe order: z0_12, dphi_12, phiSlope_12, deta_12, z0_23, dphi_23, phiSlope_23, deta_23, diff_dydx, diff_dzdr, circle_d0, curvature, delta_curvature, z_residual. u/r/f/c denote unpooled/rotation/reflection/combined; minmax denotes observed extrema; off disables a cut. For fractional multiplier codes and caps, consult the source study.json listed in the full data.</p>
 <input placeholder="Filter configurations" oninput="for(const r of document.querySelectorAll('tbody tr'))r.hidden=!r.textContent.toLowerCase().includes(this.value.toLowerCase())">
 <table><thead><tr><th>Configuration</th><th>Efficiency [%]</th><th>Edges/event</th><th>Edge reduction [%]</th><th>Recipe</th></tr></thead><tbody>{table}</tbody></table>"""
     (local / "index.html").write_text(page)
