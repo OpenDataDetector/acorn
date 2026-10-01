@@ -124,6 +124,10 @@ def latency(run):
         return None
     data = {p.stem: json.loads(p.read_text()) for p in files}
     assert len(data) == 8
+    for name in ("original", "selected"):
+        path = run / "installed_latency" / f"{name}.json"
+        data["installed_" + name] = json.loads(path.read_text())
+        files.append(path)
     result = {}
     events = None
     for name, case in data.items():
@@ -154,6 +158,8 @@ def latency(run):
             ("selected_baseline", "selected_disabled"),
             ("selected_disabled", "selected_compute"),
             ("selected_native", "selected_enforce"),
+            ("original_native", "installed_original"),
+            ("selected_native", "installed_selected"),
         ):
             assert (
                 data[a]["events"][event]["edge_set_sha256"]
@@ -165,7 +171,7 @@ def latency(run):
         warmups=5,
         aggregation="median of repeats per event; then descriptive mean/median/p90 over twenty hit-multiplicity ranks",
         cases=result,
-        input_sha256={p.name: sha256(p) for p in files},
+        input_sha256={str(p.relative_to(run)): sha256(p) for p in files},
         generated=datetime.now().isoformat(),
     )
     (run / "latency_summary.json").write_text(json.dumps(output, indent=2))

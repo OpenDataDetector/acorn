@@ -53,6 +53,8 @@ def main():
     hits = np.array([r["hits"] for r in raw["events"]]) / 1000
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.5), layout="constrained")
+    axes[1].sharey(axes[0])
+    fig.suptitle("H100 NVL, MIG 3g.47gb")
     for ax, metric, title in zip(
         axes,
         ("triplet_kernel_ms", "triplet_stage_ms", "wall_ms"),
@@ -69,7 +71,7 @@ def main():
                 rasterized=True,
             )
         ax.set(
-            title=title,
+            title=title + "\nSelected 99.6% map",
             xlabel=r"Input hits [$10^3$]",
             ylabel="Time [ms]",
             ylim=(0, None),
@@ -86,7 +88,7 @@ def main():
             enlarge=1.5,
         )
     save(fig, a.output, "module_map_native_triplet_latency", stamp)
-    names = ["original_baseline", "original_native", "selected_native"]
+    names = ["original_baseline", "installed_original", "installed_selected"]
     labels = [
         "Original map\nPrevious backend",
         "Original map\nNative backend",
@@ -96,7 +98,11 @@ def main():
     fig, ax = plt.subplots(figsize=(7.5, 4.8), layout="constrained")
     values = [cases[n]["wall_ms"]["median"] for n in names]
     ax.bar(labels, values, color=colors)
-    ax.set(title="Graph construction", ylabel="Median event time [ms]", ylim=(0, None))
+    ax.set(
+        title="Graph construction\nH100 NVL, MIG 3g.47gb",
+        ylabel="Median event time [ms]",
+        ylim=(0, None),
+    )
     atlasify(
         "Internal",
         subtext="ColliderML, 20 events",
