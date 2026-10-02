@@ -5,6 +5,7 @@ import json
 import multiprocessing
 import os
 import pickle
+import resource
 from pathlib import Path
 import subprocess
 import sys
@@ -274,39 +275,80 @@ def export(task):
     return str(folder)
 
 
+def prepare_events(ids):
+    """Persist only graph inputs and selected truth keys, one full event at a time."""
+    import gc
+    import shutil
+    from .extract import load_event
+    from .core import target_mask
+
+    folder = RUN / "event_inputs"
+    folder.mkdir(exist_ok=True)
+    cfg = json.loads((SOURCE / "study.json").read_text())
+    for event_id in ids:
+        path = folder / f"{event_id}.npz"
+        if path.exists():
+            continue
+        source = (
+            Path("/scratch/bhuth-native80k-validation-20260930")
+            / f"event{event_id}.pyg.gz"
+        )
+        if not source.exists():
+            source.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path(cfg["graphs"]) / "valset" / source.name, source)
+        e = load_event(source)
+        truth = e.track_edges.numpy()[:, target_mask(e)]
+        values = {
+            k: getattr(e, k).numpy()
+            for k in ("hit_id", "hit_module_id", "hit_x", "hit_y", "hit_z")
+        }
+        values["truth"] = truth[0].astype(np.int64) * len(e.hit_id) + truth[1]
+        temporary = path.with_suffix(".partial.npz")
+        np.savez(temporary, **values)
+        temporary.replace(path)
+        del e, truth, values
+        gc.collect()
+        print("Prepared compact event", event_id, flush=True)
+
+
 def init_evaluator(arm, ids):
     sys.path.insert(
         0, str(NATIVE / ("baseline_python" if arm == "old" else "native_python"))
     )
     import pymmg
     import torch
-    from .extract import load_event, MapIndex
-    from .core import target_mask
+    from .extract import MapIndex
 
     assert bool(getattr(pymmg, "supported_triplet_cuts", ())) == (arm == "full")
     torch.set_num_threads(1)
-    global EVENTS, INDEX
+    global EVENT_IDS, INDEX
     INDEX = MapIndex.read(SOURCE / "maps/candidate.triplets.root")
-    EVENTS = []
-    for event_id in ids:
-        e = load_event(
-            Path("/scratch/bhuth-native80k-validation-20260930")
-            / f"event{event_id}.pyg.gz"
-        )
-        truth = e.track_edges.numpy()[:, target_mask(e)]
-        keys = truth[0].astype(np.int64) * len(e.hit_id) + truth[1]
-        EVENTS.append((event_id, e, keys))
+    EVENT_IDS = ids
 
 
 def evaluate(folder):
     import pymmg
+    import torch
+    from types import SimpleNamespace
     from .native_comparison import build_edges
 
     folder = Path(folder)
     start = time.monotonic()
     builder = pymmg.GraphBuilder(str(folder / "map"))
     rows = []
-    for i, e, truth in EVENTS:
+    checkpoint = folder / "event_checkpoint.json"
+    if checkpoint.exists():
+        rows = json.loads(checkpoint.read_text())
+        assert [r["event"] for r in rows] == EVENT_IDS[: len(rows)]
+    for i in EVENT_IDS[len(rows) :]:
+        with np.load(RUN / "event_inputs" / f"{i}.npz") as f:
+            e = SimpleNamespace(
+                **{
+                    k: torch.from_numpy(f[k])
+                    for k in ("hit_id", "hit_module_id", "hit_x", "hit_y", "hit_z")
+                }
+            )
+            truth = f["truth"]
         edges = build_edges(builder, INDEX, e)
         encoded = np.sort(edges[0].astype(np.int64) * len(e.hit_id) + edges[1])
         pos = np.searchsorted(encoded, truth)
@@ -321,6 +363,10 @@ def evaluate(folder):
                 target_total=len(truth),
             )
         )
+        temporary = checkpoint.with_suffix(".partial.json")
+        temporary.write_text(json.dumps(rows))
+        temporary.replace(checkpoint)
+        del e, truth, edges, encoded, pos, keep
     data = json.loads((folder / "export.json").read_text())
     data.update(
         events=rows,
@@ -330,6 +376,7 @@ def evaluate(folder):
         / sum(r["target_total"] for r in rows),
         seconds=time.monotonic() - start,
         backend=pymmg.__file__,
+        peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
     )
     (folder / "result.json").write_text(json.dumps(data, indent=2))
     return data
@@ -431,6 +478,18 @@ def search(budget, batch, seed):
     from .map_research_tradeoff import collect
     from .manifest import sha256
 
+    limit_path = Path("/sys/fs/cgroup/memory.max")
+    limit = limit_path.read_text().strip() if limit_path.exists() else "max"
+    if limit == "max":
+        raise RuntimeError("Determine the pod memory limit before starting this search")
+    if batch != 1:
+        raise ValueError(
+            "Use batch=1: one streaming evaluator per arm and two exporters"
+        )
+    if int(limit) < 32 * 1024**3:
+        raise RuntimeError(
+            "This search requires a verified pod memory limit of at least 32 GiB"
+        )
     history = collect()
     points = history["points"]
     ceiling = next(p["efficiency"] for p in points if p["name"] == "old_rms4")
@@ -453,9 +512,26 @@ def search(budget, batch, seed):
     )
     specpath = RUN / "search.json"
     if specpath.exists():
-        assert json.loads(specpath.read_text()) == spec
+        previous = json.loads(specpath.read_text())
+        runtime_keys = {"batch_per_arm", "code_sha256"}
+        assert {k: v for k, v in previous.items() if k not in runtime_keys} == {
+            k: v for k, v in spec.items() if k not in runtime_keys
+        }
+        if previous != spec:
+            journal = RUN / "runtime_changes.json"
+            changes = json.loads(journal.read_text()) if journal.exists() else []
+            changes.append(
+                dict(
+                    previous=previous,
+                    current=spec,
+                    reason="Bounded-memory streaming and reduced worker concurrency",
+                )
+            )
+            journal.write_text(json.dumps(changes, indent=2))
+            specpath.write_text(json.dumps(spec, indent=2))
     else:
         specpath.write_text(json.dumps(spec, indent=2))
+    prepare_events(history["ids"])
     studies, pools = {}, {}
     for arm in ["old", "full"]:
         sampler = optuna.samplers.TPESampler(
@@ -519,8 +595,6 @@ def search(budget, batch, seed):
                     trial,
                     [data["mean_edges"] / 1e6, max(0, ceiling - data["efficiency"])],
                 )
-            else:
-                study.tell(frozen.number, state=optuna.trial.TrialState.FAIL)
         pools[arm] = ProcessPoolExecutor(
             max_workers=batch,
             mp_context=multiprocessing.get_context("spawn"),
@@ -536,7 +610,18 @@ def search(budget, batch, seed):
                     and t.state == optuna.trial.TrialState.COMPLETE
                     for t in study.trials
                 )
-                for _ in range(min(batch, budget - count)):
+                pending = [
+                    t
+                    for t in study.trials
+                    if t.state == optuna.trial.TrialState.RUNNING
+                ][:batch]
+                for frozen in pending:
+                    trial = optuna.Trial(study, frozen._trial_id)
+                    tasks.append((arm, trial.number, frozen.params))
+                    live[arm, trial.number] = trial
+                for _ in range(
+                    min(batch - len(pending), budget - count - len(pending))
+                ):
                     trial = study.ask()
                     p = parameters(trial, arm)
                     tasks.append((arm, trial.number, p))
@@ -617,14 +702,16 @@ def search(budget, batch, seed):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=["cache", "export", "search"])
+    p.add_argument("action", choices=["cache", "export", "search", "events"])
     p.add_argument("--budget", type=int, default=128)
-    p.add_argument("--batch", type=int, default=4)
+    p.add_argument("--batch", type=int, default=1)
     p.add_argument("--seed", type=int, default=20261001)
     p.add_argument("--batch-file", type=Path)
     a = p.parse_args()
     if a.action == "cache":
         prepare_cache()
+    elif a.action == "events":
+        prepare_events(json.loads((SOURCE / "study.json").read_text())["ids"])
     elif a.action == "export":
         tasks = json.loads(a.batch_file.read_text())
         with ProcessPoolExecutor(
