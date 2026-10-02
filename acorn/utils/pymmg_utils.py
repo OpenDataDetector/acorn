@@ -1,43 +1,6 @@
 """Helpers shared by the PyMMG stages."""
 
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import get_context
-
 import torch
-from tqdm import tqdm
-
-
-_graph_worker = None
-
-
-def _init_graph_worker(model_class, hparams, dataset, output_dir, event_prefix):
-    global _graph_worker
-    model = model_class(hparams)
-    model.event_prefix = event_prefix
-    _graph_worker = model, dataset, output_dir
-
-
-def _process_graph(index):
-    model, dataset, output_dir = _graph_worker
-    model._process_single_event(dataset[index], output_dir)
-
-
-def build_graphs_in_parallel(
-    model_class, hparams, dataset, output_dir, event_prefix=""
-):
-    """Keep a builder and dataset in each spawned worker; submit only indices."""
-    if len(dataset) == 0:
-        return
-    with ProcessPoolExecutor(
-        max_workers=min(hparams["max_workers"], len(dataset)),
-        mp_context=get_context("spawn"),
-        initializer=_init_graph_worker,
-        initargs=(model_class, hparams, dataset, output_dir, event_prefix),
-    ) as pool:
-        for _ in tqdm(
-            pool.map(_process_graph, range(len(dataset))), total=len(dataset)
-        ):
-            pass
 
 
 def configure_mmg_device(hparams):

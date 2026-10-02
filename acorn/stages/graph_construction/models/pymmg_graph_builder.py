@@ -15,13 +15,15 @@
 # 3rd party imports
 import os
 import logging
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 import torch
 from tqdm import tqdm
 
 # Local imports
 from ..graph_construction_stage import GraphConstructionStage
 from . import utils
-from acorn.utils.pymmg_utils import configure_mmg_device, build_graphs_in_parallel
+from acorn.utils.pymmg_utils import configure_mmg_device
 from acorn.utils.loading_utils import (
     remove_variable_name_prefix_in_pyg,
     save_pyg,
@@ -30,6 +32,19 @@ from acorn.utils.loading_utils import (
 
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+_graph_worker = None
+
+
+def _init_graph_worker(model_class, hparams, dataset, output_dir):
+    global _graph_worker
+    _graph_worker = model_class(hparams), dataset, output_dir
+
+
+def _process_graph(index):
+    model, dataset, output_dir = _graph_worker
+    model._process_single_event(dataset[index], output_dir)
 
 
 class PyMMGGraphBuilder(GraphConstructionStage):
@@ -98,7 +113,18 @@ class PyMMGGraphBuilder(GraphConstructionStage):
         self.log.info(f"Building graphs for {data_name}")
 
         if self.hparams.get("max_workers", 1) > 1:
-            build_graphs_in_parallel(self.__class__, self.hparams, dataset, output_dir)
+            if len(dataset) == 0:
+                return
+            with ProcessPoolExecutor(
+                max_workers=min(self.hparams["max_workers"], len(dataset)),
+                mp_context=get_context("spawn"),
+                initializer=_init_graph_worker,
+                initargs=(self.__class__, self.hparams, dataset, output_dir),
+            ) as pool:
+                for _ in tqdm(
+                    pool.map(_process_graph, range(len(dataset))), total=len(dataset)
+                ):
+                    pass
             return
 
         for graph in tqdm(dataset):

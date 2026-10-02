@@ -10,23 +10,17 @@ import torch
 from torch_geometric.data import Data
 
 from acorn.stages.graph_construction.graph_construction_stage import EventDataset
-from acorn.stages.graph_construction.models.py_module_map import PyModuleMap
 from acorn.stages.graph_construction.models.pymmg_graph_builder import PyMMGGraphBuilder
 from acorn.utils.loading_utils import load_datafiles_in_dir, load_pyg, save_pyg
 
 
-class CPUBuilder:
+class CPUPyMMGGraphBuilder(PyMMGGraphBuilder):
     """Replace GPU graph construction while exercising real loading and saving."""
 
     def __init__(self, hparams):
         self.hparams = hparams
         self.log = logging.getLogger(__name__)
-        self.event_prefix = "sample_"
-        self.module_map = hparams["module_map"]
         self.processed = 0
-
-    def load_module_map(self):
-        pass
 
     def build_graph(self, graph):
         if self.hparams.get("fail"):
@@ -36,14 +30,6 @@ class CPUBuilder:
         graph.worker_count = self.processed
         graph.edge_index = graph.track_edges.clone()
         return graph
-
-
-class CPUPyModuleMap(CPUBuilder, PyModuleMap):
-    pass
-
-
-class CPUPyMMGGraphBuilder(CPUBuilder, PyMMGGraphBuilder):
-    pass
 
 
 @pytest.fixture
@@ -65,7 +51,6 @@ def inputs(tmp_path, monkeypatch):
         "input_dir": str(input_dir.parent),
         "stage_dir": str(tmp_path / "output"),
         "event_prefix": "sample",
-        "module_map": {"method": "minmax"},
         "variable_with_prefix": True,
         "add_variable_name_prefix_in_pyg": True,
         "hard_cuts": {"hit_x": [1, 5]},
@@ -75,14 +60,11 @@ def inputs(tmp_path, monkeypatch):
     }
 
 
-@pytest.mark.parametrize("builder_class", [CPUPyModuleMap, CPUPyMMGGraphBuilder])
 @pytest.mark.parametrize("max_workers", [1, 2])
-def test_preprocessing_worker_reuse_and_existing_outputs(
-    inputs, builder_class, max_workers
-):
+def test_preprocessing_worker_reuse_and_existing_outputs(inputs, max_workers):
     inputs["max_workers"] = max_workers
     dataset = EventDataset(inputs["input_dir"], "trainset", hparams=inputs)
-    builder_class(inputs).build_graphs(dataset, "trainset")
+    CPUPyMMGGraphBuilder(inputs).build_graphs(dataset, "trainset")
     paths = load_datafiles_in_dir(inputs["stage_dir"], "trainset")
     assert len(paths) == 6
     counts = defaultdict(list)
@@ -92,8 +74,7 @@ def test_preprocessing_worker_reuse_and_existing_outputs(
         assert torch.equal(graph.hit_id, torch.tensor([1, 2]))
         assert torch.equal(graph.edge_index, torch.tensor([[0], [1]]))
         counts[graph.worker_pid].append(graph.worker_count)
-        prefix = "sample_module_map_minmax_" if builder_class == CPUPyModuleMap else ""
-        assert os.path.basename(path) == f"{prefix}event{graph.event_id}.pyg"
+        assert os.path.basename(path) == f"event{graph.event_id}.pyg"
     assert max(map(len, counts.values())) > 1
     for sequence in counts.values():
         assert sorted(sequence) == list(range(1, len(sequence) + 1))
@@ -102,24 +83,22 @@ def test_preprocessing_worker_reuse_and_existing_outputs(
 
     # An existing output must be skipped before graph construction.
     inputs["fail"] = True
-    builder_class(inputs).build_graphs(dataset, "trainset")
+    CPUPyMMGGraphBuilder(inputs).build_graphs(dataset, "trainset")
 
 
-@pytest.mark.parametrize("builder_class", [CPUPyModuleMap, CPUPyMMGGraphBuilder])
 @pytest.mark.parametrize("max_workers", [1, 2])
-def test_graph_failures_propagate(inputs, builder_class, max_workers):
+def test_graph_failures_propagate(inputs, max_workers):
     inputs.update(max_workers=max_workers, fail=True)
     dataset = EventDataset(inputs["input_dir"], "trainset", hparams=inputs)
     with pytest.raises(RuntimeError, match="graph construction failed"):
-        builder_class(inputs).build_graphs(dataset, "trainset")
+        CPUPyMMGGraphBuilder(inputs).build_graphs(dataset, "trainset")
 
 
-@pytest.mark.parametrize("builder_class", [CPUPyModuleMap, CPUPyMMGGraphBuilder])
-def test_empty_dataset_and_missing_graph(inputs, builder_class):
+def test_empty_dataset_and_missing_graph(inputs):
     inputs["max_workers"] = 2
-    builder_class(inputs).build_graphs([], "trainset")
+    CPUPyMMGGraphBuilder(inputs).build_graphs([], "trainset")
     inputs["max_workers"] = 1
-    builder_class(inputs).build_graphs([None], "trainset")
+    CPUPyMMGGraphBuilder(inputs).build_graphs([None], "trainset")
 
 
 def test_native_builder_is_initialized_lazily_and_reused(tmp_path, monkeypatch):

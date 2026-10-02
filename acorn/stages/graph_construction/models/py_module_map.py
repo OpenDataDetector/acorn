@@ -29,7 +29,6 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # Local imports
 from ..graph_construction_stage import GraphConstructionStage
 from . import utils
-from acorn.utils.pymmg_utils import build_graphs_in_parallel
 from acorn.utils.loading_utils import (
     remove_variable_name_prefix_in_pyg,
     save_pyg,
@@ -162,52 +161,40 @@ class PyModuleMap(GraphConstructionStage):
         """
         Build the graphs for the data.
         """
+        self.load_module_map()
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
         self.log.info(f"Building graphs for {data_name}")
 
-        if self.hparams.get("max_workers", 1) > 1:
-            build_graphs_in_parallel(
-                self.__class__, self.hparams, dataset, output_dir, self.event_prefix
-            )
-            return
-
-        self.load_module_map()
         for graph in tqdm(dataset):
-            self._process_single_event(graph, output_dir)
+            if graph is None:
+                continue
 
-    def _process_single_event(self, graph, output_dir):
-        if graph is None:
-            return
+            method = self.module_map.get("method")
+            graph_file_name = (
+                f"{self.event_prefix}module_map_{method}_event{graph.event_id}.pyg"
+            )
 
-        method = self.hparams["module_map"].get("method")
-        graph_file_name = (
-            f"{self.event_prefix}module_map_{method}_event{graph.event_id}.pyg"
-        )
+            if pyg_exists(
+                os.path.join(output_dir, graph_file_name),
+                subdir=self.hparams.get("subdir_size", None),
+            ):
+                print(f"Graph {graph_file_name} already exists, skipping...")
+                continue
 
-        if pyg_exists(
-            os.path.join(output_dir, graph_file_name),
-            subdir=self.hparams.get("subdir_size", None),
-        ):
-            print(f"Graph {graph_file_name} already exists, skipping...")
-            return
-
-        graph = self.build_graph(graph)
-        if not self.hparams.get("variable_with_prefix"):
-            graph = remove_variable_name_prefix_in_pyg(graph)
-        save_pyg(
-            graph,
-            os.path.join(output_dir, graph_file_name),
-            subdir=self.hparams.get("subdir_size", None),
-        )
+            graph = self.build_graph(graph)
+            if not self.hparams.get("variable_with_prefix"):
+                graph = remove_variable_name_prefix_in_pyg(graph)
+            save_pyg(
+                graph,
+                os.path.join(output_dir, graph_file_name),
+                subdir=self.hparams.get("subdir_size", None),
+            )
 
     def build_graph(self, graph):
         """
         Build the graph for the data.
         """
-
-        if not hasattr(self, "MM_1"):
-            self.load_module_map()
 
         hits = cudf.from_pandas(
             pd.DataFrame(
