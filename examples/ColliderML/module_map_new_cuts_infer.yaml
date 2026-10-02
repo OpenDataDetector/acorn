@@ -6,7 +6,7 @@ stage: graph_construction
 model: PyMMGGraphBuilder
 
 input_dir: /eos/project-i01/n/ngt2-4/gnn_colliderml/data_reading
-stage_dir: /eos/project-i01/n/ngt2-4/gnn_colliderml/full_odd_14cuts_996/graph_construction
+stage_dir: /eos/project-i01/n/ngt2-4/gnn_colliderml/full_odd_new_cuts/graph_construction
 data_split: [80000, 10000, 10000]
 
 # Python training-statistics cleaning: occurrence > 1 and nonzero width in all

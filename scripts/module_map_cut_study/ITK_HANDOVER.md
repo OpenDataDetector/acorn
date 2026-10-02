@@ -334,7 +334,8 @@ Selected cleaned deployment artifacts use EOS base
   Cleaning is a documented postprocessing step; the current generator alone
   does not replay it merely from the extra metadata.
 - Validation: adjacent `.validation.json` (fixed100 evaluation completed).
-- Inference config: `configs/module_map_14cuts_996_infer.yaml`.
+- Inference config: `configs/module_map_new_cuts_infer.yaml`; graph output is
+  `/eos/project-i01/n/ngt2-4/gnn_colliderml/full_odd_new_cuts/graph_construction`.
 - Publication hashes: `configs/python_clean_inference_manifest.json`.
 - Runtime prefix: `/scratch/bhuth-colliderml-module-maps/selected_996_python_clean`.
 - Local cleaning reproducer:
