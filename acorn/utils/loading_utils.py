@@ -102,22 +102,6 @@ def pyg_exists(path, subdir=None):
     return os.path.exists(path) or os.path.exists(path + ".gz")
 
 
-def list_pyg_filenames(output_dir, subdir=None):
-    """Return the set of filenames written to output_dir by save_pyg with the same `subdir`.
-
-    Lets callers check many events against a single directory scan instead of one
-    pyg_exists() call per event, which is slow on network filesystems like EOS.
-    """
-    if subdir is None:
-        return set(os.listdir(output_dir))
-    return {
-        file_name
-        for shard in os.scandir(output_dir)
-        if shard.is_dir()
-        for file_name in os.listdir(shard.path)
-    }
-
-
 def load_datafiles_in_dir(input_dir, data_name=None, data_num=None):
     if data_name is not None:
         input_dir = os.path.join(input_dir, data_name)

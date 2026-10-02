@@ -19,7 +19,6 @@ import torch
 from torch_geometric.data import Data
 
 from acorn.utils.loading_utils import (
-    list_pyg_filenames,
     load_datafiles_in_dir,
     load_pyg,
     pyg_exists,
@@ -96,16 +95,3 @@ def test_load_datafiles_in_dir_finds_sharded_files(tmp_path, mock_event):
 
     data_files = load_datafiles_in_dir(str(tmp_path))
     assert len(data_files) == 4
-
-
-@pytest.mark.parametrize("subdir", [None, 100])
-def test_list_pyg_filenames_finds_files_saved_with_same_subdir(
-    tmp_path, mock_event, subdir
-):
-    for event_id in [5, 150]:
-        save_pyg(mock_event, os.path.join(tmp_path, f"event{event_id}.pyg"), subdir)
-
-    assert list_pyg_filenames(tmp_path, subdir=subdir) == {
-        "event5.pyg.gz",
-        "event150.pyg.gz",
-    }
