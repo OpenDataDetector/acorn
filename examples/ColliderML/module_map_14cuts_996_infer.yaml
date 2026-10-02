@@ -1,0 +1,19 @@
+# Full 100k-event ColliderML graph construction, selected ~99.6% efficiency map.
+# Combined 4RMS old cuts capped at 1 local sigma; local 4RMS dphi;
+# local 6RMS circle_d0/delta_curvature and local 4RMS curvature/z_residual.
+# After Python cleaning: fixed100 efficiency 99.571938%, mean 1,545,541 edges.
+stage: graph_construction
+model: PyMMGGraphBuilder
+
+input_dir: /eos/project-i01/n/ngt2-4/gnn_colliderml/data_reading
+stage_dir: /eos/project-i01/n/ngt2-4/gnn_colliderml/full_odd_14cuts_996/graph_construction
+data_split: [80000, 10000, 10000]
+
+# Python training-statistics cleaning: occurrence > 1 and nonzero width in all
+# ten original cuts. EOS copy: full_odd_14cuts_996/module_maps/selected_996_python_clean.
+# Restore the ROOT pair from EOS after a pod restart before running inference.
+module_map_pattern_path: /scratch/bhuth-colliderml-module-maps/selected_996_python_clean
+
+max_workers: 2
+variable_with_prefix: true
+log_level: INFO
