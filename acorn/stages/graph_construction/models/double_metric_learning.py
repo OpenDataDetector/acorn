@@ -420,9 +420,7 @@ class DoubleMetricLearning(GraphConstructionStage, LightningModule):
             edge_map,
             batch.track_to_edge_map,
             true_edges,
-        ) = self.get_truth(
-            batch, batch.edge_index, undirected=self.hparams.get("undirected", False)
-        )
+        ) = self.get_truth(batch, batch.edge_index, undirected=self.hparams.get("undirected", False))
 
         batch.edge_particle_id = torch.zeros_like(batch.edge_index[0])
         batch.edge_particle_id[edge_map >= 0] = batch.track_particle_id[
@@ -553,3 +551,4 @@ class DoubleMetricLearning(GraphConstructionStage, LightningModule):
             os.path.join(self.hparams["stage_dir"], datatype, f"event{event_id}.pyg"),
             subdir=self.hparams.get("subdir_size", None),
         )
+
