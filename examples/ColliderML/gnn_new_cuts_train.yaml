@@ -1,0 +1,72 @@
+# First training on the Python-cleaned 14-cut module-map graphs.
+# Retains the full_odd_meanrms4 cylindrical-strip InteractionGNN2 baseline.
+stage: edge_classifier
+model: InteractionGNN2
+input_dir: /eos/project-i01/n/ngt2-4/gnn_colliderml/full_odd_new_cuts/graph_construction
+stage_dir: /eos/project-i01/n/ngt2-4/gnn_colliderml/full_odd_new_cuts/gnn
+project: gnn-colliderml-full-odd-new-cuts
+devices: [0]
+accelerator: cuda
+nodes: 1
+debug: false
+num_workers: [2, 1, 1]
+log_wandb: true
+
+data_split: [80000, 10000, 10000]
+variable_with_prefix: true
+dataset_class: GraphDataset
+undirected: false
+
+edge_cut: 0.5
+node_features: [hit_bottom_r, hit_bottom_phi, hit_bottom_z, hit_top_r, hit_top_phi, hit_top_z]
+node_scales: [1000., 3.14159265359, 3000., 1000., 3.14159265359, 3000.]
+edge_features: [edge_dr, edge_dphi, edge_dz, edge_deta, edge_phislope, edge_rphislope]
+hidden: 64
+n_graph_iters: 8
+n_node_encoder_layers: 3
+n_edge_encoder_layers: 3
+n_node_net_layers: 3
+n_edge_net_layers: 3
+n_node_decoder_layers: 3
+n_edge_decoder_layers: 3
+layernorm: true
+output_layer_norm: false
+edge_output_transform_final_layer_norm: false
+batchnorm: false
+output_batch_norm: false
+edge_output_transform_final_batch_norm: false
+bn_track_running_stats: false
+hidden_activation: ReLU
+output_activation: ReLU
+edge_output_transform_final_activation: null
+concat: false
+node_net_recurrent: false
+edge_net_recurrent: false
+in_out_diff_agg: true
+checkpointing: true
+precision: 32
+
+# Same target as the previous GNN: no additional d0/z0 selection or hard cuts.
+weighting:
+  - weight: 0.1
+    conditions:
+      edge_y: false
+  - weight: 0.
+    conditions:
+      edge_y: true
+  - weight: 1.
+    conditions:
+      edge_y: true
+      track_particle_pt: [1., .inf]  # GeV
+      track_particle_nhits: [3, .inf]
+      track_particle_primary: true
+      track_particle_pdg_id: [not_in, [11, -11]]
+      track_particle_radius: [0., 260.]  # mm
+      track_particle_eta: [-3., 3.]
+
+warmup: 5
+lr: 0.0005
+min_lr: 0.000005
+factor: 0.9
+patience: 15
+max_epochs: 1000
