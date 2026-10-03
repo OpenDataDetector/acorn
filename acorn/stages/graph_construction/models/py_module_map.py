@@ -34,6 +34,7 @@ from acorn.utils.loading_utils import (
     remove_variable_name_prefix_in_pyg,
     save_pyg,
     pyg_exists,
+    load_pyg,
 )
 
 

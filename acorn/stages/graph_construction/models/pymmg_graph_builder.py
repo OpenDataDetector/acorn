@@ -110,10 +110,16 @@ class PyMMGGraphBuilder(GraphConstructionStage):
         self.log.info(f"Using CUDA device index {self._device_index}")
         module_map_path = hparams.get("module_map_pattern_path")
         if module_map_path is None:
-            raise ValueError("Module map pattern path is not provided in yaml configuration.")
-        if not all(os.path.exists(module_map_path + suffix)
-                   for suffix in (".doublets.root", ".triplets.root")):
-            raise ValueError(f"Module map pattern path {module_map_path} is missing triplets and/or doublets module map")
+            raise ValueError(
+                "Module map pattern path is not provided in yaml configuration."
+            )
+        if not all(
+            os.path.exists(module_map_path + suffix)
+            for suffix in (".doublets.root", ".triplets.root")
+        ):
+            raise ValueError(
+                f"Module map pattern path {module_map_path} is missing triplets and/or doublets module map"
+            )
         self._native_triplet_cuts = validate_native_cut_support(
             self.hparams["module_map_pattern_path"] + ".triplets.root", pymmg
         )
@@ -180,7 +186,11 @@ class PyMMGGraphBuilder(GraphConstructionStage):
             pool_cfg = dict(
                 processes=max_workers,
                 initializer=_init_graph_builder,
-                initargs=(self.hparams["module_map_pattern_path"], self._device_index, int(self.hparams.get("nb_blocks", 512))),
+                initargs=(
+                    self.hparams["module_map_pattern_path"],
+                    self._device_index,
+                    int(self.hparams.get("nb_blocks", 512)),
+                ),
             )
 
             with get_context("spawn").Pool(**pool_cfg) as pool:
@@ -195,7 +205,11 @@ class PyMMGGraphBuilder(GraphConstructionStage):
                     )
                 )
         else:
-            _init_graph_builder(self.hparams["module_map_pattern_path"], self._device_index, int(self.hparams.get("nb_blocks", 512)))
+            _init_graph_builder(
+                self.hparams["module_map_pattern_path"],
+                self._device_index,
+                int(self.hparams.get("nb_blocks", 512)),
+            )
             for evt_id in tqdm(evt_ids):
                 self._process_single_event(evt_id, output_dir=output_dir)
 
