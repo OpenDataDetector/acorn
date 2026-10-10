@@ -75,6 +75,23 @@ def make_mlp(
 
 def get_optimizers(parameters, hparams):
     """Get the optimizer and scheduler."""
+    interval = hparams.get("scheduler_interval", "epoch")
+    warmup_steps = hparams.get("warmup_steps", 0)
+    if interval not in {"epoch", "step"}:
+        raise ValueError("scheduler_interval must be 'epoch' or 'step'")
+    if not isinstance(warmup_steps, int) or warmup_steps < 0:
+        raise ValueError("warmup_steps must be a nonnegative integer")
+    if interval == "epoch" and warmup_steps:
+        raise ValueError("warmup_steps requires scheduler_interval: step")
+    if interval == "step":
+        if hparams.get("scheduler") not in {None, "StepLR"}:
+            raise ValueError("scheduler_interval: step currently supports only StepLR")
+        if hparams.get("warmup"):
+            raise ValueError("Set warmup: null when using scheduler_interval: step")
+        if not isinstance(hparams["patience"], int) or hparams["patience"] <= 0:
+            raise ValueError("Step scheduling requires a positive integer patience")
+        if hparams["lr"] <= 0:
+            raise ValueError("Step scheduling requires lr > 0")
     weight_decay = hparams.get("lr_weight_decay", 0.01)
     optimizer = [
         torch.optim.AdamW(
@@ -87,7 +104,23 @@ def get_optimizers(parameters, hparams):
         )
     ]
 
-    if (
+    if interval == "step":
+
+        def lr_scale(step):
+            warmup_scale = min(1.0, (step + 1) / warmup_steps) if warmup_steps else 1.0
+            decay_scale = hparams["factor"] ** (step // hparams["patience"])
+            return max(
+                hparams.get("min_lr", 0) / hparams["lr"], warmup_scale * decay_scale
+            )
+
+        scheduler = [
+            {
+                "scheduler": torch.optim.lr_scheduler.LambdaLR(optimizer[0], lr_scale),
+                "interval": "step",
+                "frequency": 1,
+            }
+        ]
+    elif (
         "scheduler" not in hparams
         or hparams["scheduler"] is None
         or hparams["scheduler"] == "StepLR"

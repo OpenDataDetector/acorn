@@ -163,6 +163,7 @@ def get_trainer(config, default_root_dir):
         devices=devices,
         num_nodes=config["nodes"],
         max_epochs=config["max_epochs"],
+        val_check_interval=config.get("val_check_interval", 1.0),
         callbacks=[checkpoint_callback, throughput_callback, lr_monitor_callback],
         logger=logger,
         precision=config.get("precision", 32),
@@ -172,7 +173,11 @@ def get_trainer(config, default_root_dir):
 
 
 def get_stage_module(
-    config, stage_module_class, checkpoint_path=None, checkpoint_resume_dir=None, hparams_file=None
+    config,
+    stage_module_class,
+    checkpoint_path=None,
+    checkpoint_resume_dir=None,
+    hparams_file=None,
 ):
     # get a default_root_dr
     default_root_dir = get_default_root_dir()
@@ -199,20 +204,25 @@ def get_stage_module(
 
     # Load a checkpoint if checkpoint_path is not None
     if checkpoint_path is not None:
-        stage_module, config = load_module(checkpoint_path, stage_module_class, hparams_file)
+        stage_module, config = load_module(
+            checkpoint_path, stage_module_class, hparams_file
+        )
     else:
         stage_module = stage_module_class(config)
     return stage_module, config, default_root_dir, checkpoint_path
 
 
 from pytorch_lightning.core.saving import load_hparams_from_yaml
+
+
 def load_module(checkpoint_path, stage_module_class, hparams_file=None):
-    checkpoint = torch.load(checkpoint_path, map_location=torch.device("cpu"), weights_only=False)
+    checkpoint = torch.load(
+        checkpoint_path, map_location=torch.device("cpu"), weights_only=False
+    )
     config = load_hparams_from_yaml(hparams_file)
     hparams = checkpoint["hyper_parameters"]
 
     stage_module = stage_module_class.load_from_checkpoint(
-        checkpoint_path=checkpoint_path,
-        hparams={**hparams, **config}
+        checkpoint_path=checkpoint_path, hparams={**hparams, **config}
     )
     return stage_module, config
