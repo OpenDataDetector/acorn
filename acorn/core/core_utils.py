@@ -156,7 +156,7 @@ def get_trainer(config, default_root_dir):
 
     throughput_callback = ThroughputCallback()
 
-    lr_monitor_callback = LearningRateMonitor(logging_interval="epoch")
+    lr_monitor_callback = LearningRateMonitor(logging_interval=None)
 
     return Trainer(
         accelerator=accelerator,

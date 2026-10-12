@@ -32,9 +32,14 @@ Lightning advances the scheduler after each optimizer update, so gradient
 accumulation does not speed up the schedule. Standard training checkpoints
 include the optimizer and scheduler state; resume from the checkpoint with the
 same scheduling configuration to continue the learning-rate sequence.
+Restoring the LR schedule mid-epoch does not guarantee the same shuffled event
+order: exact data continuation also requires a resumable dataloader or sampler.
 
 `val_check_interval` is forwarded to Lightning. An integer counts **training
 batches**, while a float specifies a fraction of the training epoch. The default
 is `1.0`, which validates once at the end of each epoch. This does not alter the
 optimizer-step schedule. With gradient accumulation, a validation interval of
 10,000 batches corresponds to fewer than 10,000 optimizer updates.
+
+Learning-rate logging follows the scheduler interval. Step schedules are logged
+at the Trainer's logging cadence; epoch schedules remain logged once per epoch.
