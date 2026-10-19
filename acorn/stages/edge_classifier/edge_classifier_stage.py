@@ -27,6 +27,7 @@ import torch
 from class_resolver import ClassResolver
 
 from acorn.utils import eval_utils
+from acorn.utils.ml_utils import get_warmup_scale
 from acorn.utils.version_utils import get_pyg_data_keys
 from acorn.utils.loading_utils import (
     add_variable_name_prefix_in_pyg,
@@ -481,8 +482,8 @@ class EdgeClassifierStage(LightningModule):
         if (self.hparams["warmup"] is not None) and (
             self.trainer.current_epoch < self.hparams["warmup"]
         ):
-            lr_scale = min(
-                1.0, float(self.trainer.current_epoch + 1) / self.hparams["warmup"]
+            lr_scale = get_warmup_scale(
+                self.trainer.current_epoch, self.hparams["warmup"]
             )
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_scale * self.hparams["lr"]

@@ -23,6 +23,7 @@ import torch
 import torch.nn.functional as F
 
 # Local imports
+from acorn.utils.ml_utils import get_warmup_scale
 from .utils import make_mlp, build_edges, graph_intersection
 from ..utils import build_signal_edges  # handle_weighting
 from acorn.utils import handle_weighting
@@ -499,8 +500,8 @@ class DoubleMetricLearning(GraphConstructionStage, LightningModule):
         if self.hparams.get("warmup", 0) and (
             self.trainer.current_epoch < self.hparams["warmup"]
         ):
-            lr_scale = min(
-                1.0, float(self.trainer.current_epoch + 1) / self.hparams["warmup"]
+            lr_scale = get_warmup_scale(
+                self.trainer.current_epoch, self.hparams["warmup"]
             )
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_scale * self.hparams["lr"]

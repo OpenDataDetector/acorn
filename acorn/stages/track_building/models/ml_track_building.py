@@ -41,6 +41,7 @@ from acorn.utils import (
     get_optimizers,
 )
 from acorn.utils.loading_utils import load_pyg
+from acorn.utils.ml_utils import get_warmup_scale
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -139,8 +140,8 @@ class MLTrackBuildingStage(TrackBuildingStage, LightningModule):
         if (self.hparams["warmup"] is not None) and (
             self.trainer.current_epoch < self.hparams["warmup"]
         ):
-            lr_scale = min(
-                1.0, float(self.trainer.current_epoch + 1) / self.hparams["warmup"]
+            lr_scale = get_warmup_scale(
+                self.trainer.current_epoch, self.hparams["warmup"]
             )
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_scale * self.hparams["lr"]

@@ -73,6 +73,11 @@ def make_mlp(
     return nn.Sequential(*layers)
 
 
+def get_warmup_scale(index, warmup):
+    """Linear LR multiplier for a zero-based epoch or optimizer-update index."""
+    return min(1.0, (index + 1) / warmup) if warmup else 1.0
+
+
 def get_optimizers(parameters, hparams):
     """Get the optimizer and scheduler."""
     interval = hparams.get("scheduler_interval", "epoch")
@@ -114,7 +119,7 @@ def get_optimizers(parameters, hparams):
             # LambdaLR starts at step=0, so warmup uses step+1 for the first update.
             # Multiply linear warmup by decay every patience optimizer updates,
             # counting from training start, and clamp the LR to min_lr.
-            warmup_scale = min(1.0, (step + 1) / warmup_steps) if warmup_steps else 1.0
+            warmup_scale = get_warmup_scale(step, warmup_steps)
             decay_scale = hparams["factor"] ** (step // hparams["patience"])
             return max(
                 hparams.get("min_lr", 0) / hparams["lr"], warmup_scale * decay_scale
