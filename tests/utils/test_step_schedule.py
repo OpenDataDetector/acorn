@@ -82,11 +82,13 @@ def test_default_epoch_schedule_is_unchanged():
         {"warmup_steps": 1.5},
         {"patience": 0},
         {"patience": 1.5},
+        {"lr": 0},
+        {"lr": -1},
         {"warmup": 2},
         {"scheduler": "ReduceLROnPlateau"},
         {"scheduler": "CosineAnnealingWarmRestarts"},
     ],
 )
 def test_invalid_step_schedule_configuration(overrides):
-    with pytest.raises(ValueError):
+    with pytest.raises(AssertionError):
         make_schedule(**overrides)

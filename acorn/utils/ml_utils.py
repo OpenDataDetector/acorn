@@ -77,21 +77,25 @@ def get_optimizers(parameters, hparams):
     """Get the optimizer and scheduler."""
     interval = hparams.get("scheduler_interval", "epoch")
     warmup_steps = hparams.get("warmup_steps", 0)
-    if interval not in {"epoch", "step"}:
-        raise ValueError("scheduler_interval must be 'epoch' or 'step'")
-    if not isinstance(warmup_steps, int) or warmup_steps < 0:
-        raise ValueError("warmup_steps must be a nonnegative integer")
-    if interval == "epoch" and warmup_steps:
-        raise ValueError("warmup_steps requires scheduler_interval: step")
+    assert interval in {"epoch", "step"}, "scheduler_interval must be 'epoch' or 'step'"
+    assert (
+        isinstance(warmup_steps, int) and warmup_steps >= 0
+    ), "warmup_steps must be a nonnegative integer"
+    assert (
+        interval == "step" or not warmup_steps
+    ), "warmup_steps requires scheduler_interval: step"
     if interval == "step":
-        if hparams.get("scheduler") not in {None, "StepLR"}:
-            raise ValueError("scheduler_interval: step currently supports only StepLR")
-        if hparams.get("warmup"):
-            raise ValueError("Set warmup: null when using scheduler_interval: step")
-        if not isinstance(hparams["patience"], int) or hparams["patience"] <= 0:
-            raise ValueError("Step scheduling requires a positive integer patience")
-        if hparams["lr"] <= 0:
-            raise ValueError("Step scheduling requires lr > 0")
+        assert hparams.get("scheduler") in {
+            None,
+            "StepLR",
+        }, "scheduler_interval: step currently supports only StepLR"
+        assert not hparams.get(
+            "warmup"
+        ), "Set warmup: null when using scheduler_interval: step"
+        assert (
+            isinstance(hparams["patience"], int) and hparams["patience"] > 0
+        ), "Step scheduling requires a positive integer patience"
+        assert hparams["lr"] > 0, "Step scheduling requires lr > 0"
     weight_decay = hparams.get("lr_weight_decay", 0.01)
     optimizer = [
         torch.optim.AdamW(
@@ -107,6 +111,9 @@ def get_optimizers(parameters, hparams):
     if interval == "step":
 
         def lr_scale(step):
+            # LambdaLR starts at step=0, so warmup uses step+1 for the first update.
+            # Multiply linear warmup by decay every patience optimizer updates,
+            # counting from training start, and clamp the LR to min_lr.
             warmup_scale = min(1.0, (step + 1) / warmup_steps) if warmup_steps else 1.0
             decay_scale = hparams["factor"] ** (step // hparams["patience"])
             return max(
