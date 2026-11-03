@@ -84,9 +84,10 @@ def rejection(counts, conditional=True):
     return result
 
 
-def profiles(ax, config, data, region, variable, count):
+def profiles(ax, config, data, region, variable, count, models=(0, 1), yscale="log"):
     edges = np.linspace(*RANGES[variable], config["bins"] + 1)
-    for m, name in enumerate(["Original", "Cleaned"]):
+    for m in models:
+        name = ["Original", "Cleaned"][m]
         for target, style in [(False, "-"), (True, "--")]:
             hist = data["hist"][m, 0, region, :, variable]
             h = hist[2] if target else hist.sum(axis=0)
@@ -97,16 +98,16 @@ def profiles(ax, config, data, region, variable, count):
             ax.stairs(
                 h[1:-2] / max(h.sum(), 1) / np.diff(edges),
                 edges,
-                color=COLORS[m],
+                color=COLORS[m] if len(models) > 1 else COLORS[int(target)],
                 linestyle=style,
                 label=label,
             )
     ax.set(xlabel=LABELS[variable], ylabel="Probability density", title=REGIONS[region])
-    ax.set_yscale("log")
+    ax.set_yscale(yscale)
     ax.legend(loc="upper right", fontsize=8)
     stamp(ax, count)
     low, high = ax.get_ylim()
-    ax.set_ylim(low, high * 20)
+    ax.set_ylim(low if yscale == "log" else 0, high * (20 if yscale == "log" else 1.2))
 
 
 def joint(ax, config, data, model, region, count):
@@ -160,7 +161,7 @@ def rejection_panel(ax, data, model, count, conditional=True, target=False):
     ax.set_title(["Original 4 RMS", "Cleaned selected map"][model], y=1.13)
 
 
-def matched_truth(ax, config, data, region, variable, count):
+def matched_truth(ax, config, data, region, variable, count, yscale="log"):
     edges = np.linspace(*RANGES[variable], config["bins"] + 1)
     for k, label in enumerate(["Reconstructed strip centre", "True simulated hit"]):
         h = data["truth_hist"][0, 0, k, region, variable]
@@ -174,12 +175,14 @@ def matched_truth(ax, config, data, region, variable, count):
             color=COLORS[k],
         )
     ax.set(xlabel=LABELS[variable], ylabel="Probability density", title=REGIONS[region])
-    ax.set_yscale("log")
+    ax.set_yscale(yscale)
     ax.legend(loc="upper right", fontsize=8)
     stamp(ax, count)
+    if yscale == "linear":
+        ax.set_ylim(0, ax.get_ylim()[1] * 1.2)
 
 
-def residuals(ax, data, variable, count):
+def residuals(ax, data, variable, count, yscale="log"):
     regions = [1, 4, 7, 8]
     moment = data["truth_moments"][0, 0, regions, variable]
     rms = np.sqrt(moment[:, 5] / moment[:, 0])
@@ -190,8 +193,10 @@ def residuals(ax, data, variable, count):
         ylabel="RMS(reconstructed - true) " + LABELS[variable].split(" ")[-1],
         title=LABELS[variable].split(" [")[0],
     )
-    ax.set_yscale("log")
+    ax.set_yscale(yscale)
     stamp(ax, count)
+    if yscale == "linear":
+        ax.set_ylim(bottom=0)
 
 
 def write_report(output, config, data, limit):
