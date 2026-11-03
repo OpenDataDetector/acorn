@@ -783,6 +783,36 @@ class GraphDataset(Dataset):
         return event
 
     def add_node_features(self, event):
+        from acorn.stages.data_reading.models.colliderml_parity import (
+            PARITY_FEATURES,
+            StripParity,
+        )
+
+        missing_parity = (
+            set(self.hparams.get("node_features", []))
+            .intersection(PARITY_FEATURES)
+            .difference(event.keys())
+        )
+        if missing_parity:
+            path = self.hparams.get("strip_parity_detector_path")
+            if not path:
+                raise ValueError("Missing strip_parity_detector_path (ODD gen1 CSV)")
+            if not hasattr(self, "_strip_parity"):
+                self._strip_parity = StripParity(path)
+            required = ["hit_module_id", "hit_x", "hit_y", "hit_z"]
+            if any(name not in event for name in required):
+                raise ValueError(f"Lazy strip parity requires {required}")
+            parity = self._strip_parity(
+                event.hit_module_id.cpu().numpy(),
+                torch.stack([event[name] for name in required[1:]], dim=1)
+                .cpu()
+                .numpy(),
+            )
+            for index, name in enumerate(PARITY_FEATURES):
+                if name in missing_parity:
+                    event[name] = torch.from_numpy(parity[:, index].copy()).to(
+                        event.hit_x.device
+                    )
         if "node_features" in self.hparams.keys():
             assert isinstance(
                 self.hparams["node_features"], list

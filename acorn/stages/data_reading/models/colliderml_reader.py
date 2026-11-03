@@ -16,6 +16,7 @@ from tqdm import tqdm
 
 from ..data_reading_stage import EventReader
 from .colliderml_geometry import build_strip_endpoint_table
+from .colliderml_parity import PARITY_FEATURES, StripParity
 from .colliderml_utils import (
     load_explode_parquet,
     validate_file_schema,
@@ -252,9 +253,7 @@ class ColliderMLReader(EventReader):
                     chunksize=1,
                 )
         else:
-            for group in tqdm(
-                groups, desc=f"Building {dataset_name} graphs (parquet)"
-            ):
+            for group in tqdm(groups, desc=f"Building {dataset_name} graphs (parquet)"):
                 self._run_group(
                     group,
                     build_single_fn=self._build_single_pyg_event,
@@ -380,6 +379,17 @@ class ColliderMLReader(EventReader):
         lay = hits_df["layer_id"].values.astype(np.int64)
         surf = hits_df["surface_id"].values.astype(np.int64)
         hits_df["module_id"] = (vol << 48) | (lay << 32) | surf
+
+        requested = set(self.config["feature_sets"]["hit_features"])
+        if requested.intersection(PARITY_FEATURES):
+            if not self.config.get("detector_path"):
+                raise ValueError("Strip parity requires detector_path (ODD gen1 CSV)")
+            if not hasattr(self, "_strip_parity"):
+                self._strip_parity = StripParity(self.config["detector_path"])
+            parity = self._strip_parity(hits_df["module_id"], hits_df[["x", "y", "z"]])
+            for index, name in enumerate(PARITY_FEATURES):
+                if name in requested:
+                    hits_df[name.removeprefix("hit_")] = parity[:, index]
 
         if self.strip_endpoint_table is not None:
             n_before = len(hits_df)
