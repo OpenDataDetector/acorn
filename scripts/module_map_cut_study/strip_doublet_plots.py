@@ -105,6 +105,8 @@ def profiles(ax, config, data, region, variable, count):
     ax.set_yscale("log")
     ax.legend(loc="upper right", fontsize=8)
     stamp(ax, count)
+    low, high = ax.get_ylim()
+    ax.set_ylim(low, high * 20)
 
 
 def joint(ax, config, data, model, region, count):
@@ -134,7 +136,9 @@ def rejection_panel(ax, data, model, count, conditional=True, target=False):
     c = data["counts"][model, :9]
     c = c[:, 2] if target else c[:, 0]
     values = rejection(c, conditional)
-    mesh = ax.imshow(values, aspect="auto", vmin=0, vmax=100, cmap="viridis")
+    mesh = ax.imshow(
+        values, aspect="auto", vmin=0, vmax=0.12 if target else 100, cmap="viridis"
+    )
     ax.figure.colorbar(mesh, ax=ax, label="Rejected doublets [%]")
     ax.set_xticks(range(4), CUTS)
     ax.set_yticks(range(9), REGIONS[:9])
@@ -145,10 +149,10 @@ def rejection_panel(ax, data, model, count, conditional=True, target=False):
             ax.text(
                 col,
                 row,
-                f"{value:.2f}",
+                f"{value:.3f}" if target else f"{value:.2f}",
                 ha="center",
                 va="center",
-                color="black" if value > 50 else "white",
+                color="black" if value > (0.06 if target else 50) else "white",
                 fontsize=9,
             )
     stamp(ax, count, outside=True)
