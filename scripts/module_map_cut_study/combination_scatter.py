@@ -112,8 +112,9 @@ def combination_scatter(axes, summary):
         )
         ax.grid(alpha=0.2)
         atlasify(
-            "Internal",
-            subtext=f"ColliderML, {summary['events']:,} validation events",
+            "Preliminary",
+            brand="ColliderML",
+            subtext=f"{summary['events']:,} validation events",
             axes=ax,
             outside=True,
             enlarge=1.3,
