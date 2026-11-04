@@ -826,7 +826,13 @@ class GraphDataset(Dataset):
             assert isinstance(
                 self.hparams["edge_features"], list
             ), "Edge features must be a list of strings"
-            handle_edge_features(event, self.hparams["edge_features"])
+            node_features = self.hparams.get("node_features") or []
+            phi_scale = 1.0
+            if "node_scales" in self.hparams and "hit_phi" in node_features:
+                phi_scale = self.hparams["node_scales"][node_features.index("hit_phi")]
+            handle_edge_features(
+                event, self.hparams["edge_features"], phi_scale=phi_scale
+            )
         return event
 
     def scale_features(self, event):

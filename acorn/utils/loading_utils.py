@@ -408,14 +408,18 @@ def handle_node_features(event, node_features):
             break
 
 
-def handle_edge_features(event, edge_features):
+def handle_edge_features(event, edge_features, phi_scale=torch.pi):
+    """Build edges using hit_phi * phi_scale in radians; output dphi / pi.
+    The default preserves callers supplying legacy hit_phi / pi values.
+    """
     src, dst = event.edge_index
 
     if "edge_dr" in edge_features and not ("edge_dr" in get_pyg_data_keys(event)):
         event.edge_dr = event.hit_r[dst] - event.hit_r[src]
     if "edge_dphi" in edge_features and not ("edge_dphi" in get_pyg_data_keys(event)):
         event.edge_dphi = (
-            reset_angle((event.hit_phi[dst] - event.hit_phi[src]) * torch.pi) / torch.pi
+            reset_angle((event.hit_phi[dst] - event.hit_phi[src]) * phi_scale)
+            / torch.pi
         )
     if "edge_dz" in edge_features and not ("edge_dz" in get_pyg_data_keys(event)):
         event.edge_dz = event.hit_z[dst] - event.hit_z[src]
@@ -426,7 +430,8 @@ def handle_edge_features(event, edge_features):
     ):
         dr = event.hit_r[dst] - event.hit_r[src]
         dphi = (
-            reset_angle((event.hit_phi[dst] - event.hit_phi[src]) * torch.pi) / torch.pi
+            reset_angle((event.hit_phi[dst] - event.hit_phi[src]) * phi_scale)
+            / torch.pi
         )
         phislope = dphi / dr
         event.edge_phislope = phislope
@@ -441,7 +446,8 @@ def handle_edge_features(event, edge_features):
         r_ = (event.hit_r[dst] + event.hit_r[src]) / 2.0
         dr = event.hit_r[dst] - event.hit_r[src]
         dphi = (
-            reset_angle((event.hit_phi[dst] - event.hit_phi[src]) * torch.pi) / torch.pi
+            reset_angle((event.hit_phi[dst] - event.hit_phi[src]) * phi_scale)
+            / torch.pi
         )
         phislope = dphi / dr
         phislope = torch.nan_to_num(phislope, nan=0.0, posinf=100, neginf=-100)
