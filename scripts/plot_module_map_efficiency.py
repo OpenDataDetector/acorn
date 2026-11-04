@@ -19,11 +19,16 @@ def main():
     parser.add_argument("output_dir", type=Path)
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--events", required=True, type=int)
+    parser.add_argument("--eta-trim-bins", type=int, default=0)
+    parser.add_argument("--brand", default="ATLAS")
+    parser.add_argument("--label", default="Internal")
     parser.add_argument("--dataset", default=r"ColliderML $t\bar{t}$, pileup 200")
     parser.add_argument(
         "--title", default="New module map: prompt-track edge efficiency"
     )
     args = parser.parse_args()
+    if args.eta_trim_bins < 0:
+        parser.error("--eta-trim-bins must be nonnegative")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update(
         {
@@ -49,6 +54,16 @@ def main():
             half_widths = np.diff(bins) / 2
             populated = np.isfinite(hist) & np.isfinite(err).all(axis=0)
             populated &= ~((hist == 0) & (err[1] == 1))
+            xlim = (bins[0], bins[-1])
+            if variable == "eta" and args.eta_trim_bins:
+                indices = np.flatnonzero(populated)
+                trim = args.eta_trim_bins
+                if len(indices) <= 2 * trim:
+                    raise ValueError("Trimming would remove every populated eta bin")
+                populated[indices[:trim]] = False
+                populated[indices[-trim:]] = False
+                kept = np.flatnonzero(populated)
+                xlim = (bins[kept[0]], bins[kept[-1] + 1])
             lower_limit = min(
                 0.95, np.floor(100 * (hist[populated] - err[0, populated]).min()) / 100
             )
@@ -65,13 +80,14 @@ def main():
                 title=args.title,
                 xlabel=xlabel,
                 ylabel="Edge efficiency",
-                xlim=(bins[0], bins[-1]),
+                xlim=xlim,
                 ylim=(lower_limit, 1 + max(0.015, 0.25 * (1 - lower_limit))),
             )
             if variable == "pt":
                 ax.set_xscale("log")
             atlasify(
-                "Internal",
+                args.label,
+                brand=args.brand,
                 subtext=f"{args.dataset}, {args.events:,} test events",
                 axes=ax,
                 font_size=13,
@@ -80,6 +96,8 @@ def main():
                 enlarge=1,
             )
             fig.savefig(args.output_dir / f"{stem}.png", dpi=180)
+            if variable == "eta" and args.eta_trim_bins:
+                fig.savefig(args.output_dir / f"{args.prefix}_eta_trimmed_{stamp}.pdf")
             pdf.savefig(fig)
             plt.close(fig)
     print(pdf_path)
