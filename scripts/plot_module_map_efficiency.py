@@ -95,6 +95,8 @@ def main():
                 sub_font_size=9,
                 enlarge=1,
             )
+            fig.canvas.draw()
+            fig.set_layout_engine("none")
             fig.savefig(args.output_dir / f"{stem}.png", dpi=180)
             if variable == "eta" and args.eta_trim_bins:
                 fig.savefig(args.output_dir / f"{args.prefix}_eta_trimmed_{stamp}.pdf")
