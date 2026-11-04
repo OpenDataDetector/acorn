@@ -58,11 +58,56 @@ def test_parity_all_volumes_and_order(geometry):
     assert actual.dtype == np.float32
 
 
-@pytest.mark.parametrize("offset", [0.001, float("nan"), float("inf")])
+@pytest.mark.parametrize("offset", [float("nan"), float("inf")])
 def test_invalid_grid_rejected(geometry, offset):
     module = np.array([(29 << 48) | (2 << 32) | 3])
     with pytest.raises(ValueError, match="grid|finite"):
         StripParity(geometry)(module, [[10, 20 + offset, 30]])
+
+
+@pytest.mark.parametrize(
+    "volume,u,v,expected",
+    [
+        (29, 0.001, 0.0, [0.5, 0.0, 0.0]),
+        (24, 0.001, 0.25, [0.0, 0.5, 1.0]),
+        (24, 0.04, 0.001, [0.0, 1.0, 0.5]),
+        (24, 0.001, 0.001, [0.0, 0.5, 0.5]),
+        (16, 0.001, 0.001, [0.0, 0.0, 0.0]),
+        (29, 0.0001, 0.0, [0.0, 0.0, 0.0]),
+    ],
+)
+def test_ambiguous_components_preserve_other_features(geometry, volume, u, v, expected):
+    module = (volume << 48) | (2 << 32) | 3
+    actual = StripParity(geometry)([module], [[10 - v, 20 + u, 30]])
+    np.testing.assert_array_equal(actual[0], expected)
+
+
+def test_event57644_off_grid_short_u(tmp_path):
+    geometry = pd.DataFrame(
+        [
+            dict(
+                volume_id=24,
+                layer_id=2,
+                module_id=600,
+                bounds_type=6,
+                cx=152.824173,
+                cy=-210.344421,
+                cz=976.5,
+                rot_xu=0.887770116,
+                rot_yu=0.460287064,
+                rot_zu=2.6175788e-17,
+                rot_xv=-6.12323426e-17,
+                rot_yv=6.12323426e-17,
+                rot_zv=1.0,
+            )
+        ]
+    )
+    path = tmp_path / "detectors.csv"
+    geometry.to_csv(path, index=False)
+    actual = StripParity(path)(
+        [6755408030990936], [[133.70054626464844, -220.25953674316406, 923.5]]
+    )
+    np.testing.assert_array_equal(actual, [[0.0, 0.5, 0.0]])
 
 
 def test_missing_module_rejected(geometry):

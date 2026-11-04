@@ -12,7 +12,7 @@ PARITY_FEATURES = (
 
 
 class StripParity:
-    """Recover centre (1) versus midpoint (0) bits; inactive components are zero."""
+    """Centre=1, midpoint=0, off-grid=0.5; inactive components are zero."""
 
     def __init__(self, detector_path):
         geometry = pd.read_csv(detector_path)
@@ -66,10 +66,9 @@ class StripParity:
         if not np.isfinite(q[active]).all():
             raise ValueError("Strip positions must be finite")
         residual = np.abs(q - np.rint(q)) * pitch / 2
-        if (residual[active] > 0.0002).any():
-            raise ValueError("Strip position is off the half-pitch grid (>0.0002 mm)")
         q[~active] = 0
-        bits = np.rint(q).astype(np.int64) % 2
+        bits = (np.rint(q).astype(np.int64) % 2).astype(np.float32)
+        bits[(residual > 0.0002) & active] = 0.5
         result[strip] = np.column_stack(
             [bits[:, 0] * long, bits[:, 0] * short, bits[:, 1] * short]
         )

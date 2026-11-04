@@ -9,7 +9,8 @@ The ODD gen1 digital centroid grid supplies three optional node features:
 | `hit_short_strip_v_parity` | Short strip | Local v cell centre |
 
 Zero means midpoint on the active component. Inactive components, including all
-three features on pixels, are zero. These are centroid-phase bits, not exact
+three features on pixels, are zero. An off-grid component is encoded as `0.5`,
+while other valid components retain their parity. These are centroid-phase features, not exact
 cluster sizes. Short-strip bits describe separate coordinate components rather
 than total cell-count parity.
 
@@ -31,6 +32,7 @@ include the names in `feature_sets.hit_features`.
 
 The fixed pitches and origins match the ODD gen1 segmentation used in the
 strip-cluster-size study. Local positions are recovered in float64. Unknown
-strip modules, unsupported volumes, nonfinite strip coordinates, and residuals
-above 0.0002 mm from the half-pitch grid raise errors. A different geometry or
+strip modules, unsupported volumes, and nonfinite strip coordinates raise errors.
+Residuals above 0.0002 mm from the half-pitch grid produce `0.5`: merging or
+noncontiguous occupied bins can invalidate the half-pitch assumption. A different geometry or
 digitization requires revalidation of these constants.
