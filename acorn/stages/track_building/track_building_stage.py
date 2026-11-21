@@ -28,6 +28,8 @@ import logging
 import csv
 
 from torch_geometric.data import Dataset
+from copy import copy
+
 import torch
 import pandas as pd
 from tqdm import tqdm
@@ -67,6 +69,11 @@ class TrackBuildingStage:
         self.event_prefix = hparams.get("event_prefix", "")
         if self.event_prefix != "":
             self.event_prefix += "_"
+
+    def move_graph_to_compute_device(self, graph, *fields):
+        if self.hparams.get("use_gpu", False) and torch.cuda.is_available():
+            return copy(graph).to("cuda", *fields)
+        return graph
 
     def setup(self, stage="fit"):
         """

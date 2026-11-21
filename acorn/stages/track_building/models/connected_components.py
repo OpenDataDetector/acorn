@@ -15,9 +15,7 @@
 import logging
 import os
 from functools import partial
-from time import process_time
 
-import scipy.sparse as sps
 import torch
 from torch_geometric.data import Data
 from torch_geometric.utils import remove_isolated_nodes
@@ -25,17 +23,12 @@ from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
 import pandas as pd
 
-from acorn.stages.track_building import utils
+from .cc_backend_utils import compute_component_labels
+from ..timing import DeviceTimer
 from acorn.stages.track_building.track_building_stage import (
     GraphDataset,
     TrackBuildingStage,
 )
-from acorn.utils.loading_utils import remove_variable_name_prefix_in_pyg
-
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-# Local imports
-from torch_geometric.utils import to_scipy_sparse_matrix
 
 
 class ConnectedComponents(TrackBuildingStage):
@@ -73,8 +66,31 @@ class ConnectedComponents(TrackBuildingStage):
         on_true_graph_edges : whether or not to build tracks using true edges in the graph (y)
         score_cut: only used if both on_truth_particle_edges and on_true_graph_edges are set to False, a score cut to get edges prediction
         """
+        work = self.move_graph_to_compute_device(
+            graph, "edge_index", "edge_scores", "y", "track_edges"
+        )
+        input_edges = "track_edges" if on_truth_particle_edges else "edge_index"
+        timer = DeviceTimer(work[input_edges].device).start()
+        labels = self._component_labels(
+            work, on_truth_particle_edges, on_true_graph_edges, score_cut
+        )
+        graph.time_taken = timer.stop()
+        graph.hit_track_labels = labels.to(graph[input_edges].device)
+        return graph
+
+    def build_candidates(self, graph):
+        """Return per-hit track labels on the scored graph's device."""
+        return self._component_labels(
+            graph,
+            self.on_truth_particle_edges,
+            self.on_true_graph_edges,
+            self.hparams.get("score_cut", 0.5),
+        )
+
+    def _component_labels(
+        self, graph, on_truth_particle_edges, on_true_graph_edges, score_cut
+    ):
         # get edge list based on input selection
-        start_time = process_time()
         if on_truth_particle_edges:
             edges = graph.track_edges
         elif on_true_graph_edges:
@@ -87,26 +103,19 @@ class ConnectedComponents(TrackBuildingStage):
         if hasattr(graph, "hit_x"):
             num_nodes = graph.hit_x.size(0)
         else:
-            num_nodes = graph.edge_index.max().item() + 1
+            num_nodes = int(graph.num_nodes or 0)
 
-        # remove isolated nodes
         edges, _, mask = remove_isolated_nodes(edges, num_nodes=num_nodes)
-
-        # Convert to sparse scipy array
-        sparse_edges = to_scipy_sparse_matrix(edges, num_nodes=mask.sum().item())
-
-        # Run connected components
-        _, candidate_labels = sps.csgraph.connected_components(
-            sparse_edges, directed=False, return_labels=True
-        )
-
-        # get labels. isolated nodes get -1 as label
-        labels = (torch.ones(num_nodes) * -1).long()
-        labels[mask] = torch.from_numpy(candidate_labels).long()
-        graph.hit_track_labels = labels
-        graph.time_taken = process_time() - start_time
-
-        return graph
+        labels = edges.new_full((num_nodes,), -1)
+        if edges.numel():
+            components, _ = compute_component_labels(
+                edges,
+                int(mask.sum()),
+                edges.is_cuda,
+                self.hparams.get("cc_backend", "auto"),
+            )
+            labels[mask] = components
+        return labels
 
     def _build_and_save(
         self,
@@ -123,16 +132,17 @@ class ConnectedComponents(TrackBuildingStage):
             graph, on_truth_particle_edges, on_true_graph_edges, score_cut
         )
         graph.config.append(self.hparams)
-        # Make a dataframe from pyg graph
-        d = pd.DataFrame({"hit_id": graph.hit_id, "track_id": graph.hit_track_labels})
-        # include distance from origin to sort hits
-        d["r2"] = (graph.hit_r**2 + graph.hit_z**2).cpu().numpy()
-        # Keep only hit_id associtated to a tracks (label >= 0, not -1), sort by track_id and r2
-        d = d[d.track_id >= 0].sort_values(["track_id", "r2"])
-        # Make a dataframe of list of hits (one row = one list of hits, ie one track)
-        tracks = d.groupby("track_id")["hit_id"].apply(list)
-
         if self.hparams.get("save_tracks", True):
+            # Make a dataframe from pyg graph
+            d = pd.DataFrame(
+                {"hit_id": graph.hit_id.cpu(), "track_id": graph.hit_track_labels.cpu()}
+            )
+            # include distance from origin to sort hits
+            d["r2"] = (graph.hit_r**2 + graph.hit_z**2).cpu().numpy()
+            # Keep only hit_id associtated to a tracks (label >= 0, not -1), sort by track_id and r2
+            d = d[d.track_id >= 0].sort_values(["track_id", "r2"])
+            # Make a dataframe of list of hits (one row = one list of hits, ie one track)
+            tracks = d.groupby("track_id")["hit_id"].apply(list)
             self.save_tracks(graph, tracks, output_dir)
 
         if self.hparams.get("save_graph", True):

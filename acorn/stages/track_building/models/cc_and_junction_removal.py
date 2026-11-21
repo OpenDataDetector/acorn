@@ -12,133 +12,101 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# 3rd party imports
-import os
+from copy import copy
 import logging
+import os
+
+import pandas as pd
 import torch
 from tqdm import tqdm
-from scipy.sparse.csgraph import connected_components
-from torch_scatter import scatter_max
-import numpy as np
-import pandas as pd
 
-from torch_geometric.utils import to_scipy_sparse_matrix
-from acorn.stages.track_building.models.cc_and_walk_utils import remove_cycles
-from acorn.stages.track_building.track_building_stage import TrackBuildingStage
+from ..timing import DeviceTimer
+from ..track_building_stage import TrackBuildingStage
+from .cc_and_walk_utils import remove_cycles
+from .cc_backend_utils import compute_component_labels
+
+
+def _best_edges(nodes, scores, num_nodes):
+    """Select the first maximum in original edge order at each junction."""
+    maxima = scores.new_full((num_nodes,), -torch.inf)
+    maxima.scatter_reduce_(0, nodes, scores, reduce="amax")
+    order = torch.arange(nodes.numel(), device=nodes.device)
+    first = order.new_full((num_nodes,), nodes.numel())
+    candidates = torch.where(scores == maxima[nodes], order, nodes.numel())
+    first.scatter_reduce_(0, nodes, candidates, reduce="amin")
+    return first[nodes] == order
 
 
 class CCandJunctionRemoval(TrackBuildingStage):
     def __init__(self, hparams):
         super().__init__(hparams)
-        """
-        Run graph segmentation with Connected Components and Junction Removal
-
-        """
         self.hparams = hparams
         self.gpu_available = torch.cuda.is_available()
 
-    def build_tracks(self, dataset, data_name):
-        """
-        Given a set of scored graphs, and a score cut, build tracks from graphs by:
-        1. Applying the score cut to the graph
-        2. Converting the graph to a sparse scipy array
-        3. Running connected components on the sparse array
-        4. Assigning the connected components labels back to the graph nodes as `labels` attribute
-        """
+    def build_candidates(self, graph):
+        """Return resident per-hit track labels, leaving the input edges intact."""
+        work = copy(graph)
+        work.edge_index = graph.edge_index.clone()
+        return self._label_oriented(remove_cycles(work))
 
+    def _label_oriented(self, event):
+        num_nodes = len(event.hit_id)
+        edges = event.edge_index
+        if not num_nodes:
+            return edges.new_empty(0)
+        backend = self.hparams.get("cc_backend", "auto")
+        chain = edges[:, event.edge_scores > self.hparams["score_cut"]]
+        labels, count = compute_component_labels(
+            chain, num_nodes, edges.is_cuda, backend
+        )
+        src, dst = chain
+        forks = (src.bincount(minlength=num_nodes) > 1) | (
+            dst.bincount(minlength=num_nodes) > 1
+        )
+        rejected = labels.bincount(minlength=count) < self.hparams["min_chain_length"]
+        rejected[labels[forks]] = True
+        residual = rejected[labels]
+        labels = labels.masked_fill(residual, -1)
+
+        keep = (
+            (event.edge_scores > self.hparams["junction_cut"])
+            & residual[edges[0]]
+            & residual[edges[1]]
+        )
+        junctions = edges[:, keep]
+        scores = event.edge_scores[keep]
+        mutual = _best_edges(junctions[0], scores, num_nodes) & _best_edges(
+            junctions[1], scores, num_nodes
+        )
+        paths, _ = compute_component_labels(
+            junctions[:, mutual], num_nodes, edges.is_cuda, backend
+        )
+        return torch.where(
+            residual & (paths.bincount()[paths] > 1), paths + labels.max() + 1, labels
+        )
+
+    def build_tracks(self, dataset, data_name):
         output_dir = os.path.join(self.hparams["stage_dir"], data_name)
         os.makedirs(output_dir, exist_ok=True)
         logging.info(f"Saving tracks to {output_dir}")
-
         for event in tqdm(dataset):
-            event = remove_cycles(event)
-
-            # Initialize the array to track which hit to keep
-            to_keep = torch.ones_like(event.hit_id, dtype=torch.bool)
-            # random edge removal
-            # edge_mask = torch.rand(event.edge_index.shape[1]) >= self.hparams.get(
-            #     "random_drop", 0
-            # )
-            # run cc
-            chain_edges = event.edge_index[
-                :, (event.edge_scores > self.hparams["score_cut"])
-            ]
-            graph = to_scipy_sparse_matrix(
-                chain_edges, num_nodes=event.hit_id.shape[0]
-            ).tocsr()
-
-            _, track_id = connected_components(graph, directed=False)
-
-            # remove any not simple tracks
-            out_degree = np.bincount(chain_edges[0], minlength=event.hit_id.shape[0])
-            in_degree = np.bincount(chain_edges[1], minlength=event.hit_id.shape[0])
-
-            # find tracks with junctions and short tracks
-
-            tracks_to_remove = np.zeros(track_id.max() + 1, dtype=bool)
-            np.bitwise_or.at(tracks_to_remove, track_id[in_degree > 1], 1)
-            np.bitwise_or.at(tracks_to_remove, track_id[out_degree > 1], 1)
-            nhits = np.bincount(track_id)
-            tracks_to_remove |= nhits < self.hparams["min_chain_length"]
-
-            # remove the bad tracks
-            track_id[tracks_to_remove[track_id]] = -1
-
-            # store the good tracks and update tracker
-            track_id = torch.as_tensor(track_id, dtype=torch.long)
-
-            # to_keep is a list of all nodes in the not-simple tracks. It's a bool with length num hits and is true for not-simple tracks
-            to_keep[track_id >= 0] = False
-
-            # Apply the score cut
-            junction_edges = event.edge_index[
-                :, (event.edge_scores > self.hparams["junction_cut"])
-            ]
-            junction_score = event.edge_scores[
-                (event.edge_scores > self.hparams["junction_cut"])
-            ]
-            junction_score = junction_score[to_keep[junction_edges].all(0)]
-            junction_edges = junction_edges[:, to_keep[junction_edges].all(0)]
-
-            # Masking out the junctions
-
-            mask = torch.zeros_like(junction_edges[0], dtype=torch.bool)
-
-            in_max = scatter_max(junction_score, junction_edges[1])[1]
-            in_max = in_max[in_max < junction_edges.size(1)].numpy()
-            out_max = scatter_max(junction_score, junction_edges[0])[1]
-            out_max = out_max[out_max < junction_edges.size(1)].numpy()
-            mask.index_fill_(0, torch.as_tensor(np.intersect1d(in_max, out_max)), True)
-
-            junction_edges = junction_edges[:, mask]
-            # build csr graph and run cc
-            graph = to_scipy_sparse_matrix(
-                junction_edges, num_nodes=event.hit_id.shape[0]
+            work = self.move_graph_to_compute_device(
+                event, "edge_index", "edge_scores", "hit_r", "hit_z"
             )
-            _, labels = connected_components(graph, directed=False)
-            labels = torch.as_tensor(labels, dtype=torch.long)
-            nhits = torch.bincount(labels)
-            track_id[to_keep & (nhits[labels] > 1)] = (
-                labels[to_keep & (nhits[labels] > 1)] + track_id.max() + 1
-            )
-
-            event.labels = track_id
+            timer = DeviceTimer(work.edge_index.device).start()
+            labels = self._label_oriented(remove_cycles(work))
+            event.time_taken = timer.stop()
+            # The saved event has historically included outward-oriented edges.
+            event.edge_index = work.edge_index.to(event.edge_index.device)
+            event.labels = labels.to(event.hit_id.device)
             event.config.append(self.hparams)
-            # torch.save(event, os.path.join(output_dir, f"event{event.event_id[0]}.pyg"))
-
-            # Make a dataframe from pyg graph
-            # d = utils.load_reconstruction_df(event)
-            d = pd.DataFrame({"hit_id": event.hit_id, "track_id": event.labels})
-
-            # include distance from origin to sort hits
-            # d["r2"] = (event.hit_r**2 + event.hit_z**2).cpu().numpy()
-            # Keep only hit_id associtated to a tracks (label >= 0, not -1), sort by track_id and r2
-            d = d[d.track_id >= 0]
-            # Make a dataframe of list of hits (one row = one list of hits, ie one track)
-            tracks = d.groupby("track_id")["hit_id"].apply(list)
-
             if self.hparams.get("save_tracks", True):
+                frame = pd.DataFrame(
+                    {"hit_id": event.hit_id.cpu(), "track_id": event.labels.cpu()}
+                )
+                tracks = (
+                    frame[frame.track_id >= 0].groupby("track_id")["hit_id"].apply(list)
+                )
                 self.save_tracks(event, tracks, output_dir)
-
             if self.hparams.get("save_graph", True):
-                graph = self.save_graph(event, output_dir)
+                self.save_graph(event, output_dir)

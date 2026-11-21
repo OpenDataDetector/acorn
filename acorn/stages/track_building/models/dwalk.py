@@ -14,7 +14,6 @@
 
 # 3rd party imports
 import os
-import csv
 import torch
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
@@ -37,20 +36,8 @@ class DWALK(TrackBuildingStage):
         self.gpu_available = torch.cuda.is_available()
         self.cc_only = self.hparams.get("cc_only", False)
 
-    def move_graph_to_compute_device(self, graph):
-        if self.hparams.get("use_gpu", False) and self.gpu_available:
-            return graph.to("cuda")
-        return graph
-
-    def _build_tracks_one_evt(self, graph, output_dir):
-        """
-        Build tracks for one event from connected components + walkthrough
-        """
-        os.sched_setaffinity(0, range(1000))
-        working_graph = self.move_graph_to_compute_device(graph)
-        total_timer = DeviceTimer(working_graph.edge_index.device)
-        total_timer.start()
-
+    def build_candidates(self, working_graph):
+        """Build track groups on a resident scored graph, including any CPU walk."""
         all_trks = dict()
 
         if self.hparams.get("on_true_graph", False):
@@ -74,7 +61,6 @@ class DWALK(TrackBuildingStage):
         )
 
         if not self.cc_only:
-            # filtered_graph = self.move_graph_to_compute_device(filtered_graph)
             all_trks["walk"] = dwalk_utils.walk_through(
                 filtered_graph,
                 score_name,
@@ -93,14 +79,25 @@ class DWALK(TrackBuildingStage):
                     use_cudf=self.hparams.get("use_cudf", False),
                 )
                 all_trks["walk"] = residual_tracks
+        return all_trks
+
+    def _build_tracks_one_evt(self, graph, output_dir):
+        """
+        Build tracks for one event from connected components + walkthrough
+        """
+        os.sched_setaffinity(0, range(1000))
+        working_graph = self.move_graph_to_compute_device(graph)
+        total_timer = DeviceTimer(working_graph.edge_index.device)
+        total_timer.start()
+
+        all_trks = self.build_candidates(working_graph)
         graph.time_taken = total_timer.stop()
 
         if self.hparams.get("save_graph", True):
             cc_and_walk_utils.add_track_labels(graph, all_trks)
 
-        tracks = cc_and_walk_utils.join_track_lists(all_trks)
-
         if self.hparams.get("save_tracks", True):
+            tracks = cc_and_walk_utils.join_track_lists(all_trks, to_cpu=True)
             self.save_tracks(graph, tracks, output_dir)
 
         if self.hparams.get("save_graph", True):

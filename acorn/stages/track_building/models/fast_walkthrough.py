@@ -14,7 +14,6 @@
 
 # 3rd party imports
 import os
-import csv
 import torch
 from tqdm import tqdm
 from tqdm.contrib.concurrent import process_map
@@ -36,19 +35,8 @@ class FastWalkthrough(TrackBuildingStage):
         self.gpu_available = torch.cuda.is_available()
         self.cc_only = self.hparams.get("cc_only", False)
 
-    def move_graph_to_compute_device(self, graph):
-        if self.hparams.get("use_gpu", False) and self.gpu_available:
-            return graph.to("cuda")
-        return graph
-
-    def _build_tracks_one_evt(self, graph, output_dir):
-        """
-        Build tracks for one event from connected components + walkthrough
-        """
-        os.sched_setaffinity(0, range(1000))
-        working_graph = self.move_graph_to_compute_device(graph)
-        total_timer = DeviceTimer(working_graph.edge_index.device)
-        total_timer.start()
+    def build_candidates(self, working_graph):
+        """Build track groups on a resident scored graph, including any CPU walk."""
         all_trks = dict()
 
         if self.hparams.get("on_true_graph", False):
@@ -71,7 +59,7 @@ class FastWalkthrough(TrackBuildingStage):
 
         if not self.cc_only:
             all_trks["walk"] = fast_walkthrough_utils.walk_through(
-                filtered_graph,
+                filtered_graph.cpu(),
                 score_name,
                 self.hparams["score_cut_walk"]["min"],
                 self.hparams["score_cut_walk"]["add"],
@@ -79,21 +67,31 @@ class FastWalkthrough(TrackBuildingStage):
                 self.hparams.get("walk_mode", 0),
                 self.hparams.get("lookback", False),
             )
+        return all_trks
+
+    def _build_tracks_one_evt(self, graph, output_dir):
+        """
+        Build tracks for one event from connected components + walkthrough
+        """
+        os.sched_setaffinity(0, range(1000))
+        working_graph = self.move_graph_to_compute_device(graph)
+        total_timer = DeviceTimer(working_graph.edge_index.device)
+        total_timer.start()
+        all_trks = self.build_candidates(working_graph)
         graph.time_taken = total_timer.stop()
 
         if self.hparams.get("save_graph", True):
             cc_and_walk_utils.add_track_labels(graph, all_trks)
 
-        tracks = cc_and_walk_utils.join_track_lists(all_trks)
-
-        if self.hparams.get("resolve_ambiguities", False) and self.hparams.get(
-            "reuse_hits", False
-        ):
-            tracks = fast_walkthrough_utils.resolve_ambiguities(
-                tracks, self.hparams.get("max_ambi_hits", 2)
-            )
-
         if self.hparams.get("save_tracks", True):
+            tracks = cc_and_walk_utils.join_track_lists(all_trks, to_cpu=True)
+
+            if self.hparams.get("resolve_ambiguities", False) and self.hparams.get(
+                "reuse_hits", False
+            ):
+                tracks = fast_walkthrough_utils.resolve_ambiguities(
+                    tracks, self.hparams.get("max_ambi_hits", 2)
+                )
             self.save_tracks(graph, tracks, output_dir)
 
         if self.hparams.get("save_graph", True):

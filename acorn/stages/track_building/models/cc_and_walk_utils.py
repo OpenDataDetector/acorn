@@ -489,10 +489,17 @@ def add_track_labels(graph, all_trks):
         flat_trks += _flatten_track_collection(trks)
         flat_trkid += list(
             chain.from_iterable(
-                [[i + trkid_offset] * track_length for i, track_length in enumerate(track_lengths)]
+                [
+                    [i + trkid_offset] * track_length
+                    for i, track_length in enumerate(track_lengths)
+                ]
             )
         )
-        flat_method += list(chain.from_iterable([[method] * track_length for track_length in track_lengths]))
+        flat_method += list(
+            chain.from_iterable(
+                [[method] * track_length for track_length in track_lengths]
+            )
+        )
         trkid_offset += len(trks)
 
     track_df = pd.DataFrame(
@@ -513,19 +520,27 @@ def add_track_labels(graph, all_trks):
     graph.hit_reco_method = hit_id_df.reco_method
 
 
-def join_track_lists(all_trks):
+def join_track_lists(all_trks, *, to_cpu=False):
     """
     Given a dictionary of tracks from different methods, join them into a single list of tracks
     """
     joined_tracks = []
     for tracks in all_trks.values():
         if hasattr(tracks, "grouped_hit_ids") and hasattr(tracks, "counts"):
+            hit_ids = tracks.grouped_hit_ids.cpu() if to_cpu else tracks.grouped_hit_ids
             start = 0
             for track_length in tracks.counts.detach().cpu().tolist():
                 end = start + track_length
-                joined_tracks.append(tracks.grouped_hit_ids[start:end])
+                joined_tracks.append(hit_ids[start:end])
                 start = end
             continue
+        if (
+            to_cpu
+            and len(tracks)
+            and isinstance(tracks[0], torch.Tensor)
+            and tracks[0].is_cuda
+        ):
+            tracks = torch.cat(tracks).cpu().split([track.numel() for track in tracks])
         joined_tracks.extend(tracks)
     return joined_tracks
 
